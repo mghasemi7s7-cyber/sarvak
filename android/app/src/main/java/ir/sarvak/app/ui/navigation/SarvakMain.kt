@@ -112,9 +112,11 @@ import ir.sarvak.app.ui.screens.OverviewScreen
 import ir.sarvak.app.ui.screens.SettingsScreen
 import ir.sarvak.app.ui.screens.TimelineScreen
 import ir.sarvak.app.ui.theme.LocalSarvakColors
+import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
+import ir.sarvak.app.util.ReminderScheduler
 import ir.sarvak.app.util.VoiceRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -315,6 +317,16 @@ fun SarvakMain(
                 else "همه مخاطبین گوشی از قبل ثبت شده‌اند.",
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
+    fun ensureNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
@@ -1081,18 +1093,22 @@ fun SarvakMain(
                         editingContact = currentContact
                         showContactSheet = true
                     },
-                    onAddEntry = { type, content, amount, dueAt, priority, repeatRule, subtasksJson, sendSms ->
+                    onAddEntry = { type, content, amount, dueAt, reminderAt, priority, repeatRule, subtasksJson, sendSms ->
+                        if (reminderAt != null) ensureNotificationPermission()
                         scope.launch {
                             val now = System.currentTimeMillis()
                             val saved = repository.addOrUpdateEntry(
                                 contactUuid = currentContact.uuid, type = type, content = content,
-                                amount = amount, dueAt = dueAt, priority = priority,
-                                repeatRule = repeatRule, subtasksJson = subtasksJson,
+                                amount = amount, dueAt = dueAt, reminderAt = reminderAt,
+                                priority = priority, repeatRule = repeatRule, subtasksJson = subtasksJson,
                                 sentViaSms = sendSms,
                                 smsStatus = if (sendSms) SmsStatus.OPENED else SmsStatus.NONE,
                                 smsSentAt = if (sendSms) now else null,
                                 smsPhone = if (sendSms) currentContact.phone.ifBlank { null } else null
                             )
+                            if (reminderAt != null && reminderAt > now) {
+                                ReminderScheduler.schedule(context, saved.uuid, currentContact.name, type.label, content, reminderAt)
+                            }
                             reloadAll()
                             if (sendSms) {
                                 val opened = PhoneUtils.openSmsComposer(context, currentContact.phone, content)
@@ -1105,14 +1121,16 @@ fun SarvakMain(
                             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
                         }
                     },
-                    onUpdateEntry = { entry, newContent, newAmount, newDueAt, newPriority, newRepeatRule, newSubtasksJson ->
+                    onUpdateEntry = { entry, newContent, newAmount, newDueAt, newReminderAt, newPriority, newRepeatRule, newSubtasksJson ->
+                        if (newReminderAt != null) ensureNotificationPermission()
                         scope.launch {
-                            repository.addOrUpdateEntry(
+                            val updated = repository.addOrUpdateEntry(
                                 contactUuid = entry.contactUuid, type = entry.type, content = newContent,
                                 title = entry.title, folderUuid = entry.folderUuid,
                                 isPinned = entry.isPinned, isLocked = entry.isLocked, bgColor = entry.bgColor,
-                                amount = newAmount, dueAt = newDueAt, priority = newPriority,
-                                repeatRule = newRepeatRule, subtasksJson = newSubtasksJson, isDone = entry.isDone,
+                                amount = newAmount, dueAt = newDueAt, reminderAt = newReminderAt,
+                                priority = newPriority, repeatRule = newRepeatRule, subtasksJson = newSubtasksJson,
+                                isDone = entry.isDone,
                                 sentViaSms = entry.sentViaSms, smsStatus = entry.smsStatus,
                                 smsSentAt = entry.smsSentAt, smsPhone = entry.smsPhone,
                                 mediaType = entry.mediaType, mediaUuid = entry.mediaUuid,
@@ -1120,6 +1138,11 @@ fun SarvakMain(
                                 mediaDurationMs = entry.mediaDurationMs, mediaUploaded = entry.mediaUploaded,
                                 existingUuid = entry.uuid, existingCreatedAt = entry.createdAt
                             )
+                            if (newReminderAt != null && newReminderAt > System.currentTimeMillis() && !updated.isDone) {
+                                ReminderScheduler.schedule(context, updated.uuid, currentContact.name, updated.type.label, newContent, newReminderAt)
+                            } else {
+                                ReminderScheduler.cancel(context, updated.uuid)
+                            }
                             reloadAll()
                         }
                     },
@@ -1131,7 +1154,11 @@ fun SarvakMain(
                         }
                     },
                     onToggleDone = { entry ->
-                        scope.launch { repository.toggleEntryDone(entry); reloadAll() }
+                        scope.launch {
+                            val updated = repository.toggleEntryDone(entry)
+                            if (updated.isDone) ReminderScheduler.cancel(context, updated.uuid)
+                            reloadAll()
+                        }
                     },
                     onSendEntrySms = { entry ->
                         scope.launch {
@@ -1153,7 +1180,11 @@ fun SarvakMain(
                         }
                     },
                     onDeleteEntry = { entry ->
-                        scope.launch { repository.deleteEntry(entry.uuid); reloadAll() }
+                        scope.launch {
+                            ReminderScheduler.cancel(context, entry.uuid)
+                            repository.deleteEntry(entry.uuid)
+                            reloadAll()
+                        }
                     },
                     onPickGallery = {
                         cameraTargetIsEditor = false
@@ -1255,16 +1286,20 @@ fun SarvakMain(
     }
 
     if (showContactSheet) {
+        val editingBalance = if (editingContact != null && editingContact?.uuid == activeContactUuid) {
+            remember(timelineEntries) { BalanceCalculator.compute(timelineEntries) }
+        } else null
         ContactEditorSheet(
             existing = editingContact,
+            balance = editingBalance,
             onDismiss = { showContactSheet = false },
-            onSave = { name, phone, company, tags, summary, avatarUri ->
+            onSave = { name, phone, company, category, tags, summary, avatarUri ->
                 scope.launch {
                     val base = editingContact
                     val saved = if (base != null) {
-                        repository.saveContact(base.copy(name = name, phone = phone, company = company, tags = tags, summaryNote = summary, avatarUri = avatarUri))
+                        repository.saveContact(base.copy(name = name, phone = phone, company = company, category = category, tags = tags, summaryNote = summary, avatarUri = avatarUri))
                     } else {
-                        repository.saveContact(ContactEntity(name = name, phone = phone, company = company, tags = tags, summaryNote = summary, avatarColor = abs(name.hashCode()) % 7, avatarUri = avatarUri))
+                        repository.saveContact(ContactEntity(name = name, phone = phone, company = company, category = category, tags = tags, summaryNote = summary, avatarColor = abs(name.hashCode()) % 7, avatarUri = avatarUri))
                     }
                     showContactSheet = false
                     reloadAll()

@@ -6,7 +6,8 @@ enum class EntryType(val key: String, val label: String) {
     NOTE("note", "یادداشت"),
     ACTION("action", "اقدام"),
     FEEDBACK("feedback", "بازخورد"),
-    DEAL("deal", "معامله");
+    DEAL("deal", "معامله"),
+    OKR("okr", "OKR");
 
     companion object {
         fun fromKey(key: String?): EntryType {
@@ -145,6 +146,45 @@ enum class ActionRepeat(val key: String, val label: String) {
     }
 }
 
+enum class ContactCategory(val key: String, val label: String) {
+    NONE("", "بدون دسته"),
+    CUSTOMER("customer", "مشتری"),
+    EMPLOYEE("employee", "کارمند"),
+    SUPPLIER("supplier", "تامین‌کننده"),
+    COLLEAGUE("colleague", "همکار"),
+    FRIEND("friend", "دوست و آشنا"),
+    FAMILY("family", "خانواده"),
+    OTHER("other", "سایر");
+
+    companion object {
+        fun fromKey(key: String?): ContactCategory =
+            entries.firstOrNull { it.key == key } ?: NONE
+    }
+}
+
+data class OkrKeyResult(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val progress: Int = 0 // 0..100
+)
+
+data class OkrData(
+    val period: String = "زمستان ۱۴۰۵",
+    val keyResults: List<OkrKeyResult> = emptyList()
+) {
+    val overallProgress: Int
+        get() = if (keyResults.isEmpty()) 0
+        else keyResults.sumOf { it.progress.coerceIn(0, 100) } / keyResults.size
+}
+
+data class ContactBalance(
+    val paidTotal: Long = 0L,     // پرداخت کردم / طلب (+)
+    val receivedTotal: Long = 0L, // دریافت کردم / بدهی (-)
+    val dealCount: Int = 0
+) {
+    val netBalance: Long get() = paidTotal - receivedTotal
+}
+
 data class ActionSubtask(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
@@ -168,6 +208,7 @@ data class ContactEntity(
     val phone: String = "",
     val phoneNormalized: String = "",
     val company: String = "",
+    val category: String = "",
     val tags: String = "",
     val summaryNote: String = "",
     val isPinned: Boolean = false,
@@ -193,6 +234,7 @@ data class EntryEntity(
     val bgColor: Int = 0,
     val amount: Long? = null,
     val dueAt: Long? = null,
+    val reminderAt: Long? = null,
     val priority: Int = 0,
     val repeatRule: String = "",
     val subtasksJson: String? = null,

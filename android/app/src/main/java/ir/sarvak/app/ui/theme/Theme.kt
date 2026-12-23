@@ -177,6 +177,7 @@ fun SarvakExtraColors.colorFor(type: EntryType): Color = when (type) {
     EntryType.ACTION -> action
     EntryType.FEEDBACK -> feedback
     EntryType.DEAL -> deal
+    EntryType.OKR -> Color(0xFF5856D6)
 }
 
 fun SarvakExtraColors.softFor(type: EntryType): Color = when (type) {
@@ -184,6 +185,7 @@ fun SarvakExtraColors.softFor(type: EntryType): Color = when (type) {
     EntryType.ACTION -> actionSoft
     EntryType.FEEDBACK -> feedbackSoft
     EntryType.DEAL -> dealSoft
+    EntryType.OKR -> if (groupedBg == Color(0xFF000000)) Color(0xFF232248) else Color(0xFFEEEDFB)
 }
 
 @Composable

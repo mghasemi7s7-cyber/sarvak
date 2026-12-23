@@ -17,7 +17,7 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 5) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -28,6 +28,7 @@ class SarvakDatabase(context: Context) :
                 phone TEXT NOT NULL DEFAULT '',
                 phone_normalized TEXT NOT NULL DEFAULT '',
                 company TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT '',
                 tags TEXT NOT NULL DEFAULT '',
                 summary_note TEXT NOT NULL DEFAULT '',
                 is_pinned INTEGER NOT NULL DEFAULT 0,
@@ -74,6 +75,7 @@ class SarvakDatabase(context: Context) :
                 bg_color INTEGER NOT NULL DEFAULT 0,
                 amount INTEGER,
                 due_at INTEGER,
+                reminder_at INTEGER,
                 priority INTEGER NOT NULL DEFAULT 0,
                 repeat_rule TEXT NOT NULL DEFAULT '',
                 subtasks_json TEXT,
@@ -153,6 +155,10 @@ class SarvakDatabase(context: Context) :
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN priority INTEGER NOT NULL DEFAULT 0") }
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN repeat_rule TEXT NOT NULL DEFAULT ''") }
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN subtasks_json TEXT") }
+        }
+        if (oldVersion < 6) {
+            runCatching { db.execSQL("ALTER TABLE contacts ADD COLUMN category TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN reminder_at INTEGER") }
         }
     }
 
@@ -328,6 +334,7 @@ class SarvakDatabase(context: Context) :
             put("phone", contact.phone.trim())
             put("phone_normalized", norm)
             put("company", contact.company.trim())
+            put("category", contact.category.trim())
             put("tags", contact.tags.trim())
             put("summary_note", contact.summaryNote)
             put("is_pinned", if (contact.isPinned) 1 else 0)
@@ -467,6 +474,7 @@ class SarvakDatabase(context: Context) :
             put("bg_color", entry.bgColor)
             if (entry.amount != null) put("amount", entry.amount) else putNull("amount")
             if (entry.dueAt != null) put("due_at", entry.dueAt) else putNull("due_at")
+            if (entry.reminderAt != null) put("reminder_at", entry.reminderAt) else putNull("reminder_at")
             put("priority", entry.priority)
             put("repeat_rule", entry.repeatRule)
             if (!entry.subtasksJson.isNullOrBlank()) put("subtasks_json", entry.subtasksJson) else putNull("subtasks_json")
@@ -748,12 +756,15 @@ class SarvakDatabase(context: Context) :
     private fun readContact(c: Cursor): ContactEntity {
         val avatarUriIdx = c.getColumnIndex("avatar_uri")
         val avatarUri = if (avatarUriIdx < 0 || c.isNull(avatarUriIdx)) null else c.getString(avatarUriIdx)
+        val catIdx = c.getColumnIndex("category")
+        val category = if (catIdx < 0 || c.isNull(catIdx)) "" else c.getString(catIdx)
         return ContactEntity(
             uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
             name = c.getString(c.getColumnIndexOrThrow("name")),
             phone = c.getString(c.getColumnIndexOrThrow("phone")) ?: "",
             phoneNormalized = c.getString(c.getColumnIndexOrThrow("phone_normalized")) ?: "",
             company = c.getString(c.getColumnIndexOrThrow("company")) ?: "",
+            category = category,
             tags = c.getString(c.getColumnIndexOrThrow("tags")) ?: "",
             summaryNote = c.getString(c.getColumnIndexOrThrow("summary_note")) ?: "",
             isPinned = c.getInt(c.getColumnIndexOrThrow("is_pinned")) == 1,
@@ -797,6 +808,7 @@ class SarvakDatabase(context: Context) :
             bgColor = reqInt("bg_color"),
             amount = optLong("amount"),
             dueAt = optLong("due_at"),
+            reminderAt = optLong("reminder_at"),
             priority = reqInt("priority"),
             repeatRule = optStr("repeat_rule") ?: "",
             subtasksJson = optStr("subtasks_json"),

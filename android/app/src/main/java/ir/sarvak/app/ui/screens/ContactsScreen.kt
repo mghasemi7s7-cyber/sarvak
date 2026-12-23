@@ -119,6 +119,7 @@ fun ContactsScreen(
 ) {
     val extra = LocalSarvakColors.current
     var activeSmartPage by remember { mutableStateOf<ContactSmartPage?>(null) }
+    var selectedCategoryKey by remember { mutableStateOf<String?>(null) }
     var hubQuery by remember { mutableStateOf("") }
     var pageQuery by remember { mutableStateOf("") }
     var isGridView by remember { mutableStateOf(false) }
@@ -129,12 +130,23 @@ fun ContactsScreen(
             activeSmartPage = null
             pageQuery = ""
         }
+    } else if (selectedCategoryKey != null) {
+        BackHandler { selectedCategoryKey = null }
     }
 
     val pinnedCount = remember(summaries) { summaries.count { it.contact.isPinned } }
     val pinnedList = remember(summaries) { summaries.filter { it.contact.isPinned } }
     val recentList = remember(summaries) {
         summaries.filter { !it.contact.isPinned }.take(8)
+    }
+    val categoryCounts = remember(summaries) {
+        summaries.filter { it.contact.category.isNotBlank() }
+            .groupingBy { it.contact.category }
+            .eachCount()
+    }
+    val categoryFiltered = remember(summaries, selectedCategoryKey) {
+        val k = selectedCategoryKey ?: return@remember emptyList()
+        summaries.filter { it.contact.category == k }
     }
 
     fun matchesQuery(s: ContactSummary, rawQ: String): Boolean {
@@ -144,6 +156,7 @@ fun ContactsScreen(
             s.contact.name,
             s.contact.phone,
             s.contact.company,
+            ir.sarvak.app.data.model.ContactCategory.fromKey(s.contact.category).label,
             s.contact.tags,
             s.contact.summaryNote,
             s.lastEntry?.content ?: ""
@@ -380,6 +393,111 @@ fun ContactsScreen(
                                 }
                             }
 
+                            // نوار دسته‌بندی مخاطبین (مشتری، کارمند / OKR، تامین‌کننده، همکار و...)
+                            item(key = "category_strip") {
+                                Column(modifier = Modifier.padding(bottom = 14.dp)) {
+                                    Text(
+                                        text = "دسته‌بندی مخاطبان",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
+                                    )
+                                    androidx.compose.foundation.lazy.LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        item {
+                                            val active = selectedCategoryKey == null
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(if (active) MaterialTheme.colorScheme.onBackground else extra.cardBg)
+                                                    .iosPressScale { selectedCategoryKey = null }
+                                                    .padding(horizontal = 14.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    "همه",
+                                                    fontFamily = Vazirmatn,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (active) MaterialTheme.colorScheme.background else extra.bodyText
+                                                )
+                                            }
+                                        }
+                                        val cats = ir.sarvak.app.data.model.ContactCategory.entries.filter { it.key.isNotEmpty() }
+                                        items(count = cats.size) { i ->
+                                            val cat = cats[i]
+                                            val active = selectedCategoryKey == cat.key
+                                            val cCol = ir.sarvak.app.ui.components.categoryColor(cat.key)
+                                            val cnt = categoryCounts[cat.key] ?: 0
+                                            Row(
+                                                modifier = Modifier
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(if (active) cCol else extra.cardBg)
+                                                    .iosPressScale { selectedCategoryKey = if (active) null else cat.key }
+                                                    .padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = cat.label + if (cat.key == "employee") " · OKR" else "",
+                                                    fontFamily = Vazirmatn,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (active) Color.White else extra.bodyText
+                                                )
+                                                if (cnt > 0) {
+                                                    Text(
+                                                        text = PersianDate.toPersianDigits(cnt.toString()),
+                                                        fontFamily = Vazirmatn,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (active) Color.White.copy(alpha = 0.9f) else cCol
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (selectedCategoryKey != null) {
+                                val catObj = ir.sarvak.app.data.model.ContactCategory.fromKey(selectedCategoryKey)
+                                item(key = "cat_hdr") {
+                                    Text(
+                                        text = "${catObj.label} (${PersianDate.toPersianDigits(categoryFiltered.size.toString())})",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ir.sarvak.app.ui.components.categoryColor(catObj.key),
+                                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
+                                    )
+                                }
+                                if (categoryFiltered.isEmpty()) {
+                                    item(key = "cat_empty") {
+                                        ContactsEmptyCard("هنوز مخاطبی در دسته «${catObj.label}» قرار ندارد. از پروفایل مخاطب می‌توانید دسته‌بندی را تعیین کنید.")
+                                    }
+                                } else {
+                                    items(
+                                        count = categoryFiltered.size,
+                                        key = { idx -> "cat_${categoryFiltered[idx].contact.uuid}" },
+                                        contentType = { "contact_row" }
+                                    ) { idx ->
+                                        LazyGroupedContactRow(
+                                            summary = categoryFiltered[idx],
+                                            isFirst = idx == 0,
+                                            isLast = idx == categoryFiltered.lastIndex,
+                                            onOpenContact = onOpenContact,
+                                            onTogglePin = onTogglePinContact,
+                                            onDeleteContact = onDeleteContact
+                                        )
+                                    }
+                                }
+                            } else {
                             if (pinnedList.isNotEmpty()) {
                                 item(key = "pin_header") {
                                     Text(
@@ -517,6 +635,7 @@ fun ContactsScreen(
                                 item(key = "empty_all") {
                                     ContactsEmptyCard("هنوز مخاطبی اضافه نشده است. از دکمه + پایین یا منوی ··· استفاده کنید.")
                                 }
+                            }
                             }
                         }
                     }
@@ -987,6 +1106,26 @@ private fun AppleContactListRow(
                     ),
                     modifier = Modifier.weight(1f)
                 )
+                if (c.category.isNotBlank()) {
+                    val catObj = ir.sarvak.app.data.model.ContactCategory.fromKey(c.category)
+                    val cCol = ir.sarvak.app.ui.components.categoryColor(c.category)
+                    if (catObj != ir.sarvak.app.data.model.ContactCategory.NONE) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(cCol.copy(alpha = 0.13f))
+                                .padding(horizontal = 7.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = catObj.label,
+                                fontFamily = Vazirmatn,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cCol
+                            )
+                        }
+                    }
+                }
                 if (summary.openActionsCount > 0) {
                     Box(
                         modifier = Modifier

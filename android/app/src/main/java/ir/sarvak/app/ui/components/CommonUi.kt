@@ -423,12 +423,24 @@ fun ImageLightboxDialog(
     }
 }
 
+fun categoryColor(key: String?): Color = when (key) {
+    "customer" -> Color(0xFF248A3D)
+    "employee" -> Color(0xFF5856D6)
+    "supplier" -> Color(0xFFAF52DE)
+    "colleague" -> Color(0xFF007AFF)
+    "friend" -> Color(0xFFFF9500)
+    "family" -> Color(0xFFFF2D55)
+    "other" -> Color(0xFF6C6C70)
+    else -> Color(0xFF8E8E93)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactEditorSheet(
     existing: ContactEntity?,
+    balance: ir.sarvak.app.data.model.ContactBalance? = null,
     onDismiss: () -> Unit,
-    onSave: (name: String, phone: String, company: String, tags: String, summary: String, avatarUri: String?) -> Unit,
+    onSave: (name: String, phone: String, company: String, category: String, tags: String, summary: String, avatarUri: String?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -437,6 +449,7 @@ fun ContactEditorSheet(
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var company by remember { mutableStateOf(existing?.company ?: "") }
+    var category by remember { mutableStateOf(existing?.category ?: "") }
     var tags by remember { mutableStateOf(existing?.tags ?: "") }
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
     var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
@@ -481,7 +494,7 @@ fun ContactEditorSheet(
                     style = MaterialTheme.typography.titleMedium
                 )
                 TextButton(
-                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), tags.trim(), summary.trim(), avatarUri) },
+                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), category, tags.trim(), summary.trim(), avatarUri) },
                     enabled = name.trim().isNotEmpty()
                 ) {
                     Text("ذخیره", fontWeight = FontWeight.Bold)
@@ -490,7 +503,7 @@ fun ContactEditorSheet(
 
             // پیش‌نمایش و انتخاب عکس پروفایل مخاطب
             Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -505,11 +518,11 @@ fun ContactEditorSheet(
                     ContactAvatar(
                         name = name.ifBlank { "م" },
                         colorIndex = existing?.avatarColor ?: abs(name.hashCode()),
-                        size = 84.dp,
+                        size = 82.dp,
                         photoUri = avatarUri
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(
                         onClick = {
@@ -526,6 +539,64 @@ fun ContactEditorSheet(
                         TextButton(onClick = { avatarUri = null }) {
                             Text("حذف عکس", color = extra.red)
                         }
+                    }
+                }
+            }
+
+            // نمایش مانده حساب در پروفایل مخاطب (در صورت ثبت معامله)
+            if (balance != null && balance.dealCount > 0) {
+                val net = balance.netBalance
+                val bCol = when {
+                    net > 0L -> extra.sms
+                    net < 0L -> extra.red
+                    else -> extra.mutedText
+                }
+                val bLbl = when {
+                    net > 0L -> "طلب از مخاطب: ${PersianDate.formatMoney(net)}"
+                    net < 0L -> "بدهی به مخاطب: ${PersianDate.formatMoney(-net)}"
+                    else -> "حساب تسویه‌شده"
+                }
+                Surface(
+                    color = bCol.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(bLbl, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = bCol)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "پرداختی: ${PersianDate.formatMoney(balance.paidTotal)}  ·  دریافتی: ${PersianDate.formatMoney(balance.receivedTotal)}",
+                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                            fontSize = 11.5.sp,
+                            color = extra.bodyText
+                        )
+                    }
+                }
+            }
+
+            // انتخاب دسته‌بندی مخاطب (با گزینه «کارمند» برای OKR)
+            Text("دسته‌بندی مخاطب", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ir.sarvak.app.data.model.ContactCategory.entries.size) { idx ->
+                    val cat = ir.sarvak.app.data.model.ContactCategory.entries[idx]
+                    val active = category == cat.key
+                    val cCol = categoryColor(cat.key)
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) cCol else extra.searchBg)
+                            .iosPressScale { category = cat.key }
+                            .padding(horizontal = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = cat.label,
+                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) Color.White else extra.bodyText
+                        )
                     }
                 }
             }
