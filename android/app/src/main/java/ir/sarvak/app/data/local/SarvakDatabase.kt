@@ -15,7 +15,7 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 1) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -54,6 +54,12 @@ class SarvakDatabase(context: Context) :
                 sms_status TEXT NOT NULL DEFAULT 'none',
                 sms_sent_at INTEGER,
                 sms_phone TEXT,
+                media_type TEXT,
+                media_uuid TEXT,
+                media_local_path TEXT,
+                media_name TEXT,
+                media_duration_ms INTEGER,
+                media_uploaded INTEGER NOT NULL DEFAULT 0,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
@@ -64,10 +70,19 @@ class SarvakDatabase(context: Context) :
         db.execSQL("CREATE INDEX idx_entries_contact ON entries(contact_uuid, created_at)")
         db.execSQL("CREATE INDEX idx_entries_type ON entries(type, is_deleted)")
         db.execSQL("CREATE INDEX idx_entries_sync ON entries(needs_sync)")
+        db.execSQL("CREATE INDEX idx_entries_media ON entries(media_type, is_deleted)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // نسخه ۱
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_type TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_uuid TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_local_path TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_name TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_duration_ms INTEGER") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_uploaded INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_media ON entries(media_type, is_deleted)") }
+        }
     }
 
     fun upsertContact(contact: ContactEntity, markNeedsSync: Boolean = true) {
@@ -155,13 +170,23 @@ class SarvakDatabase(context: Context) :
                 "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')",
                 arrayOf(contact.uuid)
             )
+            val mediaCount = queryInt(
+                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND media_type IN ('image','audio')",
+                arrayOf(contact.uuid)
+            )
+            val totalEntries = queryInt(
+                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0",
+                arrayOf(contact.uuid)
+            )
             result.add(
                 ContactSummary(
                     contact = contact,
                     lastEntry = lastEntry,
                     openActionsCount = openActions,
                     dealsCount = dealsCount,
-                    smsCount = smsCount
+                    smsCount = smsCount,
+                    mediaCount = mediaCount,
+                    totalEntriesCount = totalEntries
                 )
             )
         }
@@ -184,6 +209,12 @@ class SarvakDatabase(context: Context) :
             put("sms_status", entry.smsStatus.key)
             if (entry.smsSentAt != null) put("sms_sent_at", entry.smsSentAt) else putNull("sms_sent_at")
             if (entry.smsPhone != null) put("sms_phone", entry.smsPhone) else putNull("sms_phone")
+            if (entry.mediaType != null) put("media_type", entry.mediaType) else putNull("media_type")
+            if (entry.mediaUuid != null) put("media_uuid", entry.mediaUuid) else putNull("media_uuid")
+            if (entry.mediaLocalPath != null) put("media_local_path", entry.mediaLocalPath) else putNull("media_local_path")
+            if (entry.mediaName != null) put("media_name", entry.mediaName) else putNull("media_name")
+            if (entry.mediaDurationMs != null) put("media_duration_ms", entry.mediaDurationMs) else putNull("media_duration_ms")
+            put("media_uploaded", if (entry.mediaUploaded) 1 else 0)
             put("is_deleted", if (entry.isDeleted) 1 else 0)
             put("created_at", entry.createdAt)
             put("updated_at", entry.updatedAt)
@@ -197,7 +228,12 @@ class SarvakDatabase(context: Context) :
         if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) {
             return
         }
-        upsertEntry(remote.copy(needsSync = false), markNeedsSync = false)
+        val merged = remote.copy(
+            mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
+            mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
+            needsSync = false
+        )
+        upsertEntry(merged, markNeedsSync = false)
     }
 
     fun getEntryByUuid(uuid: String): EntryEntity? {
@@ -244,6 +280,27 @@ class SarvakDatabase(context: Context) :
             while (c.moveToNext()) list.add(readEntry(c))
         }
         return list
+    }
+
+    fun getPendingMediaUploads(): List<EntryEntity> {
+        val list = mutableListOf<EntryEntity>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM entries WHERE is_deleted = 0 AND media_uuid IS NOT NULL AND media_local_path IS NOT NULL AND media_uploaded = 0",
+            null
+        ).use { c ->
+            while (c.moveToNext()) list.add(readEntry(c))
+        }
+        return list
+    }
+
+    fun markMediaUploaded(entryUuid: String) {
+        val cv = ContentValues().apply { put("media_uploaded", 1) }
+        writableDatabase.update("entries", cv, "uuid = ?", arrayOf(entryUuid))
+    }
+
+    fun updateMediaLocalPath(entryUuid: String, localPath: String) {
+        val cv = ContentValues().apply { put("media_local_path", localPath) }
+        writableDatabase.update("entries", cv, "uuid = ?", arrayOf(entryUuid))
     }
 
     fun clearDirtyFlags(contactUuids: List<String>, entryUuids: List<String>) {
@@ -302,6 +359,7 @@ class SarvakDatabase(context: Context) :
             "actions" -> "e.type = 'action'" to "e.is_done ASC, COALESCE(e.due_at, e.created_at) ASC"
             "deals" -> "e.type = 'deal'" to "e.created_at DESC"
             "sms" -> "e.sent_via_sms = 1 AND e.sms_status IN ('sent','opened')" to "COALESCE(e.sms_sent_at, e.created_at) DESC"
+            "media" -> "e.media_type IN ('image','audio')" to "e.created_at DESC"
             else -> "1=1" to "e.created_at DESC"
         }
         val sql = """
@@ -330,6 +388,7 @@ class SarvakDatabase(context: Context) :
         val dealsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
         val dealsTotal = queryLong("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
         val smsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')")
+        val mediaCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND media_type IN ('image','audio')")
         val totalEntries = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0")
         return OverviewStats(
             contactsCount = contacts,
@@ -337,6 +396,7 @@ class SarvakDatabase(context: Context) :
             dealsCount = dealsCount,
             dealsTotalAmount = dealsTotal,
             smsCount = smsCount,
+            mediaCount = mediaCount,
             totalEntriesCount = totalEntries
         )
     }
@@ -376,6 +436,12 @@ class SarvakDatabase(context: Context) :
         val dueIdx = c.getColumnIndexOrThrow("due_at")
         val smsAtIdx = c.getColumnIndexOrThrow("sms_sent_at")
         val smsPhoneIdx = c.getColumnIndexOrThrow("sms_phone")
+        val mTypeIdx = c.getColumnIndexOrThrow("media_type")
+        val mUuidIdx = c.getColumnIndexOrThrow("media_uuid")
+        val mLocalIdx = c.getColumnIndexOrThrow("media_local_path")
+        val mNameIdx = c.getColumnIndexOrThrow("media_name")
+        val mDurIdx = c.getColumnIndexOrThrow("media_duration_ms")
+        val mUpIdx = c.getColumnIndexOrThrow("media_uploaded")
         return EntryEntity(
             uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
             contactUuid = c.getString(c.getColumnIndexOrThrow("contact_uuid")),
@@ -388,6 +454,12 @@ class SarvakDatabase(context: Context) :
             smsStatus = SmsStatus.fromKey(c.getString(c.getColumnIndexOrThrow("sms_status"))),
             smsSentAt = if (c.isNull(smsAtIdx)) null else c.getLong(smsAtIdx),
             smsPhone = if (c.isNull(smsPhoneIdx)) null else c.getString(smsPhoneIdx),
+            mediaType = if (c.isNull(mTypeIdx)) null else c.getString(mTypeIdx),
+            mediaUuid = if (c.isNull(mUuidIdx)) null else c.getString(mUuidIdx),
+            mediaLocalPath = if (c.isNull(mLocalIdx)) null else c.getString(mLocalIdx),
+            mediaName = if (c.isNull(mNameIdx)) null else c.getString(mNameIdx),
+            mediaDurationMs = if (c.isNull(mDurIdx)) null else c.getInt(mDurIdx),
+            mediaUploaded = c.getInt(mUpIdx) == 1,
             isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
             createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
             updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),

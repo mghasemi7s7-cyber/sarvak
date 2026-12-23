@@ -1,9 +1,11 @@
 package ir.sarvak.app.data.repo
 
 import android.content.Context
+import android.net.Uri
 import ir.sarvak.app.data.contacts.PhoneContactsReader
 import ir.sarvak.app.data.local.Preferences
 import ir.sarvak.app.data.local.SarvakDatabase
+import ir.sarvak.app.data.model.AppleImportResult
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.EntryEntity
@@ -14,11 +16,16 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.SyncResult
 import ir.sarvak.app.data.remote.ApiClient
 import ir.sarvak.app.data.remote.AuthResponse
+import ir.sarvak.app.util.AppleNotesImporter
+import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.ParsedAppleNote
 import ir.sarvak.app.util.PhoneUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.UUID
 import kotlin.math.abs
 
 class SarvakRepository(private val context: Context) {
@@ -64,12 +71,18 @@ class SarvakRepository(private val context: Context) {
         smsStatus: SmsStatus = SmsStatus.NONE,
         smsSentAt: Long? = null,
         smsPhone: String? = null,
+        mediaType: String? = null,
+        mediaUuid: String? = null,
+        mediaLocalPath: String? = null,
+        mediaName: String? = null,
+        mediaDurationMs: Int? = null,
+        mediaUploaded: Boolean = false,
         existingUuid: String? = null,
         existingCreatedAt: Long? = null
     ): EntryEntity = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val entry = EntryEntity(
-            uuid = existingUuid ?: java.util.UUID.randomUUID().toString(),
+            uuid = existingUuid ?: UUID.randomUUID().toString(),
             contactUuid = contactUuid,
             type = type,
             content = content.trim(),
@@ -80,6 +93,12 @@ class SarvakRepository(private val context: Context) {
             smsStatus = smsStatus,
             smsSentAt = smsSentAt,
             smsPhone = smsPhone,
+            mediaType = mediaType,
+            mediaUuid = mediaUuid,
+            mediaLocalPath = mediaLocalPath,
+            mediaName = mediaName,
+            mediaDurationMs = mediaDurationMs,
+            mediaUploaded = mediaUploaded,
             createdAt = existingCreatedAt ?: now,
             updatedAt = now,
             needsSync = true
@@ -151,6 +170,67 @@ class SarvakRepository(private val context: Context) {
         addedCount
     }
 
+    suspend fun importAppleNotesFromUri(uri: Uri, targetContactUuid: String? = null): AppleImportResult =
+        withContext(Dispatchers.IO) {
+            val parsed = AppleNotesImporter.parseFromUri(context, uri)
+            persistImportedAppleNotes(parsed, targetContactUuid)
+        }
+
+    suspend fun importAppleNotesFromText(rawText: String, targetContactUuid: String? = null): AppleImportResult =
+        withContext(Dispatchers.IO) {
+            val parsed = AppleNotesImporter.parsePastedText(rawText)
+            persistImportedAppleNotes(parsed, targetContactUuid)
+        }
+
+    private fun persistImportedAppleNotes(
+        parsed: List<ParsedAppleNote>,
+        targetContactUuid: String?
+    ): AppleImportResult {
+        val now = System.currentTimeMillis()
+        val contactUuid = targetContactUuid ?: "apple-notes-import"
+        if (targetContactUuid == null && db.getContactByUuid(contactUuid) == null) {
+            db.upsertContact(
+                ContactEntity(
+                    uuid = contactUuid,
+                    name = "یادداشت‌های اپل (iCloud)",
+                    phone = "",
+                    company = "ایمپورت‌شده از سایت اپل",
+                    tags = "اپل، نوت",
+                    summaryNote = "یادداشت‌های منتقل‌شده از Apple Notes / privacy.apple.com",
+                    isPinned = true,
+                    avatarColor = 0,
+                    createdAt = now,
+                    updatedAt = now,
+                    needsSync = true
+                ),
+                markNeedsSync = true
+            )
+        }
+        var notesCount = 0
+        var mediaCount = 0
+        parsed.forEachIndexed { idx, p ->
+            db.upsertEntry(
+                EntryEntity(
+                    contactUuid = contactUuid,
+                    type = EntryType.NOTE,
+                    content = p.body,
+                    mediaType = p.mediaType,
+                    mediaUuid = p.mediaUuid,
+                    mediaLocalPath = p.mediaLocalPath,
+                    mediaName = p.mediaName,
+                    mediaUploaded = false,
+                    createdAt = now + idx,
+                    updatedAt = now + idx,
+                    needsSync = true
+                ),
+                markNeedsSync = true
+            )
+            if (p.mediaType != null) mediaCount++ else notesCount++
+        }
+        db.touchContactUpdated(contactUuid, now + parsed.size + 1)
+        return AppleImportResult(contactUuid, notesCount, mediaCount)
+    }
+
     suspend fun testServer(url: String): Result<Long> = withContext(Dispatchers.IO) {
         runCatching { api.ping(url) }
     }
@@ -187,6 +267,18 @@ class SarvakRepository(private val context: Context) {
             return@withContext SyncResult(false, "ابتدا در تنظیمات به هاست خود متصل شوید و وارد حساب شوید.")
         }
         try {
+            var uploadedMedia = 0
+            val pendingMedia = db.getPendingMediaUploads()
+            for (pm in pendingMedia) {
+                val mUuid = pm.mediaUuid ?: continue
+                val path = pm.mediaLocalPath ?: continue
+                val ok = api.uploadMedia(prefs.serverUrl, prefs.authToken, mUuid, pm.uuid, File(path))
+                if (ok) {
+                    db.markMediaUploaded(pm.uuid)
+                    uploadedMedia++
+                }
+            }
+
             val dirtyContacts = db.getDirtyContacts()
             val dirtyEntries = db.getDirtyEntries()
             val resp = api.sync(
@@ -205,6 +297,17 @@ class SarvakRepository(private val context: Context) {
             }
             for (re in resp.entries) {
                 db.upsertEntryFromServer(re)
+                if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
+                    val local = db.getEntryByUuid(re.uuid)
+                    val existingPath = local?.mediaLocalPath
+                    if (existingPath == null || !File(existingPath).exists()) {
+                        val ext = if (re.mediaType == "audio") "m4a" else "jpg"
+                        val dest = File(MediaUtils.mediaDir(context), "dl_${re.mediaUuid}.$ext")
+                        if (api.downloadMedia(prefs.serverUrl, prefs.authToken, re.mediaUuid, dest)) {
+                            db.updateMediaLocalPath(re.uuid, dest.absolutePath)
+                        }
+                    }
+                }
             }
             prefs.lastSyncTime = resp.serverTime
             SyncResult(
@@ -213,7 +316,8 @@ class SarvakRepository(private val context: Context) {
                 pushedContacts = resp.pushedContacts,
                 pushedEntries = resp.pushedEntries,
                 pulledContacts = resp.contacts.size,
-                pulledEntries = resp.entries.size
+                pulledEntries = resp.entries.size,
+                uploadedMedia = uploadedMedia
             )
         } catch (e: Exception) {
             SyncResult(false, e.message ?: "خطا در همگام‌سازی با سرور.")
@@ -225,6 +329,7 @@ class SarvakRepository(private val context: Context) {
         val entries = db.getAllEntries(includeDeleted = false)
         val root = JSONObject()
         root.put("app", "sarvak")
+        root.put("version", "2.0.0")
         root.put("exported_at", System.currentTimeMillis())
         val cArr = JSONArray()
         contacts.forEach { c ->
@@ -254,6 +359,10 @@ class SarvakRepository(private val context: Context) {
                 put("sms_status", e.smsStatus.key)
                 put("sms_sent_at", e.smsSentAt ?: JSONObject.NULL)
                 put("sms_phone", e.smsPhone ?: JSONObject.NULL)
+                put("media_type", e.mediaType ?: JSONObject.NULL)
+                put("media_uuid", e.mediaUuid ?: JSONObject.NULL)
+                put("media_name", e.mediaName ?: JSONObject.NULL)
+                put("media_duration_ms", e.mediaDurationMs ?: JSONObject.NULL)
                 put("created_at", e.createdAt)
                 put("updated_at", e.updatedAt)
             })
@@ -284,7 +393,7 @@ class SarvakRepository(private val context: Context) {
             EntryEntity(
                 contactUuid = sample.uuid,
                 type = EntryType.NOTE,
-                content = "به سروک خوش آمدید! هرچه این‌جا می‌نویسید کاملاً خصوصی است و مخاطب آن را نمی‌بیند.",
+                content = "به سروک ۲.۰ خوش آمدید!\nظاهر و انیمیشن‌های اپل نوتس، ضبط ویس، پیوست عکس، ایمپورت یادداشت‌های اپل و ثبت سابقه پیامک‌ها آماده است.",
                 createdAt = now - 40_000L,
                 updatedAt = now - 40_000L,
                 needsSync = false
@@ -295,22 +404,10 @@ class SarvakRepository(private val context: Context) {
             EntryEntity(
                 contactUuid = sample.uuid,
                 type = EntryType.ACTION,
-                content = "برای ارسال یک متن به پیامک‌های گوشی، دکمه سبز «پیامک» را بزنید تا هم پیامک باز شود و هم سابقه آن در همین تایم‌لاین ثبت بماند.",
+                content = "با دکمه میکروفون ویس ضبط کنید، با دکمه دوربین/گالری عکس اضافه کنید، و با دکمه سبز متن را در پیامک بفرستید.",
                 dueAt = now + 86_400_000L,
                 createdAt = now - 20_000L,
                 updatedAt = now - 20_000L,
-                needsSync = false
-            ),
-            markNeedsSync = false
-        )
-        db.upsertEntry(
-            EntryEntity(
-                contactUuid = sample.uuid,
-                type = EntryType.DEAL,
-                content = "نمونه ثبت معامله با مبلغ تومان",
-                amount = 4_500_000L,
-                createdAt = now - 10_000L,
-                updatedAt = now - 10_000L,
                 needsSync = false
             ),
             markNeedsSync = false

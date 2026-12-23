@@ -68,6 +68,12 @@ data class EntryEntity(
     val smsStatus: SmsStatus = SmsStatus.NONE,
     val smsSentAt: Long? = null,
     val smsPhone: String? = null,
+    val mediaType: String? = null, // "image" or "audio"
+    val mediaUuid: String? = null,
+    val mediaLocalPath: String? = null,
+    val mediaName: String? = null,
+    val mediaDurationMs: Int? = null,
+    val mediaUploaded: Boolean = false,
     val isDeleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
@@ -79,7 +85,9 @@ data class ContactSummary(
     val lastEntry: EntryEntity? = null,
     val openActionsCount: Int = 0,
     val dealsCount: Int = 0,
-    val smsCount: Int = 0
+    val smsCount: Int = 0,
+    val mediaCount: Int = 0,
+    val totalEntriesCount: Int = 0
 )
 
 data class OverviewEntryItem(
@@ -94,6 +102,7 @@ data class OverviewStats(
     val dealsCount: Int = 0,
     val dealsTotalAmount: Long = 0L,
     val smsCount: Int = 0,
+    val mediaCount: Int = 0,
     val totalEntriesCount: Int = 0
 )
 
@@ -109,5 +118,12 @@ data class SyncResult(
     val pushedContacts: Int = 0,
     val pushedEntries: Int = 0,
     val pulledContacts: Int = 0,
-    val pulledEntries: Int = 0
+    val pulledEntries: Int = 0,
+    val uploadedMedia: Int = 0
+)
+
+data class AppleImportResult(
+    val contactUuid: String,
+    val importedNotes: Int,
+    val importedMedia: Int
 )

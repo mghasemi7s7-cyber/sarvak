@@ -1,6 +1,6 @@
 <?php
 /**
- * توابع کمکی API سروک
+ * توابع کمکی API سروک نسخه ۲.۰ (شامل رسانه، ویس، عکس و ایمپورت یادداشت‌های اپل)
  */
 
 function sarvak_now_ms(): int {
@@ -58,6 +58,11 @@ function sarvak_get_bearer_token(): ?string {
     $alt = $_SERVER['HTTP_X_SARVAK_TOKEN'] ?? '';
     if ($alt !== '') {
         return trim($alt);
+    }
+    // فقط برای نمایش امن عکس و پخش صدا داخل تگ‌های <img> و <audio>
+    $qToken = $_GET['token'] ?? '';
+    if (($_GET['action'] ?? '') === 'media' && is_string($qToken) && $qToken !== '') {
+        return trim($qToken);
     }
     return null;
 }
@@ -123,11 +128,47 @@ function sarvak_valid_sms_status(string $status): string {
     return in_array($status, $allowed, true) ? $status : 'none';
 }
 
+function sarvak_valid_media_type(?string $type): ?string {
+    if ($type === null || $type === '') return null;
+    $t = strtolower(trim($type));
+    return in_array($t, ['image', 'audio'], true) ? $t : null;
+}
+
 function sarvak_uuid(): string {
     $data = random_bytes(16);
     $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
     $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+}
+
+function sarvak_ensure_uploads_dir(int $userId): string {
+    $base = __DIR__ . '/uploads';
+    if (!is_dir($base)) {
+        @mkdir($base, 0750, true);
+    }
+    $ht = $base . '/.htaccess';
+    if (!file_exists($ht)) {
+        @file_put_contents($ht, "Options -Indexes\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n");
+    }
+    $userDir = $base . '/' . $userId;
+    if (!is_dir($userDir)) {
+        @mkdir($userDir, 0750, true);
+    }
+    return $userDir;
+}
+
+function sarvak_html_to_text(string $html): string {
+    $text = preg_replace('/<(script|style)[^>]*>.*?<\/\1>/is', '', $html) ?? $html;
+    $text = preg_replace('/<input[^>]*checked[^>]*>/i', '☑ ', $text) ?? $text;
+    $text = preg_replace('/<input[^>]*type=["\']?checkbox["\']?[^>]*>/i', '☐ ', $text) ?? $text;
+    $text = preg_replace('/<li[^>]*>/i', '• ', $text) ?? $text;
+    $text = preg_replace('/<\/(p|div|h[1-6]|li|tr|blockquote)>/i', "\n", $text) ?? $text;
+    $text = preg_replace('/<br\s*\/?>/i', "\n", $text) ?? $text;
+    $text = strip_tags($text);
+    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = preg_replace("/[ \t]+\n/", "\n", $text) ?? $text;
+    $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+    return trim($text);
 }
 
 function sarvak_format_contact(array $row): array {
@@ -160,6 +201,10 @@ function sarvak_format_entry(array $row): array {
         'sms_status' => (string)($row['sms_status'] ?? 'none'),
         'sms_sent_at' => $row['sms_sent_at'] !== null ? (int)$row['sms_sent_at'] : null,
         'sms_phone' => $row['sms_phone'] !== null ? (string)$row['sms_phone'] : null,
+        'media_type' => isset($row['media_type']) && $row['media_type'] !== null ? (string)$row['media_type'] : null,
+        'media_uuid' => isset($row['media_uuid']) && $row['media_uuid'] !== null ? (string)$row['media_uuid'] : null,
+        'media_name' => isset($row['media_name']) && $row['media_name'] !== null ? (string)$row['media_name'] : null,
+        'media_duration_ms' => isset($row['media_duration_ms']) && $row['media_duration_ms'] !== null ? (int)$row['media_duration_ms'] : null,
         'is_deleted' => (bool)((int)($row['is_deleted'] ?? 0)),
         'created_at' => (int)($row['created_at'] ?? 0),
         'updated_at' => (int)($row['updated_at'] ?? 0),
@@ -194,7 +239,7 @@ function sarvak_upsert_contact(PDO $pdo, int $userId, array $c, int $serverTime)
 
     if ($existing) {
         if ($updatedAt < (int)$existing['updated_at']) {
-            return false; // نسخه سرور جدیدتر است
+            return false;
         }
         $upd = $pdo->prepare(
             'UPDATE sarvak_contacts
@@ -260,6 +305,10 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
     $smsStatus = sarvak_valid_sms_status((string)($e['sms_status'] ?? ($sentViaSms ? 'sent' : 'none')));
     $smsSentAt = isset($e['sms_sent_at']) && $e['sms_sent_at'] !== '' && $e['sms_sent_at'] !== null ? (int)$e['sms_sent_at'] : null;
     $smsPhone = isset($e['sms_phone']) && $e['sms_phone'] !== '' && $e['sms_phone'] !== null ? mb_substr(trim((string)$e['sms_phone']), 0, 60) : null;
+    $mediaType = sarvak_valid_media_type(isset($e['media_type']) ? (string)$e['media_type'] : null);
+    $mediaUuid = isset($e['media_uuid']) && $e['media_uuid'] !== '' && $e['media_uuid'] !== null ? mb_substr(trim((string)$e['media_uuid']), 0, 64) : null;
+    $mediaName = isset($e['media_name']) && $e['media_name'] !== '' && $e['media_name'] !== null ? mb_substr(trim((string)$e['media_name']), 0, 180) : null;
+    $mediaDuration = isset($e['media_duration_ms']) && $e['media_duration_ms'] !== '' && $e['media_duration_ms'] !== null ? (int)$e['media_duration_ms'] : null;
     $isDeleted = !empty($e['is_deleted']) ? 1 : 0;
     $now = sarvak_now_ms();
     $createdAt = isset($e['created_at']) && (int)$e['created_at'] > 0 ? (int)$e['created_at'] : $now;
@@ -277,6 +326,7 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
             'UPDATE sarvak_entries
              SET contact_uuid = ?, type = ?, content = ?, amount = ?, due_at = ?,
                  is_done = ?, sent_via_sms = ?, sms_status = ?, sms_sent_at = ?, sms_phone = ?,
+                 media_type = ?, media_uuid = ?, media_name = ?, media_duration_ms = ?,
                  is_deleted = ?, updated_at = ?, server_updated_at = ?
              WHERE id = ?'
         );
@@ -291,6 +341,10 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
             $smsStatus,
             $smsSentAt,
             $smsPhone,
+            $mediaType,
+            $mediaUuid,
+            $mediaName,
+            $mediaDuration,
             $isDeleted,
             $updatedAt,
             $serverTime,
@@ -302,9 +356,10 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
     $ins = $pdo->prepare(
         'INSERT INTO sarvak_entries
          (user_id, uuid, contact_uuid, type, content, amount, due_at, is_done,
-          sent_via_sms, sms_status, sms_sent_at, sms_phone, is_deleted,
-          created_at, updated_at, server_updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          sent_via_sms, sms_status, sms_sent_at, sms_phone,
+          media_type, media_uuid, media_name, media_duration_ms,
+          is_deleted, created_at, updated_at, server_updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $ins->execute([
         $userId,
@@ -319,6 +374,10 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
         $smsStatus,
         $smsSentAt,
         $smsPhone,
+        $mediaType,
+        $mediaUuid,
+        $mediaName,
+        $mediaDuration,
         $isDeleted,
         $createdAt,
         $updatedAt,
@@ -333,6 +392,7 @@ function sarvak_user_stats(PDO $pdo, int $userId): array {
     $dealsCount = (int)$pdo->query("SELECT COUNT(*) FROM sarvak_entries WHERE user_id = {$userId} AND is_deleted = 0 AND type = 'deal'")->fetchColumn();
     $dealsTotal = (int)$pdo->query("SELECT COALESCE(SUM(amount), 0) FROM sarvak_entries WHERE user_id = {$userId} AND is_deleted = 0 AND type = 'deal'")->fetchColumn();
     $smsCount = (int)$pdo->query("SELECT COUNT(*) FROM sarvak_entries WHERE user_id = {$userId} AND is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')")->fetchColumn();
+    $mediaCount = (int)$pdo->query("SELECT COUNT(*) FROM sarvak_entries WHERE user_id = {$userId} AND is_deleted = 0 AND media_type IN ('image','audio')")->fetchColumn();
     $totalEntries = (int)$pdo->query("SELECT COUNT(*) FROM sarvak_entries WHERE user_id = {$userId} AND is_deleted = 0")->fetchColumn();
     return [
         'contacts' => $contacts,
@@ -340,6 +400,7 @@ function sarvak_user_stats(PDO $pdo, int $userId): array {
         'deals_count' => $dealsCount,
         'deals_total' => $dealsTotal,
         'sms_count' => $smsCount,
+        'media_count' => $mediaCount,
         'total_entries' => $totalEntries,
     ];
 }

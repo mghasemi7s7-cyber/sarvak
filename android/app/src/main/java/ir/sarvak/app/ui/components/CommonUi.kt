@@ -1,61 +1,104 @@
 package ir.sarvak.app.ui.components
 
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.ui.theme.AvatarPalette
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.colorFor
 import ir.sarvak.app.ui.theme.softFor
+import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.PersianDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 @Composable
 fun ContactAvatar(
     name: String,
     colorIndex: Int,
-    size: Dp = 46.dp
+    size: Dp = 40.dp
 ) {
     val bg = AvatarPalette[abs(colorIndex) % AvatarPalette.size]
     val initial = name.trim().firstOrNull()?.toString() ?: "م"
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CircleShape)
             .background(bg),
         contentAlignment = Alignment.Center
     ) {
@@ -63,8 +106,67 @@ fun ContactAvatar(
             text = initial,
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.38f).sp
+            fontSize = (size.value * 0.40f).sp
         )
+    }
+}
+
+@Composable
+fun AppleSmartFolderCard(
+    title: String,
+    count: Int,
+    icon: ImageVector,
+    iconTint: Color,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extra = LocalSarvakColors.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .border(
+                width = if (isSelected) 1.6.dp else 0.dp,
+                color = if (isSelected) extra.note else Color.Transparent,
+                shape = RoundedCornerShape(13.dp)
+            )
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(13.dp),
+        color = extra.cardBg
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(iconTint),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = PersianDate.toPersianDigits(count.toString()),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = extra.mutedText
+            )
+        }
     }
 }
 
@@ -97,85 +199,386 @@ fun SmallBadge(text: String, bg: Color, fg: Color) {
 }
 
 @Composable
-fun ContactEditorDialog(
+fun VoiceNoteBubble(
+    isPlaying: Boolean,
+    progress: Float,
+    durationMs: Int?,
+    onTogglePlay: () -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val waveHeights = listOf(0.35f, 0.7f, 0.5f, 0.9f, 0.45f, 0.8f, 0.6f, 0.95f, 0.4f, 0.75f, 0.55f, 0.85f, 0.5f, 0.65f, 0.35f, 0.7f, 0.45f, 0.8f)
+
+    val inf = rememberInfiniteTransition(label = "voice")
+    val pulse by inf.animateFloat(
+        initialValue = 0.7f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "pulse"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = extra.noteSoft,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(extra.note)
+                    .clickable(onClick = onTogglePlay),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) "توقف" else "پخش",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                waveHeights.forEachIndexed { idx, baseH ->
+                    val frac = idx.toFloat() / waveHeights.size
+                    val active = frac <= progress
+                    val animScale = if (isPlaying && active) pulse else 1f
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height((22f * baseH * animScale).dp.coerceAtLeast(4.dp))
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (active) extra.note else extra.mutedText.copy(alpha = 0.4f))
+                    )
+                }
+            }
+
+            Text(
+                text = MediaUtils.formatDuration(durationMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+fun ImageNotePreview(
+    localPath: String?,
+    onClick: (String) -> Unit
+) {
+    if (localPath.isNullOrBlank()) return
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = localPath) {
+        value = withContext(Dispatchers.IO) { MediaUtils.loadBitmapThumbnail(localPath, 900) }
+    }
+    bitmap?.let { bmp ->
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = "تصویر پیوست‌شده",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .padding(top = 6.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { onClick(localPath) }
+        )
+    }
+}
+
+@Composable
+fun ImageLightboxDialog(
+    imagePath: String,
+    onDismiss: () -> Unit
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = imagePath) {
+        value = withContext(Dispatchers.IO) { MediaUtils.loadBitmapThumbnail(imagePath, 1800) }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 4f)
+                        if (scale > 1f) {
+                            offsetX += pan.x
+                            offsetY += pan.y
+                        } else {
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            bitmap?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "نمایش کامل تصویر",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offsetX,
+                            translationY = offsetY
+                        )
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = Color.White)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactEditorSheet(
     existing: ContactEntity?,
     onDismiss: () -> Unit,
     onSave: (name: String, phone: String, company: String, tags: String, summary: String) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var company by remember { mutableStateOf(existing?.company ?: "") }
     var tags by remember { mutableStateOf(existing?.tags ?: "") }
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "مخاطب جدید" else "ویرایش مخاطب") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("نام و نام خانوادگی") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                TextButton(onClick = onDismiss) { Text("انصراف") }
+                Text(
+                    text = if (existing == null) "مخاطب جدید" else "ویرایش مخاطب",
+                    style = MaterialTheme.typography.titleMedium
                 )
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("شماره موبایل / تلفن") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = company,
-                    onValueChange = { company = it },
-                    label = { Text("شرکت / سمت") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    label = { Text("برچسب‌ها (با ویرگول)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = summary,
-                    onValueChange = { summary = it },
-                    label = { Text("یادداشت خلاصه خصوصی") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (existing != null && onDelete != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                        TextButton(onClick = onDelete) {
-                            Text("حذف مخاطب", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+                TextButton(
+                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), tags.trim(), summary.trim()) },
+                    enabled = name.trim().isNotEmpty()
+                ) {
+                    Text("ذخیره", fontWeight = FontWeight.Bold)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(name.trim(), phone.trim(), company.trim(), tags.trim(), summary.trim()) },
-                enabled = name.trim().isNotEmpty()
-            ) {
-                Text("ذخیره")
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("نام و نام خانوادگی") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = { Text("شماره موبایل / تلفن") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = company,
+                onValueChange = { company = it },
+                label = { Text("شرکت / سمت") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                label = { Text("برچسب‌ها (با ویرگول)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = summary,
+                onValueChange = { summary = it },
+                label = { Text("یادداشت خلاصه خصوصی") },
+                maxLines = 3,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (existing != null && onDelete != null) {
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("حذف مخاطب و تمام یادداشت‌هایش", color = MaterialTheme.colorScheme.error)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
         }
-    )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppleNotesImportSheet(
+    onDismiss: () -> Unit,
+    onPickFile: () -> Unit,
+    onImportPastedText: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val extra = LocalSarvakColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pastedText by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(extra.note),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Text("ایمپورت یادداشت‌ها از سایت اپل", style = MaterialTheme.typography.titleLarge)
+            }
+
+            Surface(color = extra.groupedBg, shape = RoundedCornerShape(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "اپل API عمومی برای ورود مستقیم با رمز Apple ID ارائه نمی‌دهد؛ اما با ۲ روش رسمی زیر می‌توانید تمام یادداشت‌ها (و حتی عکس‌ها و ویس‌ها) را منتقل کنید:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.mutedText
+                    )
+                    Text(
+                        "روش ۱ (رسمی و کامل): در سایت privacy.apple.com وارد شوید ← Request a copy of your data ← iCloud Notes را بزنید و فایل ZIP ارسال‌شده توسط اپل را اینجا انتخاب کنید.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "روش ۲ (سریع از icloud.com/notes): متن یادداشت‌ها را کپی کرده و در کادر پایین Paste کنید (برای جدا کردن چند یادداشت، بین آن‌ها --- بگذارید).",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://privacy.apple.com")))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("privacy.apple.com", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.icloud.com/notes")))
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("icloud.com/notes", maxLines = 1)
+                }
+            }
+
+            Button(
+                onClick = onPickFile,
+                colors = ButtonDefaults.buttonColors(containerColor = extra.note),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("انتخاب فایل ZIP / HTML / TXT اپل")
+            }
+
+            OutlinedTextField(
+                value = pastedText,
+                onValueChange = { pastedText = it },
+                label = { Text("یا Paste سریع متن از icloud.com/notes") },
+                placeholder = { Text("یادداشت اول...\n---\nیادداشت دوم...") },
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    if (pastedText.isNotBlank()) {
+                        onImportPastedText(pastedText)
+                        pastedText = ""
+                    }
+                },
+                enabled = pastedText.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("ایمپورت متن Paste‌شده به سروک")
+            }
+        }
+    }
 }

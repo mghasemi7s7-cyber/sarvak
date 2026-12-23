@@ -1,6 +1,6 @@
 <?php
 /**
- * REST API مرکزی سروک (Sarvak)
+ * REST API مرکزی سروک نسخه ۲.۰ (Sarvak)
  * مسیر پایه: https://yourdomain.ir/api.php?action=...
  */
 
@@ -16,7 +16,7 @@ try {
         sarvak_json([
             'ok' => true,
             'app' => 'sarvak',
-            'version' => '1.0.0',
+            'version' => '2.0.0',
             'server_time' => sarvak_now_ms(),
         ]);
     }
@@ -118,6 +118,237 @@ try {
         sarvak_json(['ok' => true, 'stats' => sarvak_user_stats($pdo, $userId)]);
     }
 
+    // -------- آپلود و دریافت عکس / ویس --------
+    if ($action === 'upload_media') {
+        if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+            sarvak_json(['ok' => false, 'error' => 'فایلی ارسال نشد یا خطا در آپلود رخ داد.'], 422);
+        }
+        $file = $_FILES['file'];
+        $maxBytes = 20 * 1024 * 1024;
+        if ((int)$file['size'] > $maxBytes) {
+            sarvak_json(['ok' => false, 'error' => 'حجم فایل بیشتر از ۲۰ مگابایت است.'], 413);
+        }
+        $origName = basename((string)($file['name'] ?? 'file'));
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $allowedImg = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+        $allowedAudio = ['m4a', 'mp4', 'aac', 'ogg', 'webm', 'mp3', 'wav'];
+
+        $kind = null;
+        if (in_array($ext, $allowedImg, true)) {
+            $kind = 'image';
+        } elseif (in_array($ext, $allowedAudio, true)) {
+            $kind = 'audio';
+        } else {
+            sarvak_json(['ok' => false, 'error' => 'فرمت فایل مجاز نیست.'], 415);
+        }
+
+        $mimeMap = [
+            'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+            'webp' => 'image/webp', 'gif' => 'image/gif',
+            'm4a' => 'audio/mp4', 'mp4' => 'audio/mp4', 'aac' => 'audio/aac',
+            'ogg' => 'audio/ogg', 'webm' => 'audio/webm', 'mp3' => 'audio/mpeg', 'wav' => 'audio/wav',
+        ];
+        $mime = $mimeMap[$ext] ?? 'application/octet-stream';
+
+        $mediaUuid = trim((string)($_POST['media_uuid'] ?? ''));
+        if ($mediaUuid === '' || !preg_match('/^[a-zA-Z0-9_-]{6,64}$/', $mediaUuid)) {
+            $mediaUuid = sarvak_uuid();
+        }
+        $entryUuid = trim((string)($_POST['entry_uuid'] ?? ''));
+
+        $userDir = sarvak_ensure_uploads_dir($userId);
+        $targetFile = $userDir . '/' . $mediaUuid . '.' . $ext;
+        if (!move_uploaded_file($file['tmp_name'], $targetFile)) {
+            sarvak_json(['ok' => false, 'error' => 'امکان ذخیره فایل روی هاست وجود ندارد.'], 500);
+        }
+
+        $relPath = $userId . '/' . $mediaUuid . '.' . $ext;
+        $now = sarvak_now_ms();
+        $size = (int)filesize($targetFile);
+
+        $chk = $pdo->prepare('SELECT id FROM sarvak_media WHERE user_id = ? AND uuid = ? LIMIT 1');
+        $chk->execute([$userId, $mediaUuid]);
+        if ($row = $chk->fetch()) {
+            $pdo->prepare('UPDATE sarvak_media SET entry_uuid=?, kind=?, mime_type=?, file_name=?, storage_path=?, size_bytes=? WHERE id=?')
+                ->execute([$entryUuid ?: null, $kind, $mime, mb_substr($origName, 0, 180), $relPath, $size, (int)$row['id']]);
+        } else {
+            $pdo->prepare('INSERT INTO sarvak_media (user_id, uuid, entry_uuid, kind, mime_type, file_name, storage_path, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$userId, $mediaUuid, $entryUuid ?: null, $kind, $mime, mb_substr($origName, 0, 180), $relPath, $size, $now]);
+        }
+
+        sarvak_json([
+            'ok' => true,
+            'media_uuid' => $mediaUuid,
+            'media_type' => $kind,
+            'media_name' => $origName,
+            'mime_type' => $mime,
+            'size_bytes' => $size,
+        ]);
+    }
+
+    if ($action === 'media') {
+        $mediaUuid = trim((string)($_GET['uuid'] ?? ''));
+        if ($mediaUuid === '') {
+            http_response_code(400);
+            exit;
+        }
+        $stmt = $pdo->prepare('SELECT * FROM sarvak_media WHERE user_id = ? AND uuid = ? LIMIT 1');
+        $stmt->execute([$userId, $mediaUuid]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            http_response_code(404);
+            exit;
+        }
+        $fullPath = __DIR__ . '/uploads/' . $row['storage_path'];
+        if (!file_exists($fullPath)) {
+            http_response_code(404);
+            exit;
+        }
+        header('Content-Type: ' . $row['mime_type']);
+        header('Content-Length: ' . filesize($fullPath));
+        header('Cache-Control: private, max-age=86400');
+        readfile($fullPath);
+        exit;
+    }
+
+    // -------- ایمپورت یادداشت‌های اپل (ZIP رسمی privacy.apple.com یا HTML/TXT/MD یا متن کپی‌شده) --------
+    if ($action === 'import_apple') {
+        $now = sarvak_now_ms();
+        $contactUuid = trim((string)($_POST['contact_uuid'] ?? ''));
+        if ($contactUuid === '') {
+            $contactUuid = 'apple-notes-import';
+            sarvak_upsert_contact($pdo, $userId, [
+                'uuid' => $contactUuid,
+                'name' => 'یادداشت‌های اپل (iCloud)',
+                'phone' => '',
+                'company' => 'ایمپورت‌شده از سایت اپل',
+                'tags' => 'اپل، نوت',
+                'summary_note' => 'یادداشت‌های منتقل‌شده از Apple Notes / privacy.apple.com',
+                'is_pinned' => true,
+                'avatar_color' => 0,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], $now);
+        }
+
+        $importedNotes = 0;
+        $importedMedia = 0;
+        $pasted = trim((string)($_POST['pasted_text'] ?? ''));
+
+        if ($pasted !== '') {
+            $blocks = preg_split('/\n\s*---+\s*\n|\n{3,}/', $pasted) ?: [$pasted];
+            $i = 0;
+            foreach ($blocks as $block) {
+                $clean = sarvak_html_to_text($block);
+                if ($clean === '') continue;
+                sarvak_upsert_entry($pdo, $userId, [
+                    'uuid' => sarvak_uuid(),
+                    'contact_uuid' => $contactUuid,
+                    'type' => 'note',
+                    'content' => $clean,
+                    'created_at' => $now + $i,
+                    'updated_at' => $now + $i,
+                ], $now + $i);
+                $importedNotes++;
+                $i++;
+            }
+        }
+
+        if (isset($_FILES['file']) && $_FILES['file']['error'] === UPLOAD_ERR_OK) {
+            $fName = (string)($_FILES['file']['name'] ?? 'import.txt');
+            $tmp = (string)$_FILES['file']['tmp_name'];
+            $ext = strtolower(pathinfo($fName, PATHINFO_EXTENSION));
+
+            if ($ext === 'zip' && class_exists('ZipArchive')) {
+                $zip = new ZipArchive();
+                if ($zip->open($tmp) === true) {
+                    $userDir = sarvak_ensure_uploads_dir($userId);
+                    $idx = 0;
+                    for ($i = 0; $i < $zip->numFiles; $i++) {
+                        $entryName = $zip->getNameIndex($i);
+                        if (!$entryName || str_ends_with($entryName, '/') || str_contains($entryName, '__MACOSX')) {
+                            continue;
+                        }
+                        $innerExt = strtolower(pathinfo($entryName, PATHINFO_EXTENSION));
+                        $raw = $zip->getFromIndex($i);
+                        if ($raw === false) continue;
+
+                        if (in_array($innerExt, ['html', 'htm', 'txt', 'md'], true)) {
+                            $text = in_array($innerExt, ['html', 'htm'], true) ? sarvak_html_to_text($raw) : trim($raw);
+                            if ($text === '') continue;
+                            $baseTitle = pathinfo($entryName, PATHINFO_FILENAME);
+                            if ($baseTitle !== '' && !str_starts_with($text, $baseTitle)) {
+                                $text = $baseTitle . "\n" . $text;
+                            }
+                            sarvak_upsert_entry($pdo, $userId, [
+                                'uuid' => sarvak_uuid(),
+                                'contact_uuid' => $contactUuid,
+                                'type' => 'note',
+                                'content' => $text,
+                                'created_at' => $now + $idx,
+                                'updated_at' => $now + $idx,
+                            ], $now + $idx);
+                            $importedNotes++;
+                            $idx++;
+                        } elseif (in_array($innerExt, ['jpg', 'jpeg', 'png', 'webp', 'm4a', 'mp3', 'aac'], true)) {
+                            $isAudio = in_array($innerExt, ['m4a', 'mp3', 'aac'], true);
+                            $mUuid = sarvak_uuid();
+                            $dest = $userDir . '/' . $mUuid . '.' . $innerExt;
+                            file_put_contents($dest, $raw);
+                            $relPath = $userId . '/' . $mUuid . '.' . $innerExt;
+                            $eUuid = sarvak_uuid();
+                            $mime = $isAudio ? 'audio/mp4' : ('image/' . ($innerExt === 'jpg' ? 'jpeg' : $innerExt));
+                            $pdo->prepare('INSERT INTO sarvak_media (user_id, uuid, entry_uuid, kind, mime_type, file_name, storage_path, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                                ->execute([$userId, $mUuid, $eUuid, $isAudio ? 'audio' : 'image', $mime, basename($entryName), $relPath, strlen($raw), $now + $idx]);
+                            sarvak_upsert_entry($pdo, $userId, [
+                                'uuid' => $eUuid,
+                                'contact_uuid' => $contactUuid,
+                                'type' => 'note',
+                                'content' => basename($entryName),
+                                'media_type' => $isAudio ? 'audio' : 'image',
+                                'media_uuid' => $mUuid,
+                                'media_name' => basename($entryName),
+                                'created_at' => $now + $idx,
+                                'updated_at' => $now + $idx,
+                            ], $now + $idx);
+                            $importedMedia++;
+                            $idx++;
+                        }
+                    }
+                    $zip->close();
+                } else {
+                    sarvak_json(['ok' => false, 'error' => 'باز کردن فایل ZIP ناموفق بود.'], 422);
+                }
+            } elseif (in_array($ext, ['html', 'htm', 'txt', 'md'], true)) {
+                $raw = file_get_contents($tmp) ?: '';
+                $text = in_array($ext, ['html', 'htm'], true) ? sarvak_html_to_text($raw) : trim($raw);
+                if ($text !== '') {
+                    sarvak_upsert_entry($pdo, $userId, [
+                        'uuid' => sarvak_uuid(),
+                        'contact_uuid' => $contactUuid,
+                        'type' => 'note',
+                        'content' => $text,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ], $now);
+                    $importedNotes++;
+                }
+            } else {
+                sarvak_json(['ok' => false, 'error' => 'فرمت مجاز ایمپورت: ZIP (خروجی اپل)، HTML، TXT یا MD'], 415);
+            }
+        }
+
+        $pdo->prepare('UPDATE sarvak_contacts SET updated_at = ?, server_updated_at = ? WHERE user_id = ? AND uuid = ?')
+            ->execute([$now + 1000, $now + 1000, $userId, $contactUuid]);
+
+        sarvak_json([
+            'ok' => true,
+            'contact_uuid' => $contactUuid,
+            'imported_notes' => $importedNotes,
+            'imported_media' => $importedMedia,
+        ]);
+    }
+
     // -------- همگام‌سازی دوطرفه (مخصوص اپ اندروید) --------
     if ($action === 'sync') {
         $in = sarvak_input();
@@ -178,7 +409,7 @@ try {
         $rows = $stmt->fetchAll();
 
         $lastStmt = $pdo->prepare(
-            'SELECT type, content, amount, created_at, sent_via_sms, sms_status
+            'SELECT type, content, amount, created_at, sent_via_sms, sms_status, media_type
              FROM sarvak_entries
              WHERE user_id = ? AND contact_uuid = ? AND is_deleted = 0
              ORDER BY created_at DESC LIMIT 1'
@@ -190,6 +421,10 @@ try {
         $dealStmt = $pdo->prepare(
             "SELECT COUNT(*) FROM sarvak_entries
              WHERE user_id = ? AND contact_uuid = ? AND is_deleted = 0 AND type = 'deal'"
+        );
+        $totalStmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM sarvak_entries
+             WHERE user_id = ? AND contact_uuid = ? AND is_deleted = 0"
         );
 
         $result = [];
@@ -204,11 +439,14 @@ try {
                 'created_at' => (int)$last['created_at'],
                 'sent_via_sms' => (bool)((int)$last['sent_via_sms']),
                 'sms_status' => (string)$last['sms_status'],
+                'media_type' => $last['media_type'] !== null ? (string)$last['media_type'] : null,
             ] : null;
             $openStmt->execute([$userId, $item['uuid']]);
             $item['open_actions'] = (int)$openStmt->fetchColumn();
             $dealStmt->execute([$userId, $item['uuid']]);
             $item['deals_count'] = (int)$dealStmt->fetchColumn();
+            $totalStmt->execute([$userId, $item['uuid']]);
+            $item['entries_count'] = (int)$totalStmt->fetchColumn();
             $item['sort_ts'] = $last ? max((int)$last['created_at'], $item['updated_at']) : $item['updated_at'];
             $result[] = $item;
         }
@@ -220,7 +458,7 @@ try {
             return $b['sort_ts'] <=> $a['sort_ts'];
         });
 
-        sarvak_json(['ok' => true, 'contacts' => $result]);
+        sarvak_json(['ok' => true, 'contacts' => $result, 'stats' => sarvak_user_stats($pdo, $userId)]);
     }
 
     if ($action === 'entries') {
@@ -249,6 +487,9 @@ try {
         } elseif ($tab === 'sms') {
             $where .= " AND e.sent_via_sms = 1 AND e.sms_status IN ('sent','opened')";
             $order = "COALESCE(e.sms_sent_at, e.created_at) DESC";
+        } elseif ($tab === 'media') {
+            $where .= " AND e.media_type IN ('image','audio')";
+            $order = "e.created_at DESC";
         } else {
             $order = "e.created_at DESC";
         }
@@ -312,7 +553,6 @@ try {
         if (!sarvak_upsert_entry($pdo, $userId, $in, $now)) {
             sarvak_json(['ok' => false, 'error' => 'ذخیره یادداشت ناموفق بود.'], 422);
         }
-        // به‌روزرسانی زمان آخرین فعالیت مخاطب برای مرتب‌سازی تمیز
         $pdo->prepare('UPDATE sarvak_contacts SET updated_at = ?, server_updated_at = ? WHERE user_id = ? AND uuid = ?')
             ->execute([$now, $now, $userId, (string)$in['contact_uuid']]);
         $stmt = $pdo->prepare('SELECT * FROM sarvak_entries WHERE user_id = ? AND uuid = ? LIMIT 1');
@@ -360,6 +600,7 @@ try {
         sarvak_json([
             'ok' => true,
             'app' => 'sarvak',
+            'version' => '2.0.0',
             'exported_at' => sarvak_now_ms(),
             'contacts' => array_map('sarvak_format_contact', $cStmt->fetchAll()),
             'entries' => array_map('sarvak_format_entry', $eStmt->fetchAll()),

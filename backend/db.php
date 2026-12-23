@@ -1,6 +1,6 @@
 <?php
 /**
- * اتصال PDO و ساخت خودکار جداول (MySQL برای هاست اشتراکی / SQLite برای تست لوکال)
+ * اتصال PDO و ساخت/ارتقای خودکار جداول (MySQL برای هاست اشتراکی / SQLite برای تست لوکال)
  */
 
 function sarvak_config(): array {
@@ -20,6 +20,10 @@ function sarvak_config(): array {
     }
     $cfg = require $path;
     return $cfg;
+}
+
+function sarvak_is_sqlite(): bool {
+    return (sarvak_config()['driver'] ?? 'mysql') === 'sqlite';
 }
 
 function sarvak_db(): PDO {
@@ -53,11 +57,8 @@ function sarvak_db(): PDO {
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
     }
+    sarvak_migrate_schema($pdo, $driver === 'sqlite');
     return $pdo;
-}
-
-function sarvak_is_sqlite(): bool {
-    return (sarvak_config()['driver'] ?? 'mysql') === 'sqlite';
 }
 
 function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
@@ -112,6 +113,10 @@ function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
             sms_status TEXT NOT NULL DEFAULT 'none',
             sms_sent_at INTEGER,
             sms_phone TEXT,
+            media_type TEXT,
+            media_uuid TEXT,
+            media_name TEXT,
+            media_duration_ms INTEGER,
             is_deleted INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,
@@ -121,6 +126,20 @@ function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
         )");
         $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sarvak_entries_sync ON sarvak_entries (user_id, server_updated_at)");
         $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sarvak_entries_contact ON sarvak_entries (user_id, contact_uuid, created_at)");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS sarvak_media (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            uuid TEXT NOT NULL,
+            entry_uuid TEXT,
+            kind TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            storage_path TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            UNIQUE (user_id, uuid),
+            FOREIGN KEY (user_id) REFERENCES sarvak_users(id) ON DELETE CASCADE
+        )");
     } else {
         $sql = file_get_contents(__DIR__ . '/schema.sql');
         if ($sql === false) {
@@ -132,5 +151,81 @@ function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
                 $pdo->exec($trimmed);
             }
         }
+    }
+}
+
+/**
+ * ارتقای خودکار و بی‌خطر دیتابیس‌های نسخه ۱ به نسخه ۲ (افزودن ستون‌های رسانه و جدول sarvak_media)
+ */
+function sarvak_migrate_schema(PDO $pdo, bool $isSqlite): void {
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        if ($isSqlite) {
+            $cols = [];
+            $res = $pdo->query("PRAGMA table_info(sarvak_entries)");
+            if (!$res) return;
+            foreach ($res->fetchAll() as $r) {
+                $cols[] = $r['name'];
+            }
+            if (!$cols) return;
+            if (!in_array('media_type', $cols, true)) $pdo->exec("ALTER TABLE sarvak_entries ADD COLUMN media_type TEXT");
+            if (!in_array('media_uuid', $cols, true)) $pdo->exec("ALTER TABLE sarvak_entries ADD COLUMN media_uuid TEXT");
+            if (!in_array('media_name', $cols, true)) $pdo->exec("ALTER TABLE sarvak_entries ADD COLUMN media_name TEXT");
+            if (!in_array('media_duration_ms', $cols, true)) $pdo->exec("ALTER TABLE sarvak_entries ADD COLUMN media_duration_ms INTEGER");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS sarvak_media (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                uuid TEXT NOT NULL,
+                entry_uuid TEXT,
+                kind TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                storage_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                UNIQUE (user_id, uuid),
+                FOREIGN KEY (user_id) REFERENCES sarvak_users(id) ON DELETE CASCADE
+            )");
+        } else {
+            $stmt = $pdo->query("SHOW COLUMNS FROM `sarvak_entries`");
+            if (!$stmt) return;
+            $cols = array_column($stmt->fetchAll(), 'Field');
+            if (!$cols) return;
+            if (!in_array('media_type', $cols, true)) {
+                $pdo->exec("ALTER TABLE `sarvak_entries` ADD COLUMN `media_type` VARCHAR(16) NULL AFTER `sms_phone`");
+            }
+            if (!in_array('media_uuid', $cols, true)) {
+                $pdo->exec("ALTER TABLE `sarvak_entries` ADD COLUMN `media_uuid` VARCHAR(64) NULL AFTER `media_type`");
+            }
+            if (!in_array('media_name', $cols, true)) {
+                $pdo->exec("ALTER TABLE `sarvak_entries` ADD COLUMN `media_name` VARCHAR(180) NULL AFTER `media_uuid`");
+            }
+            if (!in_array('media_duration_ms', $cols, true)) {
+                $pdo->exec("ALTER TABLE `sarvak_entries` ADD COLUMN `media_duration_ms` INT NULL AFTER `media_name`");
+            }
+            $pdo->exec("CREATE TABLE IF NOT EXISTS `sarvak_media` (
+                `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `user_id` BIGINT UNSIGNED NOT NULL,
+                `uuid` VARCHAR(64) NOT NULL,
+                `entry_uuid` VARCHAR(64) NULL,
+                `kind` VARCHAR(16) NOT NULL,
+                `mime_type` VARCHAR(80) NOT NULL,
+                `file_name` VARCHAR(180) NOT NULL,
+                `storage_path` VARCHAR(255) NOT NULL,
+                `size_bytes` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                `created_at` BIGINT NOT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_sarvak_media_user_uuid` (`user_id`, `uuid`),
+                KEY `idx_sarvak_media_entry` (`user_id`, `entry_uuid`),
+                CONSTRAINT `fk_sarvak_media_user` FOREIGN KEY (`user_id`) REFERENCES `sarvak_users` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        }
+    } catch (Throwable $ignored) {
+        // اگر جداول هنوز ساخته نشده‌اند (مثلاً حین نصب اولیه)، بی‌صدا رد می‌شود
     }
 }
