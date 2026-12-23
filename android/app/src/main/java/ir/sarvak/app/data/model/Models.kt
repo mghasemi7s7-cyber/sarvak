@@ -121,6 +121,36 @@ enum class NoteTextSize(val key: String, val label: String, val scale: Float) {
     }
 }
 
+enum class ActionPriority(val level: Int, val label: String) {
+    NONE(0, "عادی"),
+    LOW(1, "کم"),
+    MEDIUM(2, "متوسط"),
+    HIGH(3, "فوری");
+
+    companion object {
+        fun fromLevel(level: Int): ActionPriority =
+            entries.firstOrNull { it.level == level } ?: NONE
+    }
+}
+
+enum class ActionRepeat(val key: String, val label: String) {
+    NONE("", "بدون تکرار"),
+    DAILY("daily", "روزانه"),
+    WEEKLY("weekly", "هفتگی"),
+    MONTHLY("monthly", "ماهانه");
+
+    companion object {
+        fun fromKey(key: String?): ActionRepeat =
+            entries.firstOrNull { it.key == key } ?: NONE
+    }
+}
+
+data class ActionSubtask(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val done: Boolean = false
+)
+
 data class FolderEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val name: String,
@@ -142,6 +172,7 @@ data class ContactEntity(
     val summaryNote: String = "",
     val isPinned: Boolean = false,
     val avatarColor: Int = 0,
+    val avatarUri: String? = null,
     val isDeleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
@@ -162,6 +193,9 @@ data class EntryEntity(
     val bgColor: Int = 0,
     val amount: Long? = null,
     val dueAt: Long? = null,
+    val priority: Int = 0,
+    val repeatRule: String = "",
+    val subtasksJson: String? = null,
     val isDone: Boolean = false,
     val sentViaSms: Boolean = false,
     val smsStatus: SmsStatus = SmsStatus.NONE,

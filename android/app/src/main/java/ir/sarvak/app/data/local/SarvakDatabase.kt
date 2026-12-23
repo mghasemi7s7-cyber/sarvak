@@ -17,7 +17,7 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 4) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -32,6 +32,7 @@ class SarvakDatabase(context: Context) :
                 summary_note TEXT NOT NULL DEFAULT '',
                 is_pinned INTEGER NOT NULL DEFAULT 0,
                 avatar_color INTEGER NOT NULL DEFAULT 0,
+                avatar_uri TEXT,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
@@ -73,6 +74,9 @@ class SarvakDatabase(context: Context) :
                 bg_color INTEGER NOT NULL DEFAULT 0,
                 amount INTEGER,
                 due_at INTEGER,
+                priority INTEGER NOT NULL DEFAULT 0,
+                repeat_rule TEXT NOT NULL DEFAULT '',
+                subtasks_json TEXT,
                 is_done INTEGER NOT NULL DEFAULT 0,
                 sent_via_sms INTEGER NOT NULL DEFAULT 0,
                 sms_status TEXT NOT NULL DEFAULT 'none',
@@ -143,6 +147,12 @@ class SarvakDatabase(context: Context) :
         }
         if (oldVersion < 4) {
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN rich_json TEXT") }
+        }
+        if (oldVersion < 5) {
+            runCatching { db.execSQL("ALTER TABLE contacts ADD COLUMN avatar_uri TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN priority INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN repeat_rule TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN subtasks_json TEXT") }
         }
     }
 
@@ -322,6 +332,7 @@ class SarvakDatabase(context: Context) :
             put("summary_note", contact.summaryNote)
             put("is_pinned", if (contact.isPinned) 1 else 0)
             put("avatar_color", contact.avatarColor)
+            if (!contact.avatarUri.isNullOrBlank()) put("avatar_uri", contact.avatarUri) else putNull("avatar_uri")
             put("is_deleted", if (contact.isDeleted) 1 else 0)
             put("created_at", contact.createdAt)
             put("updated_at", contact.updatedAt)
@@ -456,6 +467,9 @@ class SarvakDatabase(context: Context) :
             put("bg_color", entry.bgColor)
             if (entry.amount != null) put("amount", entry.amount) else putNull("amount")
             if (entry.dueAt != null) put("due_at", entry.dueAt) else putNull("due_at")
+            put("priority", entry.priority)
+            put("repeat_rule", entry.repeatRule)
+            if (!entry.subtasksJson.isNullOrBlank()) put("subtasks_json", entry.subtasksJson) else putNull("subtasks_json")
             put("is_done", if (entry.isDone) 1 else 0)
             put("sent_via_sms", if (entry.sentViaSms) 1 else 0)
             put("sms_status", entry.smsStatus.key)
@@ -732,6 +746,8 @@ class SarvakDatabase(context: Context) :
     }
 
     private fun readContact(c: Cursor): ContactEntity {
+        val avatarUriIdx = c.getColumnIndex("avatar_uri")
+        val avatarUri = if (avatarUriIdx < 0 || c.isNull(avatarUriIdx)) null else c.getString(avatarUriIdx)
         return ContactEntity(
             uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
             name = c.getString(c.getColumnIndexOrThrow("name")),
@@ -742,6 +758,7 @@ class SarvakDatabase(context: Context) :
             summaryNote = c.getString(c.getColumnIndexOrThrow("summary_note")) ?: "",
             isPinned = c.getInt(c.getColumnIndexOrThrow("is_pinned")) == 1,
             avatarColor = c.getInt(c.getColumnIndexOrThrow("avatar_color")),
+            avatarUri = avatarUri,
             isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
             createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
             updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
@@ -780,6 +797,9 @@ class SarvakDatabase(context: Context) :
             bgColor = reqInt("bg_color"),
             amount = optLong("amount"),
             dueAt = optLong("due_at"),
+            priority = reqInt("priority"),
+            repeatRule = optStr("repeat_rule") ?: "",
+            subtasksJson = optStr("subtasks_json"),
             isDone = reqInt("is_done") == 1,
             sentViaSms = reqInt("sent_via_sms") == 1,
             smsStatus = SmsStatus.fromKey(optStr("sms_status")),

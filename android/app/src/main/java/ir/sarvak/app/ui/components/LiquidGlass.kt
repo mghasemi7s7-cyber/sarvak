@@ -28,8 +28,8 @@ fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
     elevation: Dp = 8.dp,
-    alphaLight: Float = 0.82f,
-    alphaDark: Float = 0.78f,
+    alphaLight: Float = 0.90f,
+    alphaDark: Float = 0.86f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val extra = LocalSarvakColors.current

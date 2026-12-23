@@ -87,14 +87,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
+private val contactPhotoCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(120)
+
 @Composable
 fun ContactAvatar(
     name: String,
     colorIndex: Int,
-    size: Dp = 40.dp
+    size: Dp = 40.dp,
+    photoUri: String? = null
 ) {
+    val context = LocalContext.current
     val bg = AvatarPalette[abs(colorIndex) % AvatarPalette.size]
     val initial = name.trim().firstOrNull()?.toString() ?: "م"
+
+    val photoBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = photoUri?.let { contactPhotoCache.get(it) },
+        key1 = photoUri
+    ) {
+        if (photoUri.isNullOrBlank()) {
+            value = null
+            return@produceState
+        }
+        contactPhotoCache.get(photoUri)?.let { cached ->
+            value = cached
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val uri = when {
+                    photoUri.startsWith("content://") || photoUri.startsWith("file://") -> Uri.parse(photoUri)
+                    else -> Uri.fromFile(java.io.File(photoUri))
+                }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()?.also { bmp ->
+                contactPhotoCache.put(photoUri, bmp)
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .size(size)
@@ -102,12 +134,21 @@ fun ContactAvatar(
             .background(bg),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = initial,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.40f).sp
-        )
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap!!,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initial,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.40f).sp
+            )
+        }
     }
 }
 
@@ -117,25 +158,24 @@ fun AppleSmartFolderCard(
     count: Int,
     icon: ImageVector,
     iconTint: Color,
-    isSelected: Boolean,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
     val isDark = extra.groupedBg == Color(0xFF000000)
-    val bgColor = if (isSelected) {
-        if (isDark) iconTint.copy(alpha = 0.20f) else iconTint.copy(alpha = 0.11f)
-    } else {
-        extra.cardBg
-    }
+    // همیشه رنگ مات (Opaque) روی Surface سایه‌دار تا سایه از زیر کارت بیرون نزند!
+    val bgColor = extra.cardBg
+    val borderStroke = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, iconTint.copy(alpha = 0.55f)) else null
     Surface(
         modifier = modifier
-            .iosPressScale(pressedScale = 0.95f, onClick = onClick),
+            .iosPressScale(pressedScale = 0.96f, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        shadowElevation = if (isSelected) 3.dp else 1.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        border = borderStroke,
         color = bgColor
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +183,7 @@ fun AppleSmartFolderCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(iconTint),
                     contentAlignment = Alignment.Center
@@ -152,7 +192,7 @@ fun AppleSmartFolderCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Text(
@@ -163,28 +203,15 @@ fun AppleSmartFolderCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = title,
-                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                    fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color(0xFF6C6C70)
-                )
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(iconTint)
-                    )
-                }
-            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = title,
+                fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isDark) Color(0xFFEBEBF5).copy(alpha = 0.78f) else Color(0xFF5C5C60),
+                maxLines = 1
+            )
         }
     }
 }
@@ -391,15 +418,29 @@ fun ImageLightboxDialog(
 fun ContactEditorSheet(
     existing: ContactEntity?,
     onDismiss: () -> Unit,
-    onSave: (name: String, phone: String, company: String, tags: String, summary: String) -> Unit,
+    onSave: (name: String, phone: String, company: String, tags: String, summary: String, avatarUri: String?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val extra = LocalSarvakColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var company by remember { mutableStateOf(existing?.company ?: "") }
     var tags by remember { mutableStateOf(existing?.tags ?: "") }
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
+    var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
+
+    val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val saved = MediaUtils.saveCompressedImage(context, uri)
+            if (saved != null) {
+                avatarUri = saved.second.absolutePath
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -421,14 +462,56 @@ fun ContactEditorSheet(
             ) {
                 TextButton(onClick = onDismiss) { Text("انصراف") }
                 Text(
-                    text = if (existing == null) "مخاطب جدید" else "ویرایش مخاطب",
+                    text = if (existing == null) "مخاطب جدید" else "پروفایل مخاطب",
                     style = MaterialTheme.typography.titleMedium
                 )
                 TextButton(
-                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), tags.trim(), summary.trim()) },
+                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), tags.trim(), summary.trim(), avatarUri) },
                     enabled = name.trim().isNotEmpty()
                 ) {
                     Text("ذخیره", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // پیش‌نمایش و انتخاب عکس پروفایل مخاطب
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier.iosPressScale(pressedScale = 0.94f) {
+                        avatarPicker.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    }
+                ) {
+                    ContactAvatar(
+                        name = name.ifBlank { "م" },
+                        colorIndex = existing?.avatarColor ?: abs(name.hashCode()),
+                        size = 84.dp,
+                        photoUri = avatarUri
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(
+                        onClick = {
+                            avatarPicker.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        }
+                    ) {
+                        Text(if (avatarUri.isNullOrBlank()) "افزودن عکس" else "تغییر عکس", color = extra.action)
+                    }
+                    if (!avatarUri.isNullOrBlank()) {
+                        TextButton(onClick = { avatarUri = null }) {
+                            Text("حذف عکس", color = extra.red)
+                        }
+                    }
                 }
             }
 
@@ -437,7 +520,7 @@ fun ContactEditorSheet(
                 onValueChange = { name = it },
                 label = { Text("نام و نام خانوادگی") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -445,7 +528,7 @@ fun ContactEditorSheet(
                 onValueChange = { phone = it },
                 label = { Text("شماره موبایل / تلفن") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
@@ -455,7 +538,7 @@ fun ContactEditorSheet(
                 onValueChange = { company = it },
                 label = { Text("شرکت / سمت") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -463,7 +546,7 @@ fun ContactEditorSheet(
                 onValueChange = { tags = it },
                 label = { Text("برچسب‌ها (با ویرگول)") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -471,7 +554,7 @@ fun ContactEditorSheet(
                 onValueChange = { summary = it },
                 label = { Text("یادداشت خلاصه خصوصی") },
                 maxLines = 3,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             if (existing != null && onDelete != null) {

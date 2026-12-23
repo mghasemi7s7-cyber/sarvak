@@ -1081,12 +1081,14 @@ fun SarvakMain(
                         editingContact = currentContact
                         showContactSheet = true
                     },
-                    onAddEntry = { type, content, amount, dueAt, sendSms ->
+                    onAddEntry = { type, content, amount, dueAt, priority, repeatRule, subtasksJson, sendSms ->
                         scope.launch {
                             val now = System.currentTimeMillis()
                             val saved = repository.addOrUpdateEntry(
                                 contactUuid = currentContact.uuid, type = type, content = content,
-                                amount = amount, dueAt = dueAt, sentViaSms = sendSms,
+                                amount = amount, dueAt = dueAt, priority = priority,
+                                repeatRule = repeatRule, subtasksJson = subtasksJson,
+                                sentViaSms = sendSms,
                                 smsStatus = if (sendSms) SmsStatus.OPENED else SmsStatus.NONE,
                                 smsSentAt = if (sendSms) now else null,
                                 smsPhone = if (sendSms) currentContact.phone.ifBlank { null } else null
@@ -1103,13 +1105,14 @@ fun SarvakMain(
                             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
                         }
                     },
-                    onUpdateEntry = { entry, newContent, newAmount ->
+                    onUpdateEntry = { entry, newContent, newAmount, newDueAt, newPriority, newRepeatRule, newSubtasksJson ->
                         scope.launch {
                             repository.addOrUpdateEntry(
                                 contactUuid = entry.contactUuid, type = entry.type, content = newContent,
                                 title = entry.title, folderUuid = entry.folderUuid,
                                 isPinned = entry.isPinned, isLocked = entry.isLocked, bgColor = entry.bgColor,
-                                amount = newAmount, dueAt = entry.dueAt, isDone = entry.isDone,
+                                amount = newAmount, dueAt = newDueAt, priority = newPriority,
+                                repeatRule = newRepeatRule, subtasksJson = newSubtasksJson, isDone = entry.isDone,
                                 sentViaSms = entry.sentViaSms, smsStatus = entry.smsStatus,
                                 smsSentAt = entry.smsSentAt, smsPhone = entry.smsPhone,
                                 mediaType = entry.mediaType, mediaUuid = entry.mediaUuid,
@@ -1255,13 +1258,13 @@ fun SarvakMain(
         ContactEditorSheet(
             existing = editingContact,
             onDismiss = { showContactSheet = false },
-            onSave = { name, phone, company, tags, summary ->
+            onSave = { name, phone, company, tags, summary, avatarUri ->
                 scope.launch {
                     val base = editingContact
                     val saved = if (base != null) {
-                        repository.saveContact(base.copy(name = name, phone = phone, company = company, tags = tags, summaryNote = summary))
+                        repository.saveContact(base.copy(name = name, phone = phone, company = company, tags = tags, summaryNote = summary, avatarUri = avatarUri))
                     } else {
-                        repository.saveContact(ContactEntity(name = name, phone = phone, company = company, tags = tags, summaryNote = summary, avatarColor = abs(name.hashCode()) % 7))
+                        repository.saveContact(ContactEntity(name = name, phone = phone, company = company, tags = tags, summaryNote = summary, avatarColor = abs(name.hashCode()) % 7, avatarUri = avatarUri))
                     }
                     showContactSheet = false
                     reloadAll()

@@ -135,6 +135,9 @@ class SarvakRepository(private val context: Context) {
         bgColor: Int = 0,
         amount: Long? = null,
         dueAt: Long? = null,
+        priority: Int = 0,
+        repeatRule: String = "",
+        subtasksJson: String? = null,
         isDone: Boolean = false,
         sentViaSms: Boolean = false,
         smsStatus: SmsStatus = SmsStatus.NONE,
@@ -164,6 +167,9 @@ class SarvakRepository(private val context: Context) {
             bgColor = bgColor,
             amount = amount,
             dueAt = dueAt,
+            priority = priority,
+            repeatRule = repeatRule,
+            subtasksJson = subtasksJson,
             isDone = isDone,
             sentViaSms = sentViaSms,
             smsStatus = smsStatus,
@@ -299,6 +305,7 @@ class SarvakRepository(private val context: Context) {
                         phone = dc.phone,
                         phoneNormalized = dc.phoneNormalized,
                         avatarColor = abs(dc.name.hashCode()) % 7,
+                        avatarUri = dc.photoUri,
                         createdAt = now,
                         updatedAt = now,
                         needsSync = true
@@ -306,6 +313,8 @@ class SarvakRepository(private val context: Context) {
                     markNeedsSync = true
                 )
                 addedCount++
+            } else if (existing.avatarUri.isNullOrBlank() && !dc.photoUri.isNullOrBlank()) {
+                db.upsertContact(existing.copy(avatarUri = dc.photoUri), markNeedsSync = false)
             }
         }
         addedCount

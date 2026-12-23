@@ -1,5 +1,13 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
@@ -71,6 +80,7 @@ import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.AppleSmartFolderCard
 import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
+import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
@@ -79,7 +89,18 @@ import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
 
-private enum class ContactFilter { ALL, PINNED, OPEN_ACTION, DEAL, SMS, MEDIA }
+private enum class ContactSmartPage(
+    val title: String,
+    val subtitleSuffix: String,
+    val icon: ImageVector
+) {
+    ALL("همه مخاطبان", "مخاطب", Icons.Rounded.People),
+    PINNED("سنجاق‌شده‌ها", "مخاطب سنجاق‌شده", Icons.Rounded.PushPin),
+    OPEN_ACTION("اقدامات باز", "مخاطب دارای اقدام باز", Icons.Rounded.Checklist),
+    DEAL("معاملات", "مخاطب دارای معامله", Icons.Rounded.Paid),
+    SMS("پیامک‌دار", "مخاطب دارای سابقه پیامک", Icons.Rounded.Sms),
+    MEDIA("عکس و ویس", "مخاطب دارای تصویر یا صوت", Icons.Rounded.PermMedia)
+}
 
 @Composable
 fun ContactsScreen(
@@ -97,365 +118,564 @@ fun ContactsScreen(
     onSyncNow: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(ContactFilter.ALL) }
+    var activeSmartPage by remember { mutableStateOf<ContactSmartPage?>(null) }
+    var hubQuery by remember { mutableStateOf("") }
+    var pageQuery by remember { mutableStateOf("") }
     var isGridView by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    val pinnedCount = remember(summaries) { summaries.count { it.contact.isPinned } }
-
-    val filtered = remember(summaries, query, filter) {
-        summaries.filter { s ->
-            val matchFilter = when (filter) {
-                ContactFilter.ALL -> true
-                ContactFilter.PINNED -> s.contact.isPinned
-                ContactFilter.OPEN_ACTION -> s.openActionsCount > 0
-                ContactFilter.DEAL -> s.dealsCount > 0
-                ContactFilter.SMS -> s.smsCount > 0
-                ContactFilter.MEDIA -> s.mediaCount > 0
-            }
-            if (!matchFilter) return@filter false
-            val q = query.trim().lowercase()
-            if (q.isEmpty()) return@filter true
-            listOf(
-                s.contact.name,
-                s.contact.phone,
-                s.contact.company,
-                s.contact.tags,
-                s.contact.summaryNote,
-                s.lastEntry?.content ?: ""
-            ).any { it.lowercase().contains(q) }
+    if (activeSmartPage != null) {
+        BackHandler {
+            activeSmartPage = null
+            pageQuery = ""
         }
     }
 
-    val pinnedList = remember(filtered) { filtered.filter { it.contact.isPinned } }
-    val regularList = remember(filtered) { filtered.filter { !it.contact.isPinned } }
+    val pinnedCount = remember(summaries) { summaries.count { it.contact.isPinned } }
+    val pinnedList = remember(summaries) { summaries.filter { it.contact.isPinned } }
+    val recentList = remember(summaries) {
+        summaries.filter { !it.contact.isPinned }.take(8)
+    }
+
+    fun matchesQuery(s: ContactSummary, rawQ: String): Boolean {
+        val q = rawQ.trim().lowercase()
+        if (q.isEmpty()) return true
+        return listOf(
+            s.contact.name,
+            s.contact.phone,
+            s.contact.company,
+            s.contact.tags,
+            s.contact.summaryNote,
+            s.lastEntry?.content ?: ""
+        ).any { it.lowercase().contains(q) }
+    }
+
+    val hubSearchResults = remember(summaries, hubQuery) {
+        if (hubQuery.isBlank()) emptyList()
+        else summaries.filter { matchesQuery(it, hubQuery) }
+    }
+
+    val pageFiltered = remember(summaries, activeSmartPage, pageQuery) {
+        val page = activeSmartPage ?: return@remember emptyList()
+        summaries.filter { s ->
+            val matchCat = when (page) {
+                ContactSmartPage.ALL -> true
+                ContactSmartPage.PINNED -> s.contact.isPinned
+                ContactSmartPage.OPEN_ACTION -> s.openActionsCount > 0
+                ContactSmartPage.DEAL -> s.dealsCount > 0
+                ContactSmartPage.SMS -> s.smsCount > 0
+                ContactSmartPage.MEDIA -> s.mediaCount > 0
+            }
+            matchCat && matchesQuery(s, pageQuery)
+        }
+    }
+
+    fun accentFor(page: ContactSmartPage): Color = when (page) {
+        ContactSmartPage.ALL -> extra.note
+        ContactSmartPage.PINNED -> extra.mediaOrange
+        ContactSmartPage.OPEN_ACTION -> extra.action
+        ContactSmartPage.DEAL -> extra.deal
+        ContactSmartPage.SMS -> extra.sms
+        ContactSmartPage.MEDIA -> extra.red
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // هدر خلوت دقیقاً مطابق iOS 26 (عنوان بزرگ + وضعیت زیر آن / ۲ دکمه دایره‌ای شیشه‌ای)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "سروک",
-                        fontFamily = Vazirmatn,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 38.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = if (isCloudConnected) "همگام با فضای ابری" else "آفلاین روی گوشی",
-                        fontFamily = Vazirmatn,
-                        fontSize = 13.sp,
-                        color = if (isCloudConnected) extra.sms else extra.mutedText
-                    )
+        AnimatedContent(
+            targetState = activeSmartPage,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally(IosMotion.PushSpringIntOffset) { -it / 2 } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeOut(tween(140)))
+                } else {
+                    (slideInHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(IosMotion.PushSpringIntOffset) { -it / 2 } + fadeOut(tween(140)))
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LiquidGlassSurface(
-                        shape = CircleShape,
-                        elevation = 8.dp,
+            },
+            label = "contactsSmartNav"
+        ) { currentPage ->
+            if (currentPage == null) {
+                // ============================================
+                // صفحه اصلی سروک (Apple Reminders Smart Hub)
+                // ============================================
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // هدر خلوت: عنوان بزرگ + ۲ دکمه شیشه‌ای
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .iosPressScale(enabled = !isSyncing, onClick = onSyncNow)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(17.dp),
-                                    strokeWidth = 2.dp,
-                                    color = extra.note
+                        Column {
+                            Text(
+                                text = "سروک",
+                                fontFamily = Vazirmatn,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 38.sp,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = if (isCloudConnected) "همگام با فضای ابری" else "آفلاین روی گوشی",
+                                fontFamily = Vazirmatn,
+                                fontSize = 13.sp,
+                                color = if (isCloudConnected) extra.sms else extra.mutedText
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                elevation = 6.dp,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .iosPressScale(enabled = !isSyncing, onClick = onSyncNow)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (isSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(17.dp),
+                                            strokeWidth = 2.dp,
+                                            color = extra.note
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sync,
+                                            contentDescription = "همگام‌سازی",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                elevation = 6.dp,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .iosPressScale(onClick = { showMoreMenu = true })
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreHoriz,
+                                        contentDescription = "گزینه‌ها",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // نوار جستجوی کپسولی
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        ContactsCapsuleSearchBar(
+                            query = hubQuery,
+                            onQueryChange = { hubQuery = it },
+                            placeholder = "جستجو در ${PersianDate.toPersianDigits(summaries.size.toString())} مخاطب...",
+                            cursorColor = extra.note
+                        )
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        if (hubQuery.isNotBlank()) {
+                            // نمایش فوری نتایج جستجو
+                            item(key = "search_hdr") {
+                                Text(
+                                    text = "نتایج جستجو (${PersianDate.toPersianDigits(hubSearchResults.size.toString())})",
+                                    fontFamily = Vazirmatn,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extra.mutedText,
+                                    modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp)
                                 )
+                            }
+                            if (hubSearchResults.isEmpty()) {
+                                item(key = "search_empty") {
+                                    ContactsEmptyCard("مخاطبی با این عبارت پیدا نشد.")
+                                }
                             } else {
+                                items(
+                                    count = hubSearchResults.size,
+                                    key = { idx -> "sr_${hubSearchResults[idx].contact.uuid}" },
+                                    contentType = { "contact_row" }
+                                ) { idx ->
+                                    LazyGroupedContactRow(
+                                        summary = hubSearchResults[idx],
+                                        isFirst = idx == 0,
+                                        isLast = idx == hubSearchResults.lastIndex,
+                                        onOpenContact = onOpenContact,
+                                        onTogglePin = onTogglePinContact,
+                                        onDeleteContact = onDeleteContact
+                                    )
+                                }
+                            }
+                        } else {
+                            // شبکه ۲×۳ تمیز و خالص (بدون نقطه زرد، بدون سایه کثیف!)
+                            item(key = "smart_grid") {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(bottom = 18.dp)
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        AppleSmartFolderCard(
+                                            title = "همه مخاطبان",
+                                            count = summaries.size,
+                                            icon = Icons.Rounded.People,
+                                            iconTint = extra.note,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.ALL },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AppleSmartFolderCard(
+                                            title = "سنجاق‌شده",
+                                            count = pinnedCount,
+                                            icon = Icons.Rounded.PushPin,
+                                            iconTint = extra.mediaOrange,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.PINNED },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        AppleSmartFolderCard(
+                                            title = "اقدامات باز",
+                                            count = stats.openActionsCount,
+                                            icon = Icons.Rounded.Checklist,
+                                            iconTint = extra.action,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.OPEN_ACTION },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AppleSmartFolderCard(
+                                            title = "معاملات",
+                                            count = stats.dealsCount,
+                                            icon = Icons.Rounded.Paid,
+                                            iconTint = extra.deal,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.DEAL },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        AppleSmartFolderCard(
+                                            title = "پیامک‌دار",
+                                            count = stats.smsCount,
+                                            icon = Icons.Rounded.Sms,
+                                            iconTint = extra.sms,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.SMS },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AppleSmartFolderCard(
+                                            title = "عکس و ویس",
+                                            count = stats.mediaCount,
+                                            icon = Icons.Rounded.PermMedia,
+                                            iconTint = extra.red,
+                                            onClick = { pageQuery = ""; activeSmartPage = ContactSmartPage.MEDIA },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (pinnedList.isNotEmpty()) {
+                                item(key = "pin_header") {
+                                    Text(
+                                        text = "سنجاق‌شده‌ها",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
+                                    )
+                                }
+                                items(
+                                    count = pinnedList.size,
+                                    key = { idx -> "pin_${pinnedList[idx].contact.uuid}" },
+                                    contentType = { "contact_row" }
+                                ) { idx ->
+                                    LazyGroupedContactRow(
+                                        summary = pinnedList[idx],
+                                        isFirst = idx == 0,
+                                        isLast = idx == pinnedList.lastIndex,
+                                        onOpenContact = onOpenContact,
+                                        onTogglePin = onTogglePinContact,
+                                        onDeleteContact = onDeleteContact
+                                    )
+                                }
+                            }
+
+                            if (recentList.isNotEmpty()) {
+                                item(key = "recent_header") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                start = 6.dp,
+                                                end = 6.dp,
+                                                top = if (pinnedList.isNotEmpty()) 18.dp else 2.dp,
+                                                bottom = 8.dp
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "گفتگوهای اخیر",
+                                            fontFamily = Vazirmatn,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Text(
+                                            text = "مشاهده همه",
+                                            fontFamily = Vazirmatn,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = extra.action,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) {
+                                                    pageQuery = ""
+                                                    activeSmartPage = ContactSmartPage.ALL
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                items(
+                                    count = recentList.size,
+                                    key = { idx -> "rec_${recentList[idx].contact.uuid}" },
+                                    contentType = { "contact_row" }
+                                ) { idx ->
+                                    LazyGroupedContactRow(
+                                        summary = recentList[idx],
+                                        isFirst = idx == 0,
+                                        isLast = idx == recentList.lastIndex,
+                                        onOpenContact = onOpenContact,
+                                        onTogglePin = onTogglePinContact,
+                                        onDeleteContact = onDeleteContact
+                                    )
+                                }
+                            }
+
+                            if (summaries.size > recentList.size + pinnedList.size) {
+                                item(key = "see_all_card") {
+                                    Spacer(Modifier.height(14.dp))
+                                    Surface(
+                                        color = extra.cardBg,
+                                        shape = RoundedCornerShape(18.dp),
+                                        shadowElevation = 0.5.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .iosPressScale(pressedScale = 0.98f) {
+                                                pageQuery = ""
+                                                activeSmartPage = ContactSmartPage.ALL
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(30.dp)
+                                                        .clip(CircleShape)
+                                                        .background(extra.noteSoft),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(Icons.Rounded.People, contentDescription = null, tint = extra.note, modifier = Modifier.size(17.dp))
+                                                }
+                                                Text(
+                                                    text = "مشاهده همه ${PersianDate.toPersianDigits(summaries.size.toString())} مخاطب",
+                                                    fontFamily = Vazirmatn,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                                contentDescription = null,
+                                                tint = extra.mutedText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (summaries.isEmpty()) {
+                                item(key = "empty_all") {
+                                    ContactsEmptyCard("هنوز مخاطبی اضافه نشده است. از دکمه + پایین یا منوی ··· استفاده کنید.")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ======================================================
+                // صفحه اختصاصی هر دسته هوشمند (Push شبیه Apple Reminders)
+                // ======================================================
+                val pageAccent = accentFor(currentPage)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(999.dp),
+                            elevation = 6.dp,
+                            modifier = Modifier
+                                .height(40.dp)
+                                .iosPressScale(pressedScale = 0.94f) {
+                                    activeSmartPage = null
+                                    pageQuery = ""
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Sync,
-                                    contentDescription = "همگام‌سازی",
+                                    Icons.AutoMirrored.Rounded.ArrowForwardIos,
+                                    contentDescription = "بازگشت",
+                                    tint = pageAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    "سروک",
+                                    fontFamily = Vazirmatn,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = pageAccent
+                                )
+                            }
+                        }
+
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 6.dp,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .iosPressScale { isGridView = !isGridView }
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                    contentDescription = "تغییر نما",
                                     tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
                     }
 
-                    LiquidGlassSurface(
-                        shape = CircleShape,
-                        elevation = 8.dp,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .iosPressScale(onClick = { showMoreMenu = true })
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "گزینه‌ها",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(pageAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(currentPage.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
                         }
-                    }
-                }
-            }
-
-            // نوار جستجوی کپسولی نیمه‌شفاف (height: 44dp, radius: 999dp, rgba(118,118,128,0.10))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(extra.searchBg)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = extra.mutedText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
+                        Column {
                             Text(
-                                text = "جستجو",
+                                text = currentPage.title,
                                 fontFamily = Vazirmatn,
-                                fontSize = 15.5.sp,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = pageAccent
+                            )
+                            Text(
+                                text = "${PersianDate.toPersianDigits(pageFiltered.size.toString())} ${currentPage.subtitleSuffix}",
+                                fontFamily = Vazirmatn,
+                                fontSize = 13.sp,
                                 color = extra.mutedText
                             )
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(extra.note),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
-                    if (query.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "پاک کردن",
-                            tint = extra.mutedText,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { query = "" }
-                        )
-                    }
-                }
-            }
 
-            // محتوای اسکرول‌شونده کاملاً Lazy: شبکه ۲×۳ هوشمند + لیست‌های یکپارچه سفید با عملکرد ۶۰/۱۲۰ فریم
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
-            ) {
-                item(key = "smart_grid") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(bottom = 14.dp)
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        ContactsCapsuleSearchBar(
+                            query = pageQuery,
+                            onQueryChange = { pageQuery = it },
+                            placeholder = "جستجو در ${currentPage.title}...",
+                            cursorColor = pageAccent
+                        )
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 116.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AppleSmartFolderCard(
-                                title = "همه مخاطبان",
-                                count = summaries.size,
-                                icon = Icons.Rounded.People,
-                                iconTint = extra.note,
-                                isSelected = filter == ContactFilter.ALL,
-                                onClick = { filter = ContactFilter.ALL },
-                                modifier = Modifier.weight(1f)
-                            )
-                            AppleSmartFolderCard(
-                                title = "سنجاق‌شده",
-                                count = pinnedCount,
-                                icon = Icons.Rounded.PushPin,
-                                iconTint = extra.mediaOrange,
-                                isSelected = filter == ContactFilter.PINNED,
-                                onClick = { filter = if (filter == ContactFilter.PINNED) ContactFilter.ALL else ContactFilter.PINNED },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AppleSmartFolderCard(
-                                title = "اقدامات باز",
-                                count = stats.openActionsCount,
-                                icon = Icons.Rounded.Checklist,
-                                iconTint = extra.action,
-                                isSelected = filter == ContactFilter.OPEN_ACTION,
-                                onClick = { filter = if (filter == ContactFilter.OPEN_ACTION) ContactFilter.ALL else ContactFilter.OPEN_ACTION },
-                                modifier = Modifier.weight(1f)
-                            )
-                            AppleSmartFolderCard(
-                                title = "معاملات",
-                                count = stats.dealsCount,
-                                icon = Icons.Rounded.Paid,
-                                iconTint = extra.deal,
-                                isSelected = filter == ContactFilter.DEAL,
-                                onClick = { filter = if (filter == ContactFilter.DEAL) ContactFilter.ALL else ContactFilter.DEAL },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AppleSmartFolderCard(
-                                title = "پیامک‌دار",
-                                count = stats.smsCount,
-                                icon = Icons.Rounded.Sms,
-                                iconTint = extra.sms,
-                                isSelected = filter == ContactFilter.SMS,
-                                onClick = { filter = if (filter == ContactFilter.SMS) ContactFilter.ALL else ContactFilter.SMS },
-                                modifier = Modifier.weight(1f)
-                            )
-                            AppleSmartFolderCard(
-                                title = "عکس و ویس",
-                                count = stats.mediaCount,
-                                icon = Icons.Rounded.PermMedia,
-                                iconTint = extra.red,
-                                isSelected = filter == ContactFilter.MEDIA,
-                                onClick = { filter = if (filter == ContactFilter.MEDIA) ContactFilter.ALL else ContactFilter.MEDIA },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    item(key = "empty") {
-                        Surface(
-                            color = extra.cardBg,
-                            shape = RoundedCornerShape(21.dp),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("موردی پیدا نشد", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "با دکمه پایین مخاطب جدید بسازید یا از منوی ··· بالای صفحه مخاطبین گوشی را وارد کنید.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extra.mutedText
+                        if (pageFiltered.isEmpty()) {
+                            item(key = "page_empty") {
+                                ContactsEmptyCard("موردی در بخش «${currentPage.title}» پیدا نشد.")
+                            }
+                        } else if (isGridView) {
+                            val chunked = pageFiltered.chunked(2)
+                            items(
+                                count = chunked.size,
+                                key = { idx -> "pgrid_${currentPage.name}_${chunked[idx].first().contact.uuid}" },
+                                contentType = { "gallery_row" }
+                            ) { idx ->
+                                val pair = chunked[idx]
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(bottom = 12.dp)
+                                ) {
+                                    pair.forEach { s ->
+                                        AppleGalleryCard(
+                                            summary = s,
+                                            onClick = { onOpenContact(s.contact.uuid) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        } else {
+                            items(
+                                count = pageFiltered.size,
+                                key = { idx -> "plist_${currentPage.name}_${pageFiltered[idx].contact.uuid}" },
+                                contentType = { "contact_row" }
+                            ) { idx ->
+                                LazyGroupedContactRow(
+                                    summary = pageFiltered[idx],
+                                    isFirst = idx == 0,
+                                    isLast = idx == pageFiltered.lastIndex,
+                                    onOpenContact = onOpenContact,
+                                    onTogglePin = onTogglePinContact,
+                                    onDeleteContact = onDeleteContact
                                 )
                             }
-                        }
-                    }
-                } else if (isGridView) {
-                    item(key = "gallery_header") {
-                        Text(
-                            text = "نمای گالری",
-                            fontFamily = Vazirmatn,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-                        )
-                    }
-                    val chunked = filtered.chunked(2)
-                    items(
-                        count = chunked.size,
-                        key = { idx -> "grid_" + chunked[idx].first().contact.uuid },
-                        contentType = { "gallery_row" }
-                    ) { idx ->
-                        val pair = chunked[idx]
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        ) {
-                            pair.forEach { s ->
-                                AppleGalleryCard(
-                                    summary = s,
-                                    onClick = { onOpenContact(s.contact.uuid) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                } else {
-                    if (pinnedList.isNotEmpty()) {
-                        item(key = "pin_header") {
-                            Text(
-                                text = "سنجاق‌شده‌ها",
-                                fontFamily = Vazirmatn,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)
-                            )
-                        }
-                        items(
-                            count = pinnedList.size,
-                            key = { idx -> "pin_${pinnedList[idx].contact.uuid}" },
-                            contentType = { "contact_row" }
-                        ) { idx ->
-                            val s = pinnedList[idx]
-                            LazyGroupedContactRow(
-                                summary = s,
-                                isFirst = idx == 0,
-                                isLast = idx == pinnedList.lastIndex,
-                                onOpenContact = onOpenContact,
-                                onTogglePin = onTogglePinContact,
-                                onDeleteContact = onDeleteContact
-                            )
-                        }
-                    }
-
-                    if (regularList.isNotEmpty()) {
-                        item(key = "reg_header") {
-                            Text(
-                                text = if (pinnedList.isNotEmpty()) "همه مخاطبان" else "مخاطبان",
-                                fontFamily = Vazirmatn,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(
-                                    start = 6.dp,
-                                    end = 6.dp,
-                                    top = if (pinnedList.isNotEmpty()) 16.dp else 2.dp,
-                                    bottom = 8.dp
-                                )
-                            )
-                        }
-                        items(
-                            count = regularList.size,
-                            key = { idx -> "reg_${regularList[idx].contact.uuid}" },
-                            contentType = { "contact_row" }
-                        ) { idx ->
-                            val s = regularList[idx]
-                            LazyGroupedContactRow(
-                                summary = s,
-                                isFirst = idx == 0,
-                                isLast = idx == regularList.lastIndex,
-                                onOpenContact = onOpenContact,
-                                onTogglePin = onTogglePinContact,
-                                onDeleteContact = onDeleteContact
-                            )
                         }
                     }
                 }
             }
         }
 
-        // منوی Popover شیشه‌ای مورف‌شده از دکمه ...
+        // منوی Popover شیشه‌ای گوشه بالا
         IosGlassPopoverMenu(
             expanded = showMoreMenu,
             transformOrigin = TransformOrigin(0.15f, 0f),
@@ -463,7 +683,7 @@ fun ContactsScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 60.dp, end = 16.dp)
-                .width(236.dp)
+                .width(240.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 ContactsMenuRow(
@@ -472,13 +692,13 @@ fun ContactsScreen(
                     tint = if (isCloudConnected) extra.sms else extra.action
                 ) { showMoreMenu = false; onOpenCloudSheet() }
                 ContactsMenuRow(
-                    label = if (isGridView) "نمای فهرست" else "نمای گالری",
-                    icon = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                    label = "افزودن مخاطب جدید",
+                    icon = Icons.Rounded.People,
                     tint = extra.note
-                ) { showMoreMenu = false; isGridView = !isGridView }
+                ) { showMoreMenu = false; onAddContact() }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                 ContactsMenuRow(
-                    label = "همگام‌سازی مخاطبین گوشی",
+                    label = "همگام‌سازی مخاطبین و عکس‌ها",
                     icon = Icons.Rounded.Contacts,
                     tint = extra.action
                 ) { showMoreMenu = false; onImportPhoneContacts() }
@@ -494,6 +714,75 @@ fun ContactsScreen(
                 ) { showMoreMenu = false; onSyncNow() }
             }
         }
+    }
+}
+
+@Composable
+private fun ContactsCapsuleSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    cursorColor: Color
+) {
+    val extra = LocalSarvakColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(extra.searchBg)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(placeholder, fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(cursorColor),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "پاک کردن",
+                    tint = extra.mutedText,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onQueryChange("") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsEmptyCard(message: String) {
+    val extra = LocalSarvakColors.current
+    Surface(
+        color = extra.cardBg,
+        shape = RoundedCornerShape(21.dp),
+        shadowElevation = 0.5.dp,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    ) {
+        Text(
+            text = message,
+            fontFamily = Vazirmatn,
+            fontSize = 14.sp,
+            color = extra.mutedText,
+            modifier = Modifier.padding(24.dp)
+        )
     }
 }
 
@@ -518,7 +807,7 @@ private fun ContactsMenuRow(
 }
 
 private val MEDIA_FILENAME_REGEX =
-    Regex("^[0-9a-fA-F\\-]{8,}\\.(jpg|jpeg|png|webp|m4a|mp3|pdf)$")
+    Regex("^[A-Za-z0-9_.\\-]{8,}\\.(jpg|jpeg|png|webp|gif|m4a|mp3|ogg|wav|pdf)$", RegexOption.IGNORE_CASE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -608,7 +897,7 @@ private fun LazyGroupedContactRow(
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = extra.hairline,
-                modifier = Modifier.padding(start = 70.dp, end = 16.dp)
+                modifier = Modifier.padding(start = 72.dp, end = 16.dp)
             )
         }
     }
@@ -619,18 +908,20 @@ private fun friendlyPreview(last: EntryEntity?, company: String, phone: String):
         return listOf(company, phone).filter { it.isNotBlank() }.joinToString(" · ")
             .ifBlank { "بدون یادداشت" }
     }
-    if (last.isLocked) return "🔒 یادداشت قفل‌شده"
+    if (last.isLocked) return "یادداشت قفل‌شده"
     if (last.mediaType == "audio") {
-        return "🎙️ پیام صوتی · ${MediaUtils.formatDuration(last.mediaDurationMs)}"
+        return "پیام صوتی · ${MediaUtils.formatDuration(last.mediaDurationMs)}"
     }
     val rawFirst = last.content.lineSequence().firstOrNull().orEmpty().trim()
-    val looksLikeFilename = MEDIA_FILENAME_REGEX.matches(rawFirst) ||
-        (rawFirst.startsWith("img_") && rawFirst.endsWith(".jpg"))
+    val looksLikeFilename = !rawFirst.contains(' ') && (
+        MEDIA_FILENAME_REGEX.matches(rawFirst) ||
+            (rawFirst.startsWith("img_") && rawFirst.endsWith(".jpg", ignoreCase = true))
+        )
     if (last.mediaType == "image" || looksLikeFilename) {
         return if (rawFirst.isBlank() || looksLikeFilename || rawFirst == "تصویر پیوست‌شده") {
-            "📷 تصویر پیوست‌شده"
+            "تصویر پیوست‌شده"
         } else {
-            "📷 $rawFirst"
+            rawFirst
         }
     }
     return rawFirst.ifBlank { last.title.ifBlank { "یادداشت" } }
@@ -655,7 +946,7 @@ private fun AppleContactListRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ContactAvatar(name = c.name, colorIndex = c.avatarColor, size = 42.dp)
+        ContactAvatar(name = c.name, colorIndex = c.avatarColor, size = 44.dp, photoUri = c.avatarUri)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -677,12 +968,12 @@ private fun AppleContactListRow(
                     Text(
                         text = PersianDate.formatShortDate(last.createdAt),
                         fontFamily = Vazirmatn,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         color = extra.mutedText
                     )
                 }
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = preview,
@@ -701,12 +992,12 @@ private fun AppleContactListRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(extra.actionSoft)
-                            .padding(horizontal = 7.dp, vertical = 1.dp)
+                            .padding(horizontal = 8.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = PersianDate.toPersianDigits(summary.openActionsCount.toString()),
+                            text = "${PersianDate.toPersianDigits(summary.openActionsCount.toString())} اقدام",
                             fontFamily = Vazirmatn,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = extra.action
                         )
@@ -744,7 +1035,7 @@ private fun AppleGalleryCard(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(132.dp)
+                .height(136.dp)
                 .iosPressScale(pressedScale = 0.96f, onClick = onClick),
             color = extra.cardBg,
             shadowElevation = 1.dp,
@@ -756,7 +1047,7 @@ private fun AppleGalleryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ContactAvatar(name = c.name, colorIndex = c.avatarColor, size = 30.dp)
+                    ContactAvatar(name = c.name, colorIndex = c.avatarColor, size = 34.dp, photoUri = c.avatarUri)
                     if (c.isPinned) {
                         Icon(Icons.Rounded.PushPin, contentDescription = null, tint = extra.note, modifier = Modifier.size(15.dp))
                     }
