@@ -58,7 +58,7 @@ fun OverviewScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(extra.groupedBg)
+            .background(Color.Transparent)
             .padding(horizontal = 16.dp)
     ) {
         Text(
@@ -104,7 +104,7 @@ fun OverviewScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(bottom = 110.dp)
             ) {
                 items(
                     count = items.size,

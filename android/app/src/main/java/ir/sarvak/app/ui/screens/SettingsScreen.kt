@@ -59,6 +59,8 @@ fun SettingsScreen(
     lastSyncTime: Long,
     autoSync: Boolean,
     themeMode: ThemeMode,
+    hasPin: Boolean,
+    biometricEnabled: Boolean,
     isBusy: Boolean,
     statusMessage: String?,
     onTestServer: (String) -> Unit,
@@ -70,6 +72,9 @@ fun SettingsScreen(
     onImportPhoneContacts: () -> Unit,
     onOpenAppleImport: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onSetupPin: () -> Unit,
+    onRemovePin: () -> Unit,
+    onBiometricChange: (Boolean) -> Unit,
     onExportBackup: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
@@ -82,7 +87,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(extra.groupedBg)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -232,6 +237,41 @@ fun SettingsScreen(
             }
         }
 
+        // قفل یادداشت‌ها و امنیت
+        AppleSettingsGroup {
+            Text("قفل یادداشت‌ها و امنیت", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (hasPin) "رمز ۴ رقمی فعال است." else "برای قفل کردن یادداشت‌های خصوصی، یک رمز ۴ رقمی تعیین کنید.",
+                style = MaterialTheme.typography.bodySmall,
+                color = extra.mutedText
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSetupPin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Text(if (hasPin) "تغییر رمز ۴ رقمی" else "تعیین رمز ۴ رقمی")
+                }
+                if (hasPin) {
+                    OutlinedButton(
+                        onClick = onRemovePin,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("حذف رمز") }
+                }
+            }
+            if (hasPin) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("بازگشایی با اثر انگشت / چهره", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange)
+                }
+            }
+        }
+
         // مخاطبین و بکاپ
         AppleSettingsGroup {
             Text("مخاطبین و پشتیبان‌گیری", style = MaterialTheme.typography.titleMedium)
@@ -251,7 +291,7 @@ fun SettingsScreen(
 
         // ظاهر
         AppleSettingsGroup {
-            Text("ظاهر (Apple Notes Light / Dark)", style = MaterialTheme.typography.titleMedium)
+            Text("ظاهر (Liquid Glass Light / Dark)", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
@@ -265,14 +305,14 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۲.۱.۱", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۳.۰.۰ (Liquid Glass)", style = MaterialTheme.typography.titleMedium)
             Text(
-                "طراحی منطبق با Apple Notes، تایم‌لاین خصوصی مخاطبان، ضبط ویس، پیوست عکس، ثبت کامل معامله، ایمپورت یادداشت‌های اپل و گوگل کیپ و همگام‌سازی با هاست اشتراکی ایران.",
+                "طراحی شیشه‌ای الهام‌گرفته از آخرین نسخه اپل، ۴ حالت نمایش یادداشت‌ها، پوشه‌ها و هشتگ‌ها، سطل زباله، ویرایشگر پیشرفته اپل نوتس، قفل با اثر انگشت و رمز ۴ رقمی، ویس، عکس، ایمپورت اپل و گوگل کیپ.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(92.dp))
     }
 }
 

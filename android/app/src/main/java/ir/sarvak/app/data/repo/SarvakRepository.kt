@@ -10,6 +10,8 @@ import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
+import ir.sarvak.app.data.model.FolderEntity
+import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.data.model.OverviewEntryItem
 import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.data.model.SmsStatus
@@ -22,6 +24,7 @@ import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.ParsedAppleNote
 import ir.sarvak.app.util.ParsedImportedNote
 import ir.sarvak.app.util.PhoneUtils
+import ir.sarvak.app.util.RichNoteUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,6 +38,31 @@ class SarvakRepository(private val context: Context) {
     val prefs = Preferences(context)
     private val api = ApiClient()
 
+    // ---------- Folders ----------
+    suspend fun getFolders(): List<FolderEntity> = withContext(Dispatchers.IO) {
+        db.getFolders()
+    }
+
+    suspend fun saveFolder(name: String, colorIndex: Int = 0): FolderEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val existing = db.getFolders()
+        val folder = FolderEntity(
+            name = name.trim(),
+            colorIndex = colorIndex,
+            sortOrder = existing.size + 1,
+            createdAt = now,
+            updatedAt = now,
+            needsSync = true
+        )
+        db.upsertFolder(folder)
+        folder
+    }
+
+    suspend fun deleteFolder(uuid: String) = withContext(Dispatchers.IO) {
+        db.deleteFolder(uuid)
+    }
+
+    // ---------- Contacts ----------
     suspend fun getContactSummaries(): List<ContactSummary> = withContext(Dispatchers.IO) {
         db.getContactSummaries()
     }
@@ -58,14 +86,42 @@ class SarvakRepository(private val context: Context) {
         db.softDeleteContact(uuid, System.currentTimeMillis())
     }
 
+    // ---------- Notes / Entries ----------
+    suspend fun getAllNotesWithMeta(includeDeleted: Boolean = false): List<NoteWithMeta> = withContext(Dispatchers.IO) {
+        db.getAllNotesWithMeta(includeDeleted)
+    }
+
     suspend fun getEntriesForContact(contactUuid: String): List<EntryEntity> = withContext(Dispatchers.IO) {
         db.getEntriesForContact(contactUuid)
+    }
+
+    suspend fun saveFullEntry(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val autoTags = RichNoteUtils.extractHashtags("${entry.title}\n${entry.content}")
+        val mergedTags = (entry.tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() } + autoTags)
+            .distinct()
+            .joinToString(",")
+        val saved = entry.copy(
+            tagsCsv = mergedTags,
+            updatedAt = now,
+            needsSync = true
+        )
+        db.upsertEntry(saved, markNeedsSync = true)
+        if (saved.contactUuid.isNotBlank() && saved.contactUuid != "standalone-notes") {
+            db.touchContactUpdated(saved.contactUuid, now)
+        }
+        saved
     }
 
     suspend fun addOrUpdateEntry(
         contactUuid: String,
         type: EntryType,
         content: String,
+        title: String = "",
+        folderUuid: String? = null,
+        isPinned: Boolean = false,
+        isLocked: Boolean = false,
+        bgColor: Int = 0,
         amount: Long? = null,
         dueAt: Long? = null,
         isDone: Boolean = false,
@@ -83,11 +139,18 @@ class SarvakRepository(private val context: Context) {
         existingCreatedAt: Long? = null
     ): EntryEntity = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        val tags = RichNoteUtils.extractHashtags("$title\n$content").joinToString(",")
         val entry = EntryEntity(
             uuid = existingUuid ?: UUID.randomUUID().toString(),
             contactUuid = contactUuid,
             type = type,
+            title = title.trim(),
             content = content.trim(),
+            folderUuid = folderUuid,
+            tagsCsv = tags,
+            isPinned = isPinned,
+            isLocked = isLocked,
+            bgColor = bgColor,
             amount = amount,
             dueAt = dueAt,
             isDone = isDone,
@@ -106,16 +169,26 @@ class SarvakRepository(private val context: Context) {
             needsSync = true
         )
         db.upsertEntry(entry, markNeedsSync = true)
-        db.touchContactUpdated(contactUuid, now)
+        if (contactUuid.isNotBlank() && contactUuid != "standalone-notes") {
+            db.touchContactUpdated(contactUuid, now)
+        }
         entry
     }
 
     suspend fun toggleEntryDone(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
-        val updated = entry.copy(
-            isDone = !entry.isDone,
-            updatedAt = System.currentTimeMillis(),
-            needsSync = true
-        )
+        val updated = entry.copy(isDone = !entry.isDone, updatedAt = System.currentTimeMillis(), needsSync = true)
+        db.upsertEntry(updated, markNeedsSync = true)
+        updated
+    }
+
+    suspend fun toggleEntryPin(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
+        val updated = entry.copy(isPinned = !entry.isPinned, updatedAt = System.currentTimeMillis(), needsSync = true)
+        db.upsertEntry(updated, markNeedsSync = true)
+        updated
+    }
+
+    suspend fun toggleEntryLock(entry: EntryEntity, locked: Boolean): EntryEntity = withContext(Dispatchers.IO) {
+        val updated = entry.copy(isLocked = locked, updatedAt = System.currentTimeMillis(), needsSync = true)
         db.upsertEntry(updated, markNeedsSync = true)
         updated
     }
@@ -133,12 +206,26 @@ class SarvakRepository(private val context: Context) {
                 needsSync = true
             )
             db.upsertEntry(updated, markNeedsSync = true)
-            db.touchContactUpdated(entry.contactUuid, now)
+            if (entry.contactUuid != "standalone-notes") {
+                db.touchContactUpdated(entry.contactUuid, now)
+            }
             updated
         }
 
     suspend fun deleteEntry(uuid: String) = withContext(Dispatchers.IO) {
         db.softDeleteEntry(uuid, System.currentTimeMillis())
+    }
+
+    suspend fun restoreEntry(uuid: String) = withContext(Dispatchers.IO) {
+        db.restoreEntry(uuid, System.currentTimeMillis())
+    }
+
+    suspend fun permanentlyDeleteEntry(uuid: String) = withContext(Dispatchers.IO) {
+        db.permanentlyDeleteEntry(uuid)
+    }
+
+    suspend fun emptyTrash() = withContext(Dispatchers.IO) {
+        db.emptyTrash()
     }
 
     suspend fun getOverviewItems(tab: String): List<OverviewEntryItem> = withContext(Dispatchers.IO) {
@@ -156,16 +243,18 @@ class SarvakRepository(private val context: Context) {
         for (dc in deviceContacts) {
             val existing = db.getContactByNormalizedPhone(dc.phoneNormalized)
             if (existing == null) {
-                val entity = ContactEntity(
-                    name = dc.name,
-                    phone = dc.phone,
-                    phoneNormalized = dc.phoneNormalized,
-                    avatarColor = abs(dc.name.hashCode()) % 7,
-                    createdAt = now,
-                    updatedAt = now,
-                    needsSync = true
+                db.upsertContact(
+                    ContactEntity(
+                        name = dc.name,
+                        phone = dc.phone,
+                        phoneNormalized = dc.phoneNormalized,
+                        avatarColor = abs(dc.name.hashCode()) % 7,
+                        createdAt = now,
+                        updatedAt = now,
+                        needsSync = true
+                    ),
+                    markNeedsSync = true
                 )
-                db.upsertContact(entity, markNeedsSync = true)
                 addedCount++
             }
         }
@@ -174,14 +263,12 @@ class SarvakRepository(private val context: Context) {
 
     suspend fun importAppleNotesFromUri(uri: Uri, targetContactUuid: String? = null): AppleImportResult =
         withContext(Dispatchers.IO) {
-            val parsed = AppleNotesImporter.parseFromUri(context, uri)
-            persistImportedAppleNotes(parsed, targetContactUuid)
+            persistImportedAppleNotes(AppleNotesImporter.parseFromUri(context, uri), targetContactUuid)
         }
 
     suspend fun importAppleNotesFromText(rawText: String, targetContactUuid: String? = null): AppleImportResult =
         withContext(Dispatchers.IO) {
-            val parsed = AppleNotesImporter.parsePastedText(rawText)
-            persistImportedAppleNotes(parsed, targetContactUuid)
+            persistImportedAppleNotes(AppleNotesImporter.parsePastedText(rawText), targetContactUuid)
         }
 
     private fun persistImportedAppleNotes(
@@ -211,11 +298,15 @@ class SarvakRepository(private val context: Context) {
         var notesCount = 0
         var mediaCount = 0
         parsed.forEachIndexed { idx, p ->
+            val tags = RichNoteUtils.extractHashtags("${p.title}\n${p.body}").joinToString(",")
             db.upsertEntry(
                 EntryEntity(
                     contactUuid = contactUuid,
                     type = EntryType.NOTE,
+                    title = p.title,
                     content = p.body,
+                    folderUuid = "folder-apple-notes",
+                    tagsCsv = tags,
                     mediaType = p.mediaType,
                     mediaUuid = p.mediaUuid,
                     mediaLocalPath = p.mediaLocalPath,
@@ -235,14 +326,12 @@ class SarvakRepository(private val context: Context) {
 
     suspend fun importGoogleKeepFromUri(uri: Uri, targetContactUuid: String? = null): AppleImportResult =
         withContext(Dispatchers.IO) {
-            val parsed = GoogleKeepImporter.parseFromUri(context, uri)
-            persistImportedGoogleKeep(parsed, targetContactUuid)
+            persistImportedGoogleKeep(GoogleKeepImporter.parseFromUri(context, uri), targetContactUuid)
         }
 
     suspend fun importGoogleKeepFromText(rawText: String, targetContactUuid: String? = null): AppleImportResult =
         withContext(Dispatchers.IO) {
-            val parsed = GoogleKeepImporter.parsePastedText(rawText)
-            persistImportedGoogleKeep(parsed, targetContactUuid)
+            persistImportedGoogleKeep(GoogleKeepImporter.parsePastedText(rawText), targetContactUuid)
         }
 
     private fun persistImportedGoogleKeep(
@@ -273,18 +362,28 @@ class SarvakRepository(private val context: Context) {
         var mediaCount = 0
         parsed.forEachIndexed { idx, p ->
             val ts = p.createdAt ?: (now + idx)
+            val tags = RichNoteUtils.extractHashtags("${p.title}\n${p.body}").joinToString(",")
+            // اگر عنوان در خط اول متن تکرار شده، جدا می‌کنیم تا دقیقاً مثل Apple Notes تمیز دیده شود
+            val cleanBody = if (p.title.isNotBlank() && p.body.startsWith(p.title + "\n")) {
+                p.body.removePrefix(p.title + "\n").trim()
+            } else {
+                p.body
+            }
             db.upsertEntry(
                 EntryEntity(
                     contactUuid = contactUuid,
                     type = EntryType.NOTE,
-                    content = p.body,
+                    title = p.title,
+                    content = cleanBody.ifBlank { p.body },
+                    folderUuid = "folder-google-keep",
+                    tagsCsv = tags,
                     mediaType = p.mediaType,
                     mediaUuid = p.mediaUuid,
                     mediaLocalPath = p.mediaLocalPath,
                     mediaName = p.mediaName,
                     mediaUploaded = false,
                     createdAt = ts,
-                    updatedAt = now + idx,
+                    updatedAt = ts,
                     needsSync = true
                 ),
                 markNeedsSync = true
@@ -320,9 +419,7 @@ class SarvakRepository(private val context: Context) {
         }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
-        if (prefs.isLoggedIn) {
-            api.logout(prefs.serverUrl, prefs.authToken)
-        }
+        if (prefs.isLoggedIn) api.logout(prefs.serverUrl, prefs.authToken)
         prefs.clearSession()
     }
 
@@ -336,8 +433,7 @@ class SarvakRepository(private val context: Context) {
             for (pm in pendingMedia) {
                 val mUuid = pm.mediaUuid ?: continue
                 val path = pm.mediaLocalPath ?: continue
-                val ok = api.uploadMedia(prefs.serverUrl, prefs.authToken, mUuid, pm.uuid, File(path))
-                if (ok) {
+                if (api.uploadMedia(prefs.serverUrl, prefs.authToken, mUuid, pm.uuid, File(path))) {
                     db.markMediaUploaded(pm.uuid)
                     uploadedMedia++
                 }
@@ -345,20 +441,9 @@ class SarvakRepository(private val context: Context) {
 
             val dirtyContacts = db.getDirtyContacts()
             val dirtyEntries = db.getDirtyEntries()
-            val resp = api.sync(
-                baseUrl = prefs.serverUrl,
-                token = prefs.authToken,
-                since = prefs.lastSyncTime,
-                contacts = dirtyContacts,
-                entries = dirtyEntries
-            )
-            db.clearDirtyFlags(
-                contactUuids = dirtyContacts.map { it.uuid },
-                entryUuids = dirtyEntries.map { it.uuid }
-            )
-            for (rc in resp.contacts) {
-                db.upsertContactFromServer(rc)
-            }
+            val resp = api.sync(prefs.serverUrl, prefs.authToken, prefs.lastSyncTime, dirtyContacts, dirtyEntries)
+            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
+            for (rc in resp.contacts) db.upsertContactFromServer(rc)
             for (re in resp.entries) {
                 db.upsertEntryFromServer(re)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
@@ -391,46 +476,45 @@ class SarvakRepository(private val context: Context) {
     suspend fun exportJsonBackup(): String = withContext(Dispatchers.IO) {
         val contacts = db.getAllContacts(includeDeleted = false)
         val entries = db.getAllEntries(includeDeleted = false)
+        val folders = db.getFolders()
         val root = JSONObject()
         root.put("app", "sarvak")
-        root.put("version", "2.0.0")
+        root.put("version", "3.0.0")
         root.put("exported_at", System.currentTimeMillis())
+        val fArr = JSONArray()
+        folders.forEach { f ->
+            fArr.put(JSONObject().apply {
+                put("uuid", f.uuid)
+                put("name", f.name)
+                put("color_index", f.colorIndex)
+            })
+        }
         val cArr = JSONArray()
         contacts.forEach { c ->
             cArr.put(JSONObject().apply {
-                put("uuid", c.uuid)
-                put("name", c.name)
-                put("phone", c.phone)
-                put("company", c.company)
-                put("tags", c.tags)
-                put("summary_note", c.summaryNote)
-                put("is_pinned", c.isPinned)
-                put("created_at", c.createdAt)
-                put("updated_at", c.updatedAt)
+                put("uuid", c.uuid); put("name", c.name); put("phone", c.phone)
+                put("company", c.company); put("tags", c.tags); put("summary_note", c.summaryNote)
+                put("is_pinned", c.isPinned); put("created_at", c.createdAt); put("updated_at", c.updatedAt)
             })
         }
         val eArr = JSONArray()
         entries.forEach { e ->
             eArr.put(JSONObject().apply {
-                put("uuid", e.uuid)
-                put("contact_uuid", e.contactUuid)
-                put("type", e.type.key)
-                put("content", e.content)
-                put("amount", e.amount ?: JSONObject.NULL)
-                put("due_at", e.dueAt ?: JSONObject.NULL)
-                put("is_done", e.isDone)
-                put("sent_via_sms", e.sentViaSms)
-                put("sms_status", e.smsStatus.key)
-                put("sms_sent_at", e.smsSentAt ?: JSONObject.NULL)
+                put("uuid", e.uuid); put("contact_uuid", e.contactUuid); put("type", e.type.key)
+                put("title", e.title); put("content", e.content)
+                put("folder_uuid", e.folderUuid ?: JSONObject.NULL)
+                put("tags_csv", e.tagsCsv); put("is_pinned", e.isPinned)
+                put("is_locked", e.isLocked); put("bg_color", e.bgColor)
+                put("amount", e.amount ?: JSONObject.NULL); put("due_at", e.dueAt ?: JSONObject.NULL)
+                put("is_done", e.isDone); put("sent_via_sms", e.sentViaSms)
+                put("sms_status", e.smsStatus.key); put("sms_sent_at", e.smsSentAt ?: JSONObject.NULL)
                 put("sms_phone", e.smsPhone ?: JSONObject.NULL)
-                put("media_type", e.mediaType ?: JSONObject.NULL)
-                put("media_uuid", e.mediaUuid ?: JSONObject.NULL)
-                put("media_name", e.mediaName ?: JSONObject.NULL)
-                put("media_duration_ms", e.mediaDurationMs ?: JSONObject.NULL)
-                put("created_at", e.createdAt)
-                put("updated_at", e.updatedAt)
+                put("media_type", e.mediaType ?: JSONObject.NULL); put("media_uuid", e.mediaUuid ?: JSONObject.NULL)
+                put("media_name", e.mediaName ?: JSONObject.NULL); put("media_duration_ms", e.mediaDurationMs ?: JSONObject.NULL)
+                put("created_at", e.createdAt); put("updated_at", e.updatedAt)
             })
         }
+        root.put("folders", fArr)
         root.put("contacts", cArr)
         root.put("entries", eArr)
         root.toString(2)
@@ -457,21 +541,13 @@ class SarvakRepository(private val context: Context) {
             EntryEntity(
                 contactUuid = sample.uuid,
                 type = EntryType.NOTE,
-                content = "به سروک ۲.۰ خوش آمدید!\nظاهر و انیمیشن‌های اپل نوتس، ضبط ویس، پیوست عکس، ایمپورت یادداشت‌های اپل و ثبت سابقه پیامک‌ها آماده است.",
+                title = "به سروک ۳.۰ (طراحی شیشه‌ای اپل نوت) خوش آمدید!",
+                content = "☐ طراحی شیشه‌ای Liquid Glass و انیمیشن‌های اپل\n☐ ۴ حالت نمایش (فهرست، فشرده، گالری ۲ ستونه، گروه تاریخ)\n☐ قفل یادداشت‌ها با اثر انگشت و رمز ۴ رقمی\n☐ ویرایشگر حرفه‌ای شبیه اپل نوت (تیتر، بولد، هایلایت، چک‌لیست)\n#راهنما #شروع",
+                folderUuid = "folder-personal",
+                tagsCsv = "راهنما,شروع",
+                isPinned = true,
                 createdAt = now - 40_000L,
                 updatedAt = now - 40_000L,
-                needsSync = false
-            ),
-            markNeedsSync = false
-        )
-        db.upsertEntry(
-            EntryEntity(
-                contactUuid = sample.uuid,
-                type = EntryType.ACTION,
-                content = "با دکمه میکروفون ویس ضبط کنید، با دکمه دوربین/گالری عکس اضافه کنید، و با دکمه سبز متن را در پیامک بفرستید.",
-                dueAt = now + 86_400_000L,
-                createdAt = now - 20_000L,
-                updatedAt = now - 20_000L,
                 needsSync = false
             ),
             markNeedsSync = false

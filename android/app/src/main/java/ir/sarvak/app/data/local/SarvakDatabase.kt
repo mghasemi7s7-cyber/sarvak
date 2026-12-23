@@ -9,13 +9,15 @@ import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
+import ir.sarvak.app.data.model.FolderEntity
+import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.data.model.OverviewEntryItem
 import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 2) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -42,11 +44,32 @@ class SarvakDatabase(context: Context) :
 
         db.execSQL(
             """
+            CREATE TABLE folders (
+                uuid TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                color_index INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_deleted INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                needs_sync INTEGER NOT NULL DEFAULT 1
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
             CREATE TABLE entries (
                 uuid TEXT PRIMARY KEY,
                 contact_uuid TEXT NOT NULL,
                 type TEXT NOT NULL DEFAULT 'note',
+                title TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL,
+                folder_uuid TEXT,
+                tags_csv TEXT NOT NULL DEFAULT '',
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                is_locked INTEGER NOT NULL DEFAULT 0,
+                bg_color INTEGER NOT NULL DEFAULT 0,
                 amount INTEGER,
                 due_at INTEGER,
                 is_done INTEGER NOT NULL DEFAULT 0,
@@ -61,6 +84,7 @@ class SarvakDatabase(context: Context) :
                 media_duration_ms INTEGER,
                 media_uploaded INTEGER NOT NULL DEFAULT 0,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
+                deleted_at INTEGER,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 needs_sync INTEGER NOT NULL DEFAULT 1
@@ -71,6 +95,9 @@ class SarvakDatabase(context: Context) :
         db.execSQL("CREATE INDEX idx_entries_type ON entries(type, is_deleted)")
         db.execSQL("CREATE INDEX idx_entries_sync ON entries(needs_sync)")
         db.execSQL("CREATE INDEX idx_entries_media ON entries(media_type, is_deleted)")
+        db.execSQL("CREATE INDEX idx_entries_folder ON entries(folder_uuid, is_deleted)")
+
+        seedDefaultFolders(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -83,8 +110,119 @@ class SarvakDatabase(context: Context) :
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN media_uploaded INTEGER NOT NULL DEFAULT 0") }
             runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_media ON entries(media_type, is_deleted)") }
         }
+        if (oldVersion < 3) {
+            runCatching {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS folders (
+                        uuid TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        color_index INTEGER NOT NULL DEFAULT 0,
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        is_deleted INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        needs_sync INTEGER NOT NULL DEFAULT 1
+                    )
+                    """.trimIndent()
+                )
+            }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN title TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN folder_uuid TEXT") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN tags_csv TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN bg_color INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN deleted_at INTEGER") }
+            runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_folder ON entries(folder_uuid, is_deleted)") }
+            seedDefaultFolders(db)
+            // انتقال خودکار یادداشت‌های ایمپورت‌شده قبلی به پوشه‌های اختصاصی
+            runCatching { db.execSQL("UPDATE entries SET folder_uuid = 'folder-google-keep' WHERE contact_uuid = 'google-keep-import' AND folder_uuid IS NULL") }
+            runCatching { db.execSQL("UPDATE entries SET folder_uuid = 'folder-apple-notes' WHERE contact_uuid = 'apple-notes-import' AND folder_uuid IS NULL") }
+        }
     }
 
+    private fun seedDefaultFolders(db: SQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        val defaults = listOf(
+            FolderEntity("folder-personal", "شخصی", 0, 1, false, now, now, false),
+            FolderEntity("folder-work", "کاری و فروش", 1, 2, false, now, now, false),
+            FolderEntity("folder-ideas", "ایده‌ها", 3, 3, false, now, now, false),
+            FolderEntity("folder-apple-notes", "یادداشت‌های اپل", 4, 4, false, now, now, false),
+            FolderEntity("folder-google-keep", "گوگل کیپ", 2, 5, false, now, now, false)
+        )
+        for (f in defaults) {
+            val cv = ContentValues().apply {
+                put("uuid", f.uuid)
+                put("name", f.name)
+                put("color_index", f.colorIndex)
+                put("sort_order", f.sortOrder)
+                put("is_deleted", 0)
+                put("created_at", f.createdAt)
+                put("updated_at", f.updatedAt)
+                put("needs_sync", 0)
+            }
+            db.insertWithOnConflict("folders", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+        }
+    }
+
+    // ---------- Folders ----------
+    fun getFolders(): List<FolderEntity> {
+        val list = mutableListOf<FolderEntity>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM folders WHERE is_deleted = 0 ORDER BY sort_order ASC, name ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    FolderEntity(
+                        uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
+                        name = c.getString(c.getColumnIndexOrThrow("name")),
+                        colorIndex = c.getInt(c.getColumnIndexOrThrow("color_index")),
+                        sortOrder = c.getInt(c.getColumnIndexOrThrow("sort_order")),
+                        isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
+                        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+                        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
+                        needsSync = c.getInt(c.getColumnIndexOrThrow("needs_sync")) == 1
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertFolder(folder: FolderEntity) {
+        val cv = ContentValues().apply {
+            put("uuid", folder.uuid)
+            put("name", folder.name.trim().ifEmpty { "پوشه جدید" })
+            put("color_index", folder.colorIndex)
+            put("sort_order", folder.sortOrder)
+            put("is_deleted", if (folder.isDeleted) 1 else 0)
+            put("created_at", folder.createdAt)
+            put("updated_at", folder.updatedAt)
+            put("needs_sync", if (folder.needsSync) 1 else 0)
+        }
+        writableDatabase.insertWithOnConflict("folders", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteFolder(uuid: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { putNull("folder_uuid") }
+            db.update("entries", cv, "folder_uuid = ?", arrayOf(uuid))
+            val del = ContentValues().apply {
+                put("is_deleted", 1)
+                put("updated_at", System.currentTimeMillis())
+            }
+            db.update("folders", del, "uuid = ?", arrayOf(uuid))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ---------- Contacts ----------
     fun upsertContact(contact: ContactEntity, markNeedsSync: Boolean = true) {
         val norm = if (contact.phoneNormalized.isNotEmpty()) {
             contact.phoneNormalized
@@ -111,9 +249,7 @@ class SarvakDatabase(context: Context) :
 
     fun upsertContactFromServer(remote: ContactEntity) {
         val local = getContactByUuid(remote.uuid)
-        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) {
-            return
-        }
+        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
         upsertContact(remote.copy(needsSync = false), markNeedsSync = false)
     }
 
@@ -158,7 +294,6 @@ class SarvakDatabase(context: Context) :
         val mediaMap = mutableMapOf<String, Int>()
         val totalMap = mutableMapOf<String, Int>()
 
-        // یک کوئری تجمیعی سریع به جای ۵ کوئری برای هر مخاطب
         db.rawQuery(
             """
             SELECT contact_uuid,
@@ -183,7 +318,6 @@ class SarvakDatabase(context: Context) :
             }
         }
 
-        // یک کوئری برای آخرین یادداشت هر مخاطب
         db.rawQuery(
             """
             SELECT e.*
@@ -223,12 +357,19 @@ class SarvakDatabase(context: Context) :
         )
     }
 
+    // ---------- Entries / Notes ----------
     fun upsertEntry(entry: EntryEntity, markNeedsSync: Boolean = true) {
         val cv = ContentValues().apply {
             put("uuid", entry.uuid)
             put("contact_uuid", entry.contactUuid)
             put("type", entry.type.key)
+            put("title", entry.title)
             put("content", entry.content)
+            if (entry.folderUuid != null) put("folder_uuid", entry.folderUuid) else putNull("folder_uuid")
+            put("tags_csv", entry.tagsCsv)
+            put("is_pinned", if (entry.isPinned) 1 else 0)
+            put("is_locked", if (entry.isLocked) 1 else 0)
+            put("bg_color", entry.bgColor)
             if (entry.amount != null) put("amount", entry.amount) else putNull("amount")
             if (entry.dueAt != null) put("due_at", entry.dueAt) else putNull("due_at")
             put("is_done", if (entry.isDone) 1 else 0)
@@ -243,6 +384,7 @@ class SarvakDatabase(context: Context) :
             if (entry.mediaDurationMs != null) put("media_duration_ms", entry.mediaDurationMs) else putNull("media_duration_ms")
             put("media_uploaded", if (entry.mediaUploaded) 1 else 0)
             put("is_deleted", if (entry.isDeleted) 1 else 0)
+            if (entry.deletedAt != null) put("deleted_at", entry.deletedAt) else putNull("deleted_at")
             put("created_at", entry.createdAt)
             put("updated_at", entry.updatedAt)
             put("needs_sync", if (markNeedsSync) 1 else 0)
@@ -252,10 +394,14 @@ class SarvakDatabase(context: Context) :
 
     fun upsertEntryFromServer(remote: EntryEntity) {
         val local = getEntryByUuid(remote.uuid)
-        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) {
-            return
-        }
+        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
         val merged = remote.copy(
+            title = remote.title.ifBlank { local?.title ?: "" },
+            folderUuid = remote.folderUuid ?: local?.folderUuid,
+            tagsCsv = remote.tagsCsv.ifBlank { local?.tagsCsv ?: "" },
+            isPinned = remote.isPinned || (local?.isPinned ?: false),
+            isLocked = remote.isLocked || (local?.isLocked ?: false),
+            bgColor = if (remote.bgColor != 0) remote.bgColor else (local?.bgColor ?: 0),
             mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
             mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
             needsSync = false
@@ -276,6 +422,33 @@ class SarvakDatabase(context: Context) :
             arrayOf(contactUuid)
         ).use { c ->
             while (c.moveToNext()) list.add(readEntry(c))
+        }
+        return list
+    }
+
+    fun getAllNotesWithMeta(includeDeleted: Boolean = false): List<NoteWithMeta> {
+        val where = if (includeDeleted) "e.is_deleted = 1" else "e.is_deleted = 0"
+        val sql = """
+            SELECT e.*,
+                   COALESCE(c.name, '') AS c_name,
+                   COALESCE(f.name, '') AS f_name
+            FROM entries e
+            LEFT JOIN contacts c ON c.uuid = e.contact_uuid
+            LEFT JOIN folders f ON f.uuid = e.folder_uuid
+            WHERE $where
+            ORDER BY e.is_pinned DESC, e.updated_at DESC
+        """.trimIndent()
+        val list = mutableListOf<NoteWithMeta>()
+        readableDatabase.rawQuery(sql, null).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    NoteWithMeta(
+                        entry = readEntry(c),
+                        contactName = c.getString(c.getColumnIndexOrThrow("c_name")) ?: "",
+                        folderName = c.getString(c.getColumnIndexOrThrow("f_name")) ?: ""
+                    )
+                )
+            }
         }
         return list
     }
@@ -335,12 +508,8 @@ class SarvakDatabase(context: Context) :
         db.beginTransaction()
         try {
             val cv = ContentValues().apply { put("needs_sync", 0) }
-            for (u in contactUuids) {
-                db.update("contacts", cv, "uuid = ?", arrayOf(u))
-            }
-            for (u in entryUuids) {
-                db.update("entries", cv, "uuid = ?", arrayOf(u))
-            }
+            for (u in contactUuids) db.update("contacts", cv, "uuid = ?", arrayOf(u))
+            for (u in entryUuids) db.update("entries", cv, "uuid = ?", arrayOf(u))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -356,8 +525,14 @@ class SarvakDatabase(context: Context) :
                 put("updated_at", now)
                 put("needs_sync", 1)
             }
+            val eVals = ContentValues().apply {
+                put("is_deleted", 1)
+                put("deleted_at", now)
+                put("updated_at", now)
+                put("needs_sync", 1)
+            }
             db.update("contacts", cVals, "uuid = ?", arrayOf(uuid))
-            db.update("entries", cVals, "contact_uuid = ? AND is_deleted = 0", arrayOf(uuid))
+            db.update("entries", eVals, "contact_uuid = ? AND is_deleted = 0", arrayOf(uuid))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -367,10 +542,29 @@ class SarvakDatabase(context: Context) :
     fun softDeleteEntry(uuid: String, now: Long) {
         val cv = ContentValues().apply {
             put("is_deleted", 1)
+            put("deleted_at", now)
             put("updated_at", now)
             put("needs_sync", 1)
         }
         writableDatabase.update("entries", cv, "uuid = ?", arrayOf(uuid))
+    }
+
+    fun restoreEntry(uuid: String, now: Long) {
+        val cv = ContentValues().apply {
+            put("is_deleted", 0)
+            putNull("deleted_at")
+            put("updated_at", now)
+            put("needs_sync", 1)
+        }
+        writableDatabase.update("entries", cv, "uuid = ?", arrayOf(uuid))
+    }
+
+    fun permanentlyDeleteEntry(uuid: String) {
+        writableDatabase.delete("entries", "uuid = ?", arrayOf(uuid))
+    }
+
+    fun emptyTrash() {
+        writableDatabase.delete("entries", "is_deleted = 1", null)
     }
 
     fun touchContactUpdated(contactUuid: String, now: Long) {
@@ -390,10 +584,10 @@ class SarvakDatabase(context: Context) :
             else -> "1=1" to "e.created_at DESC"
         }
         val sql = """
-            SELECT e.*, c.name AS c_name, c.phone AS c_phone
+            SELECT e.*, COALESCE(c.name, 'یادداشت مستقل') AS c_name, COALESCE(c.phone, '') AS c_phone
             FROM entries e
-            JOIN contacts c ON c.uuid = e.contact_uuid
-            WHERE e.is_deleted = 0 AND c.is_deleted = 0 AND $whereClause
+            LEFT JOIN contacts c ON c.uuid = e.contact_uuid
+            WHERE e.is_deleted = 0 AND $whereClause
             ORDER BY $orderClause
             LIMIT 250
         """.trimIndent()
@@ -416,6 +610,8 @@ class SarvakDatabase(context: Context) :
         val dealsTotal = queryLong("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
         val smsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')")
         val mediaCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND media_type IN ('image','audio')")
+        val lockedCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND is_locked = 1")
+        val trashCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 1")
         val totalEntries = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0")
         return OverviewStats(
             contactsCount = contacts,
@@ -424,6 +620,8 @@ class SarvakDatabase(context: Context) :
             dealsTotalAmount = dealsTotal,
             smsCount = smsCount,
             mediaCount = mediaCount,
+            lockedCount = lockedCount,
+            trashCount = trashCount,
             totalEntriesCount = totalEntries
         )
     }
@@ -459,38 +657,51 @@ class SarvakDatabase(context: Context) :
     }
 
     private fun readEntry(c: Cursor): EntryEntity {
-        val amountIdx = c.getColumnIndexOrThrow("amount")
-        val dueIdx = c.getColumnIndexOrThrow("due_at")
-        val smsAtIdx = c.getColumnIndexOrThrow("sms_sent_at")
-        val smsPhoneIdx = c.getColumnIndexOrThrow("sms_phone")
-        val mTypeIdx = c.getColumnIndexOrThrow("media_type")
-        val mUuidIdx = c.getColumnIndexOrThrow("media_uuid")
-        val mLocalIdx = c.getColumnIndexOrThrow("media_local_path")
-        val mNameIdx = c.getColumnIndexOrThrow("media_name")
-        val mDurIdx = c.getColumnIndexOrThrow("media_duration_ms")
-        val mUpIdx = c.getColumnIndexOrThrow("media_uploaded")
+        fun optStr(col: String): String? {
+            val idx = c.getColumnIndex(col)
+            return if (idx < 0 || c.isNull(idx)) null else c.getString(idx)
+        }
+        fun optLong(col: String): Long? {
+            val idx = c.getColumnIndex(col)
+            return if (idx < 0 || c.isNull(idx)) null else c.getLong(idx)
+        }
+        fun optInt(col: String): Int? {
+            val idx = c.getColumnIndex(col)
+            return if (idx < 0 || c.isNull(idx)) null else c.getInt(idx)
+        }
+        fun reqInt(col: String): Int {
+            val idx = c.getColumnIndex(col)
+            return if (idx < 0 || c.isNull(idx)) 0 else c.getInt(idx)
+        }
         return EntryEntity(
             uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
             contactUuid = c.getString(c.getColumnIndexOrThrow("contact_uuid")),
             type = EntryType.fromKey(c.getString(c.getColumnIndexOrThrow("type"))),
+            title = optStr("title") ?: "",
             content = c.getString(c.getColumnIndexOrThrow("content")) ?: "",
-            amount = if (c.isNull(amountIdx)) null else c.getLong(amountIdx),
-            dueAt = if (c.isNull(dueIdx)) null else c.getLong(dueIdx),
-            isDone = c.getInt(c.getColumnIndexOrThrow("is_done")) == 1,
-            sentViaSms = c.getInt(c.getColumnIndexOrThrow("sent_via_sms")) == 1,
-            smsStatus = SmsStatus.fromKey(c.getString(c.getColumnIndexOrThrow("sms_status"))),
-            smsSentAt = if (c.isNull(smsAtIdx)) null else c.getLong(smsAtIdx),
-            smsPhone = if (c.isNull(smsPhoneIdx)) null else c.getString(smsPhoneIdx),
-            mediaType = if (c.isNull(mTypeIdx)) null else c.getString(mTypeIdx),
-            mediaUuid = if (c.isNull(mUuidIdx)) null else c.getString(mUuidIdx),
-            mediaLocalPath = if (c.isNull(mLocalIdx)) null else c.getString(mLocalIdx),
-            mediaName = if (c.isNull(mNameIdx)) null else c.getString(mNameIdx),
-            mediaDurationMs = if (c.isNull(mDurIdx)) null else c.getInt(mDurIdx),
-            mediaUploaded = c.getInt(mUpIdx) == 1,
-            isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
+            folderUuid = optStr("folder_uuid"),
+            tagsCsv = optStr("tags_csv") ?: "",
+            isPinned = reqInt("is_pinned") == 1,
+            isLocked = reqInt("is_locked") == 1,
+            bgColor = reqInt("bg_color"),
+            amount = optLong("amount"),
+            dueAt = optLong("due_at"),
+            isDone = reqInt("is_done") == 1,
+            sentViaSms = reqInt("sent_via_sms") == 1,
+            smsStatus = SmsStatus.fromKey(optStr("sms_status")),
+            smsSentAt = optLong("sms_sent_at"),
+            smsPhone = optStr("sms_phone"),
+            mediaType = optStr("media_type"),
+            mediaUuid = optStr("media_uuid"),
+            mediaLocalPath = optStr("media_local_path"),
+            mediaName = optStr("media_name"),
+            mediaDurationMs = optInt("media_duration_ms"),
+            mediaUploaded = reqInt("media_uploaded") == 1,
+            isDeleted = reqInt("is_deleted") == 1,
+            deletedAt = optLong("deleted_at"),
             createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
             updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
-            needsSync = c.getInt(c.getColumnIndexOrThrow("needs_sync")) == 1
+            needsSync = reqInt("needs_sync") == 1
         )
     }
 }

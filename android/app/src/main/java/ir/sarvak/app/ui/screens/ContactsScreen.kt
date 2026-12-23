@@ -115,7 +115,7 @@ fun ContactsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(extra.groupedBg)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
     ) {
         // نوار بالای دقیقاً شبیه Apple Notes با عنوان بزرگ
         Row(
@@ -441,34 +441,7 @@ fun ContactsScreen(
             }
         }
 
-        // نوار پایین شبیه Apple Notes (شمارنده + آیکون نوشتن جدید زردرنگ)
-        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-        Surface(
-            color = extra.cardBg.copy(alpha = 0.94f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${PersianDate.toPersianDigits(summaries.size.toString())} مخاطب · ${PersianDate.toPersianDigits(stats.totalEntriesCount.toString())} یادداشت",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extra.mutedText
-                )
-                IconButton(onClick = onAddContact) {
-                    Icon(
-                        imageVector = Icons.Rounded.EditNote,
-                        contentDescription = "مخاطب جدید",
-                        tint = extra.note,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(84.dp))
     }
 }
 

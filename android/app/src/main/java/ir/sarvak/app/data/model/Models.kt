@@ -40,6 +40,43 @@ enum class ThemeMode(val key: String, val label: String) {
     }
 }
 
+enum class NotesViewMode(val key: String, val label: String) {
+    LIST("list", "فهرست استاندارد"),
+    COMPACT("compact", "فهرست فشرده"),
+    GALLERY("gallery", "گالری ۲ ستونه"),
+    GROUPED_DATE("date", "بر اساس تاریخ");
+
+    companion object {
+        fun fromKey(key: String?): NotesViewMode {
+            return entries.firstOrNull { it.key == key } ?: LIST
+        }
+    }
+}
+
+enum class NotesSortOrder(val key: String, val label: String) {
+    UPDATED_DESC("updated_desc", "آخرین ویرایش"),
+    CREATED_DESC("created_desc", "جدیدترین ایجاد"),
+    TITLE_ASC("title_asc", "عنوان (الفبا)"),
+    AMOUNT_DESC("amount_desc", "بیشترین مبلغ");
+
+    companion object {
+        fun fromKey(key: String?): NotesSortOrder {
+            return entries.firstOrNull { it.key == key } ?: UPDATED_DESC
+        }
+    }
+}
+
+data class FolderEntity(
+    val uuid: String = UUID.randomUUID().toString(),
+    val name: String,
+    val colorIndex: Int = 0,
+    val sortOrder: Int = 0,
+    val isDeleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val needsSync: Boolean = true
+)
+
 data class ContactEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val name: String,
@@ -60,7 +97,13 @@ data class EntryEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val contactUuid: String,
     val type: EntryType = EntryType.NOTE,
+    val title: String = "",
     val content: String,
+    val folderUuid: String? = null,
+    val tagsCsv: String = "",
+    val isPinned: Boolean = false,
+    val isLocked: Boolean = false,
+    val bgColor: Int = 0,
     val amount: Long? = null,
     val dueAt: Long? = null,
     val isDone: Boolean = false,
@@ -75,9 +118,16 @@ data class EntryEntity(
     val mediaDurationMs: Int? = null,
     val mediaUploaded: Boolean = false,
     val isDeleted: Boolean = false,
+    val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val needsSync: Boolean = true
+)
+
+data class NoteWithMeta(
+    val entry: EntryEntity,
+    val contactName: String = "",
+    val folderName: String = ""
 )
 
 data class ContactSummary(
@@ -103,6 +153,8 @@ data class OverviewStats(
     val dealsTotalAmount: Long = 0L,
     val smsCount: Int = 0,
     val mediaCount: Int = 0,
+    val lockedCount: Int = 0,
+    val trashCount: Int = 0,
     val totalEntriesCount: Int = 0
 )
 
