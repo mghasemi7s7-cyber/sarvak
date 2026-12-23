@@ -50,7 +50,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -635,7 +635,7 @@ fun NotesBrowserScreen(
                                 onBatchPin(selectedUuids, true)
                                 selectMode = false; selectedUuids = emptySet()
                             }
-                            BatchDockButton(Icons.Rounded.DriveFileMove, "انتقال", MaterialTheme.colorScheme.onSurface, hasAny) {
+                            BatchDockButton(Icons.AutoMirrored.Rounded.DriveFileMove, "انتقال", MaterialTheme.colorScheme.onSurface, hasAny) {
                                 moveTargetUuids = selectedUuids.toList()
                             }
                             BatchDockButton(Icons.Rounded.Delete, "حذف", extra.red, hasAny) {

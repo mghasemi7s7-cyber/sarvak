@@ -14,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,8 +24,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,9 +35,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,6 +98,7 @@ import ir.sarvak.app.ui.components.ContactEditorSheet
 import ir.sarvak.app.ui.components.CupertinoParallaxOverlay
 import ir.sarvak.app.ui.components.LiquidGlassBackdrop
 import ir.sarvak.app.ui.components.LiquidGlassSurface
+import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.NotesImportSheet
 import ir.sarvak.app.ui.components.PinLockSheet
 import ir.sarvak.app.ui.components.PinSheetMode
@@ -680,12 +687,27 @@ fun SarvakMain(
                                     activeContactUuid = uuid
                                 }
                             },
+                            onTogglePinContact = { uuid ->
+                                scope.launch {
+                                    val c = repository.getContact(uuid) ?: return@launch
+                                    repository.saveContact(c.copy(isPinned = !c.isPinned))
+                                    reloadAll()
+                                }
+                            },
+                            onDeleteContact = { uuid ->
+                                scope.launch {
+                                    repository.deleteContact(uuid)
+                                    reloadAll()
+                                    Toast.makeText(context, "مخاطب حذف شد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onAddContact = {
                                 editingContact = null
                                 showContactSheet = true
                             },
                             onImportPhoneContacts = { requestImportPhoneContacts() },
                             onOpenAppleImport = { showImportSheet = true },
+                            onOpenCloudSheet = { showCloudSheet = true },
                             onSyncNow = { triggerSync(silent = false) }
                         )
 
@@ -921,61 +943,84 @@ fun SarvakMain(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     LiquidGlassSurface(
-                        shape = RoundedCornerShape(32.dp),
-                        elevation = 14.dp,
-                        modifier = Modifier.weight(1f).height(62.dp)
+                        shape = RoundedCornerShape(999.dp),
+                        elevation = 12.dp,
+                        modifier = Modifier.weight(1f).height(60.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                        val tabs = MainTab.entries
+                        val selectedIdx = tabs.indexOf(currentTab).coerceAtLeast(0)
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 5.dp, vertical = 5.dp)
                         ) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(if (selected) extra.noteSoft else Color.Transparent)
-                                        .clickable {
-                                            currentTab = tab
-                                            if (tab == MainTab.OVERVIEW || tab == MainTab.NOTES) {
-                                                scope.launch { reloadAll() }
-                                            }
-                                        }
-                                        .padding(vertical = 7.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label,
-                                        tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                        maxLines = 1
-                                    )
+                            val tabWidth = maxWidth / tabs.size
+                            val indicatorX by animateDpAsState(
+                                targetValue = tabWidth * selectedIdx,
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
+                                label = "bottomTabPillSlide"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = indicatorX)
+                                    .width(tabWidth)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0x24E4AF0A)) // rgba(228, 175, 10, 0.14)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                currentTab = tab
+                                                if (tab == MainTab.OVERVIEW || tab == MainTab.NOTES) {
+                                                    scope.launch { reloadAll() }
+                                                }
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.label,
+                                            tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // دکمه شناور شیشه‌ای ساخت یادداشت جدید
+                    // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
                     LiquidGlassSurface(
                         shape = CircleShape,
-                        elevation = 14.dp,
+                        elevation = 12.dp,
                         modifier = Modifier
-                            .size(60.dp)
-                            .clickable {
+                            .size(52.dp)
+                            .iosPressScale(pressedScale = 0.92f) {
                                 if (currentTab == MainTab.CONTACTS) {
                                     editingContact = null
                                     showContactSheet = true
@@ -989,7 +1034,7 @@ fun SarvakMain(
                                 imageVector = Icons.Rounded.EditNote,
                                 contentDescription = "جدید",
                                 tint = extra.note,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
@@ -1071,6 +1116,13 @@ fun SarvakMain(
                                 existingUuid = entry.uuid, existingCreatedAt = entry.createdAt
                             )
                             reloadAll()
+                        }
+                    },
+                    onConvertEntryType = { entry, newType ->
+                        scope.launch {
+                            repository.saveFullEntry(entry.copy(type = newType))
+                            reloadAll()
+                            Toast.makeText(context, "به ${newType.label} تبدیل شد.", Toast.LENGTH_SHORT).show()
                         }
                     },
                     onToggleDone = { entry ->

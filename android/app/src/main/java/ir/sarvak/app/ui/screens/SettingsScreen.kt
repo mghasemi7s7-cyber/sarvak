@@ -542,7 +542,7 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۵.۰.۰ (iOS 26 Liquid Glass)", style = MaterialTheme.typography.titleSmall)
+            Text("سروک نسخه ۵.۱.۰ (iOS 26 Liquid Glass)", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             Text(
                 "طراحی دقیق شیشه‌ای iOS 26، فیزیک فنری Cupertino با Swipe-Back تعاملی، منوی Haptic Touch (Peek & Pop)، ویرایشگر WYSIWYG دوزبانه (فارسی RTL + انگلیسی LTR) با Math Notes، اندیکاتور لغزنده Aa، کشیدن رو به پایین برای نمایش تاریخ، انتخاب چندتایی و همگام‌سازی ابری Supabase.",

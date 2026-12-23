@@ -92,6 +92,43 @@ fun Modifier.iosPressClickable(
 }
 
 /**
+ * مقیاس فنری ظریف هنگام لمس (scale: 0.94) بدون هیچ موج Material Ripple
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.iosPressScale(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.94f,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+): Modifier = composed {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "iosPressScale"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onLongClick = onLongClick?.let { cb ->
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    cb()
+                }
+            },
+            onClick = onClick
+        )
+}
+
+/**
  * پوسته ناوبری iOS Cupertino با Parallax Push/Pop + ژست Swipe-Back تعاملی 1:1 از لبه صفحه
  */
 @Composable

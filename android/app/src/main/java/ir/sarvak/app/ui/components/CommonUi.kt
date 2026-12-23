@@ -122,19 +122,20 @@ fun AppleSmartFolderCard(
     modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
+    val isDark = extra.groupedBg == Color(0xFF000000)
+    val bgColor = if (isSelected) {
+        if (isDark) iconTint.copy(alpha = 0.20f) else iconTint.copy(alpha = 0.11f)
+    } else {
+        extra.cardBg
+    }
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
-            .border(
-                width = if (isSelected) 1.6.dp else 0.dp,
-                color = if (isSelected) extra.note else Color.Transparent,
-                shape = RoundedCornerShape(13.dp)
-            )
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(13.dp),
-        color = extra.cardBg
+            .iosPressScale(pressedScale = 0.95f, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = if (isSelected) 3.dp else 1.dp,
+        color = bgColor
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +143,7 @@ fun AppleSmartFolderCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(iconTint),
                     contentAlignment = Alignment.Center
@@ -151,21 +152,39 @@ fun AppleSmartFolderCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
                     text = PersianDate.toPersianDigits(count.toString()),
-                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = extra.mutedText
-            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color(0xFF6C6C70)
+                )
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(iconTint)
+                    )
+                }
+            }
         }
     }
 }
@@ -173,27 +192,33 @@ fun AppleSmartFolderCard(
 @Composable
 fun TypePill(type: EntryType) {
     val extra = LocalSarvakColors.current
+    val isDark = extra.groupedBg == Color(0xFF000000)
+    val fg = if (!isDark && type == EntryType.NOTE) Color(0xFFB8860B) else extra.colorFor(type)
     Surface(
         color = extra.softFor(type),
-        shape = RoundedCornerShape(99.dp)
+        shape = RoundedCornerShape(999.dp)
     ) {
         Text(
             text = type.label,
-            color = extra.colorFor(type),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            color = fg,
+            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
 
 @Composable
 fun SmallBadge(text: String, bg: Color, fg: Color) {
-    Surface(color = bg, shape = RoundedCornerShape(99.dp)) {
+    Surface(color = bg, shape = RoundedCornerShape(999.dp)) {
         Text(
             text = text,
             color = fg,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
         )
     }
 }

@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -210,7 +210,7 @@ fun NotePeekContextOverlay(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         PeekQuickIcon("اشتراک‌گذاری", Icons.Rounded.IosShare, MaterialTheme.colorScheme.onSurface) { onShare(note) }
-                        PeekQuickIcon("انتقال", Icons.Rounded.DriveFileMove, MaterialTheme.colorScheme.onSurface) { onMove(note) }
+                        PeekQuickIcon("انتقال", Icons.AutoMirrored.Rounded.DriveFileMove, MaterialTheme.colorScheme.onSurface) { onMove(note) }
                         PeekQuickIcon("حذف", Icons.Rounded.Delete, extra.red) { onDelete(note) }
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)

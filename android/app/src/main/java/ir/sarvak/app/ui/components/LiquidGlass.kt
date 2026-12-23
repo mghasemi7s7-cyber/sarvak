@@ -62,7 +62,7 @@ fun LiquidGlassSurface(
         Brush.verticalGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.85f),
-                Color.White.copy(alpha = 0.65f)
+                Color.White.copy(alpha = 0.70f)
             )
         )
     }
@@ -72,8 +72,8 @@ fun LiquidGlassSurface(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.06f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.06f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.07f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.07f)
             )
             .clip(shape)
             .background(fillBrush)

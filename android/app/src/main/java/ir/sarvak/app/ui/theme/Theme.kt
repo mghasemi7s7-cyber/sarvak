@@ -60,18 +60,18 @@ data class SarvakExtraColors(
     val privacyBg: Color
 )
 
-// پالت دقیق Apple Notes (iOS 26 Liquid Glass Light Mode)
+// پالت دقیق Apple iOS 26 Liquid Glass (Light Mode)
 private val LightExtra = SarvakExtraColors(
     note = Color(0xFFE4AF0A),
-    noteSoft = Color(0x22E4AF0A),
+    noteSoft = Color(0xFFFFF6DC),
     action = Color(0xFF007AFF),
-    actionSoft = Color(0x1A007AFF),
-    feedback = Color(0xFF34C759),
-    feedbackSoft = Color(0x1F34C759),
+    actionSoft = Color(0xFFE8F2FF),
+    feedback = Color(0xFF0F9D8A),
+    feedbackSoft = Color(0xFFE6F7F5),
     deal = Color(0xFFAF52DE),
-    dealSoft = Color(0x1FAF52DE),
-    sms = Color(0xFF28A745),
-    smsSoft = Color(0x1F28A745),
+    dealSoft = Color(0xFFF3ECFF),
+    sms = Color(0xFF248A3D),
+    smsSoft = Color(0xFFE6F6EA),
     mediaOrange = Color(0xFFFF9500),
     mediaSoft = Color(0x1FFF9500),
     red = Color(0xFFFF3B30),
@@ -80,8 +80,8 @@ private val LightExtra = SarvakExtraColors(
     cardBg = Color(0xFFFFFFFF),
     editorBg = Color(0xFFFFFFFF),
     bodyText = Color(0xFF2C2C2E),
-    searchBg = Color(0xFFE5E5EA),
-    pressHighlight = Color(0xFFE5E5EA),
+    searchBg = Color(0x1A767680), // rgba(118, 118, 128, 0.10)
+    pressHighlight = Color(0x0D000000), // rgba(0, 0, 0, 0.05)
     mutedText = Color(0xFF8E8E93),
     privacyBg = Color(0x1AE4AF0A)
 )
