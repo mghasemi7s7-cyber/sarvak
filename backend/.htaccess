@@ -1,0 +1,29 @@
+# سروک — تنظیمات Apache / LiteSpeed برای هاست اشتراکی (cPanel / DirectAdmin)
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # عبور امن هدر Authorization روی هاست‌های CGI/FastCGI
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+    # پشتیبانی اختیاری از مسیرهای تمیز /api/ping و مشابه
+    RewriteRule ^api/([a-z0-9_-]+)/?$ api.php?action=$1 [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# محافظت از فایل‌های حساس
+<FilesMatch "^(config\.php|config\.example\.php|schema\.sql|db\.php|helpers\.php|.*\.sqlite|.*\.db)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
