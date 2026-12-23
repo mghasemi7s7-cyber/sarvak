@@ -77,6 +77,50 @@ enum class NotesSortOrder(val key: String, val label: String) {
     }
 }
 
+enum class NoteStartStyle(val key: String, val label: String) {
+    TITLE("title", "عنوان"),
+    HEADING("heading", "تیتر"),
+    SUBHEADING("subheading", "زیرتیتر"),
+    BODY("body", "متن");
+
+    companion object {
+        fun fromKey(key: String?): NoteStartStyle =
+            entries.firstOrNull { it.key == key } ?: TITLE
+    }
+}
+
+enum class CheckedSortMode(val key: String, val label: String) {
+    MANUAL("manual", "دستی"),
+    AUTO("auto", "خودکار (انتقال به پایین)");
+
+    companion object {
+        fun fromKey(key: String?): CheckedSortMode =
+            entries.firstOrNull { it.key == key } ?: MANUAL
+    }
+}
+
+enum class MathResultsMode(val key: String, val label: String) {
+    SUGGEST("suggest", "پیشنهاد نتیجه"),
+    INSERT("insert", "درج خودکار"),
+    OFF("off", "خاموش");
+
+    companion object {
+        fun fromKey(key: String?): MathResultsMode =
+            entries.firstOrNull { it.key == key } ?: SUGGEST
+    }
+}
+
+enum class NoteTextSize(val key: String, val label: String, val scale: Float) {
+    SMALL("small", "کوچک", 0.90f),
+    NORMAL("normal", "عادی", 1.00f),
+    LARGE("large", "بزرگ", 1.14f);
+
+    companion object {
+        fun fromKey(key: String?): NoteTextSize =
+            entries.firstOrNull { it.key == key } ?: NORMAL
+    }
+}
+
 data class FolderEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val name: String,

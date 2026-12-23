@@ -1,27 +1,40 @@
 package ir.sarvak.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,11 +48,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -48,6 +60,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
@@ -65,14 +78,11 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -93,6 +103,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,8 +112,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -110,7 +124,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -123,21 +141,31 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.sarvak.app.data.model.CheckedSortMode
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.FolderEntity
+import ir.sarvak.app.data.model.MathResultsMode
+import ir.sarvak.app.data.model.NoteStartStyle
+import ir.sarvak.app.data.model.NoteTextSize
 import ir.sarvak.app.ui.components.ImageLightboxDialog
 import ir.sarvak.app.ui.components.ImageNotePreview
+import ir.sarvak.app.ui.components.IosGlassPopoverMenu
+import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.VoiceNoteBubble
+import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.noteTintColor
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.InlineStyleKind
+import ir.sarvak.app.util.MathEvaluator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -147,8 +175,7 @@ import ir.sarvak.app.util.RichDocument
 import ir.sarvak.app.util.RichDocumentEngine
 import ir.sarvak.app.util.VoicePlayer
 import kotlinx.coroutines.delay
-
-private val AppleYellow = Color(0xFFE5B400)
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,10 +183,16 @@ fun NoteEditorScreen(
     entry: EntryEntity,
     folders: List<FolderEntity>,
     contactPhone: String,
+    noteStartStyle: NoteStartStyle = NoteStartStyle.TITLE,
+    checkedSortMode: CheckedSortMode = CheckedSortMode.MANUAL,
+    mathResultsMode: MathResultsMode = MathResultsMode.SUGGEST,
+    textSize: NoteTextSize = NoteTextSize.NORMAL,
+    autoSaveEnabled: Boolean = true,
     isRecordingVoice: Boolean,
     recordingSeconds: Int,
     onBack: (updated: EntryEntity) -> Unit,
     onSave: (updated: EntryEntity) -> Unit,
+    onNewNote: () -> Unit = {},
     onRequestToggleLock: (entry: EntryEntity, targetLock: Boolean) -> Unit,
     onDelete: (EntryEntity) -> Unit,
     onSendSms: (EntryEntity) -> Unit,
@@ -173,11 +206,24 @@ fun NoteEditorScreen(
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val extra = LocalSarvakColors.current
     val isDark = extra.groupedBg == Color(0xFF000000)
 
+    val startBlockType = remember(noteStartStyle) {
+        when (noteStartStyle) {
+            NoteStartStyle.TITLE -> RichBlockType.TITLE
+            NoteStartStyle.HEADING -> RichBlockType.HEADING
+            NoteStartStyle.SUBHEADING -> RichBlockType.SUBHEADING
+            NoteStartStyle.BODY -> RichBlockType.BODY
+        }
+    }
+
     val initialDoc = remember(entry.uuid) {
-        RichDocumentEngine.loadDocument(entry.title, entry.content, entry.richJson)
+        val isBrandNew = entry.title.isBlank() && entry.content.isBlank() && entry.richJson.isNullOrBlank()
+        if (isBrandNew) RichDocument(listOf(RichBlock(type = startBlockType, text = "")))
+        else RichDocumentEngine.loadDocument(entry.title, entry.content, entry.richJson)
     }
 
     var blocks by remember(entry.uuid) { mutableStateOf(initialDoc.blocks) }
@@ -188,7 +234,15 @@ fun NoteEditorScreen(
     var pendingFocusCursor by remember { mutableIntStateOf(0) }
     val focusRequesters = remember(entry.uuid) { mutableMapOf<String, FocusRequester>() }
 
-    // تاریخچه Undo / Redo واقعی
+    // Reading Mode <-> Active Editing Mode Morph
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val isBrandNewEntry = remember(entry.uuid) {
+        entry.title.isBlank() && entry.content.isBlank() && entry.mediaUuid == null && entry.richJson.isNullOrBlank()
+    }
+    var explicitEditing by remember(entry.uuid) { mutableStateOf(isBrandNewEntry) }
+    val isEditingMode = explicitEditing || imeVisible || isRecordingVoice
+
+    // تاریخچه Undo / Redo
     val undoStack = remember(entry.uuid) { mutableStateListOf<List<RichBlock>>() }
     val redoStack = remember(entry.uuid) { mutableStateListOf<List<RichBlock>>() }
     var lastTypingPushTime by remember { mutableLongStateOf(0L) }
@@ -199,7 +253,6 @@ fun NoteEditorScreen(
     var bgColor by remember(entry.uuid) { mutableStateOf(entry.bgColor) }
     var amountText by remember(entry.uuid) { mutableStateOf(entry.amount?.toString() ?: "") }
 
-    // نوار قالب‌بندی Aa — به‌صورت پیش‌فرض جمع است (دقیقاً شبیه اسکرین‌شات ۲) و با زدن Aa باز می‌شود (اسکرین‌شات ۱)
     var showStyleBar by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showFolderSheet by remember { mutableStateOf(false) }
@@ -208,6 +261,39 @@ fun NoteEditorScreen(
     var showTypeSheet by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
     var saveTick by remember { mutableIntStateOf(0) }
+
+    // Pull-down Timestamp Reveal (با کشیدن ملایم بالای صفحه، تاریخ و ساعت ویرایش آشکار می‌شود)
+    val scrollState = rememberScrollState()
+    val pullDownPx = remember { Animatable(0f) }
+    val maxPullPx = with(density) { 56.dp.toPx() }
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && pullDownPx.value > 0f) {
+                    val consumed = maxOf(available.y, -pullDownPx.value)
+                    scope.launch { pullDownPx.snapTo((pullDownPx.value + consumed).coerceAtLeast(0f)) }
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && scrollState.value == 0) {
+                    val next = (pullDownPx.value + available.y * 0.45f).coerceIn(0f, maxPullPx)
+                    scope.launch { pullDownPx.snapTo(next) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullDownPx.value > 0f) {
+                    pullDownPx.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 360f))
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     val voicePlayer = remember { VoicePlayer() }
     var isPlayingVoice by remember { mutableStateOf(false) }
@@ -272,14 +358,12 @@ fun NoteEditorScreen(
         )
     }
 
-    // ذخیره خودکار با تأخیر کوتاه تا هیچ تایپی از دست نرود
-    LaunchedEffect(saveTick) {
-        if (saveTick == 0) return@LaunchedEffect
+    LaunchedEffect(saveTick, autoSaveEnabled) {
+        if (!autoSaveEnabled || saveTick == 0) return@LaunchedEffect
         delay(550)
         onSave(buildCurrentEntry())
     }
 
-    // انتقال نرم فوکوس هنگام Enter یا Backspace
     LaunchedEffect(pendingFocusId) {
         val target = pendingFocusId ?: return@LaunchedEffect
         delay(35)
@@ -288,9 +372,20 @@ fun NoteEditorScreen(
         pendingFocusId = null
     }
 
+    // اگر نوت جدید خالی باز شده، کیبورد و فوکوس به‌آرامی آماده شوند
+    LaunchedEffect(entry.uuid) {
+        if (isBrandNewEntry) {
+            val firstId = initialDoc.blocks.firstOrNull()?.id
+            if (firstId != null) {
+                delay(240)
+                runCatching { focusRequesters[firstId]?.requestFocus() }
+            }
+        }
+    }
+
     fun focusedBlockIndex(): Int {
         val idx = blocks.indexOfFirst { it.id == focusedBlockId }
-        return if (idx >= 0) idx else (blocks.lastIndex.coerceAtLeast(0))
+        return if (idx >= 0) idx else blocks.lastIndex.coerceAtLeast(0)
     }
 
     fun setBlockTypeForCurrent(newType: RichBlockType) {
@@ -299,8 +394,7 @@ fun NoteEditorScreen(
         if (cur.type == newType) return
         pushUndoSnapshot(blocks)
         val updated = blocks.toMutableList()
-        val converted = RichDocumentEngine.changeBlockType(cur, newType)
-        updated[idx] = converted
+        updated[idx] = RichDocumentEngine.changeBlockType(cur, newType)
         blocks = updated
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         saveTick++
@@ -322,6 +416,7 @@ fun NoteEditorScreen(
             updated[idx] = cur.copy(type = listType, checked = false)
         }
         blocks = updated
+        explicitEditing = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         saveTick++
     }
@@ -338,6 +433,7 @@ fun NoteEditorScreen(
         updated.add(idx + 1, tableBlock)
         if (idx + 2 > updated.lastIndex) updated.add(trailing)
         blocks = updated
+        explicitEditing = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         saveTick++
     }
@@ -355,13 +451,22 @@ fun NoteEditorScreen(
             blocks = updated
             saveTick++
         } else {
-            activeTypingStyles = if (kind in activeTypingStyles) {
-                activeTypingStyles - kind
-            } else {
-                activeTypingStyles + kind
-            }
+            activeTypingStyles = if (kind in activeTypingStyles) activeTypingStyles - kind else activeTypingStyles + kind
         }
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun acceptMathResult(idx: Int, resultFormatted: String) {
+        val block = blocks.getOrNull(idx) ?: return
+        pushUndoSnapshot(blocks)
+        val base = block.text.trimEnd()
+        val nextText = "$base $resultFormatted"
+        val list = blocks.toMutableList()
+        list[idx] = RichDocumentEngine.applyTextEdit(block, nextText, emptySet())
+        blocks = list
+        selectionMap = selectionMap + (block.id to TextRange(nextText.length))
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        saveTick++
     }
 
     fun insertTagAtCursor() {
@@ -376,22 +481,26 @@ fun NoteEditorScreen(
         val updated = blocks.toMutableList()
         updated[idx] = RichDocumentEngine.applyTextEdit(cur, newText, emptySet())
         blocks = updated
-        val newCursor = pos + prefix.length
-        selectionMap = selectionMap + (cur.id to TextRange(newCursor))
+        selectionMap = selectionMap + (cur.id to TextRange(pos + prefix.length))
         saveTick++
     }
 
     val canvasBg = if (bgColor == 0) extra.editorBg else noteTintColor(bgColor)
-    val accentYellow = if (isDark) Color(0xFFFFD60A) else AppleYellow
-    val highlightBg = accentYellow.copy(alpha = if (isDark) 0.36f else 0.30f)
+    val accentYellow = extra.note
+    val highlightBg = accentYellow.copy(alpha = if (isDark) 0.34f else 0.28f)
     val focusedBlock = blocks.getOrNull(focusedBlockIndex())
     val activeSel = focusedBlock?.let { selectionMap[it.id] ?: TextRange(it.text.length) } ?: TextRange.Zero
     val folderName = folders.firstOrNull { it.uuid == folderUuid }?.name
+    val scale = textSize.scale
 
     BackHandler {
-        val cur = buildCurrentEntry()
-        onSave(cur)
-        onBack(cur)
+        if (showMenu) {
+            showMenu = false
+        } else {
+            val cur = buildCurrentEntry()
+            onSave(cur)
+            onBack(cur)
+        }
     }
 
     Box(
@@ -399,16 +508,36 @@ fun NoteEditorScreen(
             .fillMaxSize()
             .background(canvasBg)
     ) {
-        // فضای نوشتاری خالص دقیقاً شبیه اسکرین‌شات‌های ۱ تا ۳
+        // فضای نوشتاری خالص + Pull-Down Timestamp Reveal
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .nestedScroll(nestedScrollConnection)
+                .verticalScroll(scrollState)
                 .statusBarsPadding()
-                .padding(top = 64.dp, bottom = 156.dp, start = 20.dp, end = 20.dp)
+                .padding(top = 62.dp, bottom = 152.dp, start = 20.dp, end = 20.dp)
                 .imePadding()
         ) {
-            // نمایش مبلغ معامله فقط اگر نوع یادداشت «معامله» باشد (تا نوت‌های معمولی ۱۰۰٪ تمیز بمانند)
+            // Pull-down timestamp reveal (12.5sp #8E8E93 centered)
+            val revealHeightDp = with(density) { pullDownPx.value.toDp() }
+            if (revealHeightDp > 1.dp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(revealHeightDp)
+                        .graphicsLayer { alpha = (pullDownPx.value / (maxPullPx * 0.65f)).coerceIn(0f, 1f) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = PersianDate.formatDateTime(entry.updatedAt),
+                        fontFamily = Vazirmatn,
+                        fontSize = 12.5.sp,
+                        color = extra.mutedText
+                    )
+                }
+            }
+
+            // نمایش مبلغ معامله فقط اگر نوع یادداشت «معامله» باشد
             if (type == EntryType.DEAL) {
                 Surface(
                     color = extra.dealSoft,
@@ -456,7 +585,7 @@ fun NoteEditorScreen(
                 }
             }
 
-            // پیوست‌های تصویر و ویس
+            // پیوست تصویر / ویس
             if (entry.mediaType == "image" && !entry.mediaLocalPath.isNullOrBlank()) {
                 ImageNotePreview(localPath = entry.mediaLocalPath, onClick = { lightboxPath = it })
                 Spacer(Modifier.height(12.dp))
@@ -480,7 +609,7 @@ fun NoteEditorScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // رندر بلاک‌های واقعی WYSIWYG (صفر ستاره، صفر شارپ!)
+            // رندر بلاک‌های واقعی WYSIWYG با تشخیص مستقل جهت (BiDi RTL/LTR) برای هر پاراگراف
             var numberedCounter = 0
             blocks.forEachIndexed { idx, block ->
                 if (block.type == RichBlockType.NUMBERED) numberedCounter++ else numberedCounter = 0
@@ -519,47 +648,57 @@ fun NoteEditorScreen(
                         selection = if (pendingFocusId == block.id) TextRange(pendingFocusCursor.coerceIn(0, block.text.length)) else safeSel
                     )
 
+                    // تشخیص دقیق جهت هر پاراگراف (فارسی -> RTL راست‌چین، انگلیسی -> LTR چپ‌چین)
+                    val isRtl = RichDocumentEngine.detectParagraphIsRtl(block.text, defaultRtl = true)
+                    val paragraphDir = if (isRtl) TextDirection.Rtl else TextDirection.Ltr
+                    val paragraphAlign = if (isRtl) TextAlign.Right else TextAlign.Left
+
                     val baseStyle = when (block.type) {
                         RichBlockType.TITLE -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            lineHeight = 36.sp,
+                            fontSize = (25f * scale).sp,
+                            lineHeight = (34f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textDirection = TextDirection.Content
+                            textDirection = paragraphDir,
+                            textAlign = paragraphAlign
                         )
                         RichBlockType.HEADING -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                            lineHeight = 30.sp,
+                            fontSize = (20f * scale).sp,
+                            lineHeight = (28f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textDirection = TextDirection.Content
+                            textDirection = paragraphDir,
+                            textAlign = paragraphAlign
                         )
                         RichBlockType.SUBHEADING -> TextStyle(
                             fontFamily = Vazirmatn,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 17.sp,
-                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (17.5f * scale).sp,
+                            lineHeight = (25f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textDirection = TextDirection.Content
+                            textDirection = paragraphDir,
+                            textAlign = paragraphAlign
                         )
                         RichBlockType.QUOTE -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 15.5.sp,
-                            lineHeight = 25.sp,
+                            fontSize = (15.5f * scale).sp,
+                            lineHeight = (24.5f * scale).sp,
                             color = extra.mutedText,
-                            textDirection = TextDirection.Content
+                            textDirection = paragraphDir,
+                            textAlign = paragraphAlign
                         )
                         else -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 15.5.sp,
-                            lineHeight = 25.sp,
-                            color = if (block.type == RichBlockType.CHECKLIST && block.checked) extra.mutedText else MaterialTheme.colorScheme.onSurface,
+                            fontSize = (15.5f * scale).sp,
+                            lineHeight = (24.5f * scale).sp,
+                            color = if (block.type == RichBlockType.CHECKLIST && block.checked) extra.mutedText else extra.bodyText,
                             textDecoration = if (block.type == RichBlockType.CHECKLIST && block.checked) TextDecoration.LineThrough else TextDecoration.None,
-                            textDirection = TextDirection.Content
+                            textDirection = paragraphDir,
+                            textAlign = paragraphAlign
                         )
                     }
 
@@ -572,8 +711,13 @@ fun NoteEditorScreen(
                         }
                     }
 
+                    val mathSuggestion = remember(block.text, mathResultsMode, focusedBlockId, block.id) {
+                        if (mathResultsMode == MathResultsMode.SUGGEST && focusedBlockId == block.id) {
+                            MathEvaluator.detectTrailingMath(block.text)
+                        } else null
+                    }
+
                     val placeholderText = when {
-                        idx == 0 && blocks.size == 1 && block.type == RichBlockType.TITLE -> "عنوان"
                         idx == 0 && block.type == RichBlockType.TITLE -> "عنوان"
                         block.type == RichBlockType.HEADING -> "تیتر"
                         block.type == RichBlockType.SUBHEADING -> "زیرتیتر"
@@ -591,172 +735,211 @@ fun NoteEditorScreen(
                         else -> 3.dp
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = topPad, bottom = 3.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        when (block.type) {
-                            RichBlockType.CHECKLIST -> {
-                                Icon(
-                                    imageVector = if (block.checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = "تیک",
-                                    tint = if (block.checked) accentYellow else extra.mutedText.copy(alpha = 0.7f),
-                                    modifier = Modifier
-                                        .padding(top = 2.dp, end = 10.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = topPad, bottom = 3.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            when (block.type) {
+                                RichBlockType.CHECKLIST -> {
+                                    Icon(
+                                        imageVector = if (block.checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = "تیک",
+                                        tint = if (block.checked) accentYellow else extra.mutedText.copy(alpha = 0.7f),
+                                        modifier = Modifier
+                                            .padding(top = 2.dp, end = 10.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                pushUndoSnapshot(blocks)
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val list = blocks.toMutableList()
+                                                list[idx] = block.copy(checked = !block.checked)
+                                                blocks = if (checkedSortMode == CheckedSortMode.AUTO) {
+                                                    RichDocumentEngine.sortChecklistSection(list, idx)
+                                                } else list
+                                                saveTick++
+                                            }
+                                    )
+                                }
+                                RichBlockType.BULLET -> {
+                                    Text(
+                                        text = "•",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentYellow,
+                                        modifier = Modifier.padding(top = 1.dp, start = 4.dp, end = 10.dp)
+                                    )
+                                }
+                                RichBlockType.NUMBERED -> {
+                                    Text(
+                                        text = "${PersianDate.toPersianDigits(displayNumber.toString())}.",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = accentYellow,
+                                        modifier = Modifier.padding(top = 2.dp, end = 8.dp).widthIn(min = 20.dp)
+                                    )
+                                }
+                                RichBlockType.QUOTE -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 3.dp, end = 10.dp)
+                                            .width(3.dp)
+                                            .height(22.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(accentYellow)
+                                    )
+                                }
+                                else -> Unit
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (block.text.isEmpty() && placeholderText.isNotEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = baseStyle.copy(color = extra.mutedText.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                BasicTextField(
+                                    value = tfv,
+                                    onValueChange = { newVal ->
+                                        val newText = newVal.text
+                                        if (newText.contains('\n')) {
+                                            val nlIdx = newText.indexOf('\n')
+                                            val beforeNew = newText.replace("\n", "")
+                                            val singleNewline = newText.count { it == '\n' } == 1
                                             pushUndoSnapshot(blocks)
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val list = blocks.toMutableList()
-                                            list[idx] = block.copy(checked = !block.checked)
-                                            blocks = list
+                                            if (singleNewline) {
+                                                val updatedCur = RichDocumentEngine.applyTextEdit(block, beforeNew, activeTypingStyles)
+                                                val tmp = blocks.toMutableList().apply { set(idx, updatedCur) }
+                                                val (splitList, target) = RichDocumentEngine.splitBlockOnEnter(tmp, idx, nlIdx)
+                                                blocks = splitList
+                                                val targetBlock = splitList.getOrNull(target.first)
+                                                if (targetBlock != null) {
+                                                    pendingFocusId = targetBlock.id
+                                                    pendingFocusCursor = target.second
+                                                    selectionMap = selectionMap + (targetBlock.id to TextRange(target.second))
+                                                }
+                                            } else {
+                                                val pastedLines = newText.split("\n")
+                                                val updated = blocks.toMutableList()
+                                                updated[idx] = RichDocumentEngine.applyTextEdit(block, pastedLines.first(), emptySet())
+                                                val extraBlocks = pastedLines.drop(1).map { RichBlock(type = RichBlockType.BODY, text = it) }
+                                                updated.addAll(idx + 1, extraBlocks)
+                                                blocks = updated
+                                                val last = extraBlocks.last()
+                                                pendingFocusId = last.id
+                                                pendingFocusCursor = last.text.length
+                                            }
                                             saveTick++
+                                        } else {
+                                            var processedText = newText
+                                            var finalCursor = newVal.selection
+                                            // حالت INSERT برای Math Notes: به‌محض تایپ "=" نتیجه را درج کن
+                                            if (mathResultsMode == MathResultsMode.INSERT &&
+                                                newText.length == block.text.length + 1 &&
+                                                newText.endsWith("=")
+                                            ) {
+                                                val m = MathEvaluator.detectTrailingMath(newText)
+                                                if (m != null) {
+                                                    processedText = "$newText ${m.resultFormatted}"
+                                                    finalCursor = TextRange(processedText.length)
+                                                }
+                                            }
+                                            if (processedText != block.text) {
+                                                pushUndoSnapshot(blocks, coalesce = true)
+                                                val updatedCur = RichDocumentEngine.applyTextEdit(block, processedText, activeTypingStyles)
+                                                val list = blocks.toMutableList()
+                                                list[idx] = updatedCur
+                                                blocks = list
+                                                saveTick++
+                                            }
+                                            selectionMap = selectionMap + (block.id to finalCursor)
+                                        }
+                                    },
+                                    textStyle = baseStyle,
+                                    cursorBrush = SolidColor(accentYellow),
+                                    visualTransformation = visualTransformation,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(requester)
+                                        .onFocusChanged { fs ->
+                                            if (fs.isFocused) {
+                                                focusedBlockId = block.id
+                                                explicitEditing = true
+                                            }
+                                        }
+                                        .onPreviewKeyEvent { keyEvent ->
+                                            if (keyEvent.type == KeyEventType.KeyDown &&
+                                                keyEvent.key == Key.Backspace &&
+                                                safeSel.start == 0 && safeSel.end == 0 &&
+                                                (idx > 0 || block.type in setOf(
+                                                    RichBlockType.CHECKLIST,
+                                                    RichBlockType.BULLET,
+                                                    RichBlockType.NUMBERED,
+                                                    RichBlockType.QUOTE
+                                                ))
+                                            ) {
+                                                pushUndoSnapshot(blocks)
+                                                val (mergedList, target) = RichDocumentEngine.mergeWithPreviousOnBackspace(blocks, idx)
+                                                blocks = mergedList
+                                                val targetBlock = mergedList.getOrNull(target.first)
+                                                if (targetBlock != null) {
+                                                    pendingFocusId = targetBlock.id
+                                                    pendingFocusCursor = target.second
+                                                    selectionMap = selectionMap + (targetBlock.id to TextRange(target.second))
+                                                }
+                                                saveTick++
+                                                true
+                                            } else false
                                         }
                                 )
                             }
-                            RichBlockType.BULLET -> {
-                                Text(
-                                    text = "•",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accentYellow,
-                                    modifier = Modifier.padding(top = 1.dp, start = 4.dp, end = 10.dp)
-                                )
-                            }
-                            RichBlockType.NUMBERED -> {
-                                Text(
-                                    text = "${PersianDate.toPersianDigits(displayNumber.toString())}.",
-                                    fontFamily = Vazirmatn,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = accentYellow,
-                                    modifier = Modifier.padding(top = 2.dp, end = 8.dp).widthIn(min = 20.dp)
-                                )
-                            }
-                            RichBlockType.QUOTE -> {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 3.dp, end = 10.dp)
-                                        .width(3.dp)
-                                        .height(22.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(accentYellow)
-                                )
-                            }
-                            else -> Unit
                         }
 
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (block.text.isEmpty() && placeholderText.isNotEmpty()) {
-                                Text(
-                                    text = placeholderText,
-                                    style = baseStyle.copy(color = extra.mutedText.copy(alpha = 0.45f))
-                                )
+                        // پیشنهاد زنده نتیجه ریاضی (Apple Math Notes Suggest Mode)
+                        if (mathSuggestion != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = if (isRtl) Arrangement.Start else Arrangement.End
+                            ) {
+                                Surface(
+                                    color = accentYellow.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .clickable { acceptMathResult(idx, mathSuggestion.resultFormatted) }
+                                ) {
+                                    Text(
+                                        text = "درج نتیجه: ${mathSuggestion.resultFormatted}",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentYellow,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
                             }
-                            BasicTextField(
-                                value = tfv,
-                                onValueChange = { newVal ->
-                                    val newText = newVal.text
-                                    if (newText.contains('\n')) {
-                                        // کلید Enter: شکستن بلاک به صورت طبیعی (مثل Apple Notes)
-                                        val nlIdx = newText.indexOf('\n')
-                                        val beforeNew = newText.replace("\n", "")
-                                        // اگر فقط یک Enter زده شده باشد:
-                                        val singleNewline = newText.count { it == '\n' } == 1
-                                        pushUndoSnapshot(blocks)
-                                        if (singleNewline) {
-                                            val updatedCur = RichDocumentEngine.applyTextEdit(block, beforeNew, activeTypingStyles)
-                                            val tmp = blocks.toMutableList().apply { set(idx, updatedCur) }
-                                            val (splitList, target) = RichDocumentEngine.splitBlockOnEnter(tmp, idx, nlIdx)
-                                            blocks = splitList
-                                            val targetBlock = splitList.getOrNull(target.first)
-                                            if (targetBlock != null) {
-                                                pendingFocusId = targetBlock.id
-                                                pendingFocusCursor = target.second
-                                                selectionMap = selectionMap + (targetBlock.id to TextRange(target.second))
-                                            }
-                                        } else {
-                                            // Paste چندخطی
-                                            val pastedLines = newText.split("\n")
-                                            val updated = blocks.toMutableList()
-                                            updated[idx] = RichDocumentEngine.applyTextEdit(block, pastedLines.first(), emptySet())
-                                            val extraBlocks = pastedLines.drop(1).map { line ->
-                                                RichBlock(type = RichBlockType.BODY, text = line)
-                                            }
-                                            updated.addAll(idx + 1, extraBlocks)
-                                            blocks = updated
-                                            val last = extraBlocks.last()
-                                            pendingFocusId = last.id
-                                            pendingFocusCursor = last.text.length
-                                        }
-                                        saveTick++
-                                    } else {
-                                        if (newText != block.text) {
-                                            pushUndoSnapshot(blocks, coalesce = true)
-                                            val updatedCur = RichDocumentEngine.applyTextEdit(block, newText, activeTypingStyles)
-                                            val list = blocks.toMutableList()
-                                            list[idx] = updatedCur
-                                            blocks = list
-                                            saveTick++
-                                        }
-                                        selectionMap = selectionMap + (block.id to newVal.selection)
-                                    }
-                                },
-                                textStyle = baseStyle,
-                                cursorBrush = SolidColor(accentYellow),
-                                visualTransformation = visualTransformation,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(requester)
-                                    .onFocusChanged { fs ->
-                                        if (fs.isFocused) {
-                                            focusedBlockId = block.id
-                                        }
-                                    }
-                                    .onPreviewKeyEvent { keyEvent ->
-                                        if (keyEvent.type == KeyEventType.KeyDown &&
-                                            keyEvent.key == Key.Backspace &&
-                                            safeSel.start == 0 && safeSel.end == 0 &&
-                                            (idx > 0 || block.type in setOf(
-                                                RichBlockType.CHECKLIST,
-                                                RichBlockType.BULLET,
-                                                RichBlockType.NUMBERED,
-                                                RichBlockType.QUOTE
-                                            ))
-                                        ) {
-                                            pushUndoSnapshot(blocks)
-                                            val (mergedList, target) = RichDocumentEngine.mergeWithPreviousOnBackspace(blocks, idx)
-                                            blocks = mergedList
-                                            val targetBlock = mergedList.getOrNull(target.first)
-                                            if (targetBlock != null) {
-                                                pendingFocusId = targetBlock.id
-                                                pendingFocusCursor = target.second
-                                                selectionMap = selectionMap + (targetBlock.id to TextRange(target.second))
-                                            }
-                                            saveTick++
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                            )
                         }
                     }
                 }
             }
 
-            // فضای لمسی خالی پایین صفحه برای ادامه نوشتن (مثل Apple Notes)
+            // فضای لمسی خالی پایین یادداشت برای ورود فوری به حالت ویرایش
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
                     .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
+                        explicitEditing = true
                         val last = blocks.lastOrNull()
                         if (last != null && last.type != RichBlockType.TABLE) {
                             pendingFocusId = last.id
@@ -771,18 +954,17 @@ fun NoteEditorScreen(
             )
         }
 
-        // نوار بالای شناور دقیقاً مطابق اسکرین‌شات‌های ۱ تا ۳ (دایره‌های شیشه‌ای + دکمه تیک طلایی)
+        // نوار بالای شناور (Reading Mode vs Edit Mode Morph)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // دکمه دایره‌ای بازگشت (<)
-            FloatingCircleButton(onClick = {
+            EditorGlassCircle(onClick = {
                 val cur = buildCurrentEntry()
                 onSave(cur)
                 onBack(cur)
@@ -799,9 +981,13 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // دکمه Undo فقط وقتی تاریخچه ویرایش وجود دارد نمایش داده می‌شود (مطابق اسکرین‌شات ۱ و ۲!)
-                AnimatedVisibility(visible = undoStack.isNotEmpty()) {
-                    FloatingCircleButton(onClick = { performUndo() }) {
+                // Undo فقط وقتی تاریخچه ویرایش وجود دارد با انیمیشن فنری ظاهر می‌شود
+                AnimatedVisibility(
+                    visible = isEditingMode && undoStack.isNotEmpty(),
+                    enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
+                    exit = scaleOut(tween(120), targetScale = 0.6f) + fadeOut(tween(110))
+                ) {
+                    EditorGlassCircle(onClick = { performUndo() }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Undo,
                             contentDescription = "واگرد",
@@ -811,23 +997,21 @@ fun NoteEditorScreen(
                     }
                 }
 
-                // کپسول اشتراک‌گذاری + بیشتر (↑ ···)
+                // کپسول [اشتراک‌گذاری | ...]
                 LiquidGlassSurface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(999.dp),
                     elevation = 8.dp,
-                    alphaLight = 0.92f,
-                    alphaDark = 0.85f,
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(42.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
-                                .clickable {
+                                .iosPressClickable {
                                     val txt = RichDocumentEngine.toShareableText(RichDocument(blocks))
                                     if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
                                 },
@@ -837,375 +1021,320 @@ fun NoteEditorScreen(
                                 imageVector = Icons.Rounded.IosShare,
                                 contentDescription = "اشتراک‌گذاری",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Box {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showMenu = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = "بیشتر",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                if (redoStack.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text("ازنو (Redo)") },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null) },
-                                        onClick = { showMenu = false; performRedo() }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(if (isPinned) "برداشتن سنجاق" else "سنجاق کردن یادداشت") },
-                                    leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, tint = accentYellow) },
-                                    onClick = {
-                                        showMenu = false
-                                        isPinned = !isPinned
-                                        onSave(buildCurrentEntry())
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (entry.isLocked) "باز کردن قفل" else "قفل کردن یادداشت") },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (entry.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                            contentDescription = null,
-                                            tint = accentYellow
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        val cur = buildCurrentEntry()
-                                        onSave(cur)
-                                        onRequestToggleLock(cur, !entry.isLocked)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (folderName != null) "پوشه: $folderName" else "انتقال به پوشه") },
-                                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, tint = accentYellow) },
-                                    onClick = { showMenu = false; showFolderSheet = true }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("رنگ پس‌زمینه") },
-                                    leadingIcon = {
-                                        Box(
-                                            Modifier.size(18.dp).clip(CircleShape)
-                                                .background(noteTintColor(bgColor))
-                                                .border(1.dp, extra.mutedText, CircleShape)
-                                        )
-                                    },
-                                    onClick = { showMenu = false; showColorSheet = true }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("نوع ورودی: ${type.label}") },
-                                    leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null, tint = extra.action) },
-                                    onClick = { showMenu = false; showTypeSheet = true }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("ارسال با پیامک") },
-                                    leadingIcon = { Icon(Icons.Rounded.Sms, contentDescription = null, tint = extra.sms) },
-                                    onClick = {
-                                        showMenu = false
-                                        val cur = buildCurrentEntry()
-                                        onSave(cur)
-                                        onSendSms(cur)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("کپی متن") },
-                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        showMenu = false
-                                        PhoneUtils.copyToClipboard(context, RichDocumentEngine.toShareableText(RichDocument(blocks)))
-                                    }
-                                )
-                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                                DropdownMenuItem(
-                                    text = { Text("حذف یادداشت", color = extra.red) },
-                                    leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = extra.red) },
-                                    onClick = { showMenu = false; onDelete(entry) }
-                                )
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .iosPressClickable { showMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "بیشتر",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
 
-                // دکمه دایره‌ای طلایی تأیید (✓) دقیقاً مطابق اسکرین‌شات‌های ۱ تا ۳
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .shadow(elevation = 8.dp, shape = CircleShape, spotColor = accentYellow.copy(alpha = 0.45f))
-                        .clip(CircleShape)
-                        .background(accentYellow)
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val cur = buildCurrentEntry()
-                            onSave(cur)
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                            showStyleBar = false
-                        },
-                    contentAlignment = Alignment.Center
+                // دکمه طلایی دایره‌ای ✓ (فقط در حالت ویرایش با scale 0.6 -> 1.0 فنری ظاهر می‌شود)
+                AnimatedVisibility(
+                    visible = isEditingMode,
+                    enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
+                    exit = scaleOut(tween(130), targetScale = 0.6f) + fadeOut(tween(110))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "تأیید و ذخیره",
-                        tint = if (isDark) Color.Black else Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .shadow(8.dp, CircleShape, spotColor = accentYellow.copy(alpha = 0.40f))
+                            .clip(CircleShape)
+                            .background(accentYellow)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSave(buildCurrentEntry())
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                showStyleBar = false
+                                explicitEditing = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "تأیید و ذخیره",
+                            tint = if (isDark) Color.Black else Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // نوار ابزار شناور شیشه‌ای Liquid Glass بالای کیبورد (مطابق دقیق اسکرین‌شات‌های ۱، ۲ و ۳!)
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(28.dp),
-            elevation = 14.dp,
-            alphaLight = 0.90f,
-            alphaDark = 0.84f,
+        // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ...
+        IosGlassPopoverMenu(
+            expanded = showMenu,
+            transformOrigin = TransformOrigin(0.15f, 0f),
+            onDismiss = { showMenu = false },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 60.dp, end = 16.dp)
+                .width(236.dp)
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                if (redoStack.isNotEmpty()) {
+                    PopoverMenuRow("ازنو (Redo)", Icons.AutoMirrored.Rounded.Redo) { showMenu = false; performRedo() }
+                }
+                PopoverMenuRow(
+                    if (isPinned) "برداشتن سنجاق" else "سنجاق یادداشت",
+                    Icons.Rounded.PushPin,
+                    tint = accentYellow
+                ) {
+                    showMenu = false; isPinned = !isPinned; onSave(buildCurrentEntry())
+                }
+                PopoverMenuRow(
+                    if (entry.isLocked) "باز کردن قفل" else "قفل یادداشت",
+                    if (entry.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    tint = accentYellow
+                ) {
+                    showMenu = false
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onRequestToggleLock(cur, !entry.isLocked)
+                }
+                PopoverMenuRow(
+                    if (folderName != null) "پوشه: $folderName" else "انتقال به پوشه",
+                    Icons.Rounded.Folder,
+                    tint = accentYellow
+                ) { showMenu = false; showFolderSheet = true }
+                PopoverMenuRow("رنگ پس‌زمینه", Icons.Rounded.Highlight, tint = accentYellow) { showMenu = false; showColorSheet = true }
+                PopoverMenuRow("نوع ورودی: ${type.label}", Icons.Rounded.Tag, tint = extra.action) { showMenu = false; showTypeSheet = true }
+                PopoverMenuRow("ارسال با پیامک", Icons.Rounded.Sms, tint = extra.sms) {
+                    showMenu = false
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onSendSms(cur)
+                }
+                PopoverMenuRow("کپی متن", Icons.Rounded.ContentCopy) {
+                    showMenu = false
+                    PhoneUtils.copyToClipboard(context, RichDocumentEngine.toShareableText(RichDocument(blocks)))
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                PopoverMenuRow("حذف یادداشت", Icons.Rounded.Delete, tint = extra.red, textColor = extra.red) {
+                    showMenu = false; onDelete(entry)
+                }
+            }
+        }
+
+        // نوار پایین: Morph بین Reading Mode ([Checklist | Attach] + [Compose]) و Edit Mode (نوار ابزار کامل + Aa Sliding Pill)
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .animateContentSize(tween(170))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                if (isRecordingVoice) {
+            AnimatedContent(
+                targetState = isEditingMode,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.92f)) togetherWith
+                        (fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.94f))
+                },
+                label = "editorBottomDockMorph"
+            ) { editing ->
+                if (!editing) {
+                    // Reading Mode Dock (مطابق دقیق مشخصات iOS 26)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
-                        Text(
-                            "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
-                            color = extra.red,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Button(
-                            onClick = onStopVoiceAndSave,
-                            colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
-                            shape = RoundedCornerShape(20.dp)
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(999.dp),
+                            elevation = 8.dp,
+                            modifier = Modifier.height(48.dp)
                         ) {
-                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ثبت ویس")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .iosPressClickable { insertOrToggleListBlock(RichBlockType.CHECKLIST) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Checklist, contentDescription = "چک‌لیست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .iosPressClickable { showAttachSheet = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.AttachFile, contentDescription = "پیوست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 8.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .iosPressClickable {
+                                    onSave(buildCurrentEntry())
+                                    onNewNote()
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.EditNote, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(24.dp))
+                            }
                         }
                     }
                 } else {
-                    // ردیف بالای نوار سبک متن (عنوان / تیتر / زیرتیتر / متن) — مطابق دقیق اسکرین‌شات ۱!
-                    AnimatedVisibility(
-                        visible = showStyleBar,
-                        enter = expandVertically(tween(160)) + fadeIn(tween(140)),
-                        exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
+                    // Active Editing Mode Accessory Toolbar + Sliding Aa Style Pill
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(28.dp),
+                        elevation = 10.dp,
+                        alphaLight = 0.88f,
+                        alphaDark = 0.86f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 400f))
                     ) {
-                        val activeStyleType = focusedBlock?.type ?: RichBlockType.BODY
-                        val trackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEEEEF0)
-                        val pillActiveBg = if (isDark) Color(0xFF48484A) else Color.White
-
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 8.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(trackColor)
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            val styles = listOf(
-                                Triple(RichBlockType.TITLE, "عنوان", 14.5.sp to FontWeight.Bold),
-                                Triple(RichBlockType.HEADING, "تیتر", 13.5.sp to FontWeight.Bold),
-                                Triple(RichBlockType.SUBHEADING, "زیرتیتر", 12.5.sp to FontWeight.Medium),
-                                Triple(RichBlockType.BODY, "متن", 12.5.sp to FontWeight.Normal)
-                            )
-                            styles.forEach { (bType, label, fontSpec) ->
-                                val selected = activeStyleType == bType
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .then(
-                                            if (selected) Modifier.shadow(2.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.08f))
-                                            else Modifier
-                                        )
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(if (selected) pillActiveBg else Color.Transparent)
-                                        .clickable { setBlockTypeForCurrent(bType) }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
+                            if (isRecordingVoice) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
                                     Text(
-                                        text = label,
-                                        fontFamily = Vazirmatn,
-                                        fontSize = fontSpec.first,
-                                        fontWeight = fontSpec.second,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
+                                        "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
+                                        color = extra.red,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                    Button(
+                                        onClick = onStopVoiceAndSave,
+                                        colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
+                                        shape = RoundedCornerShape(20.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("ثبت ویس")
+                                    }
+                                }
+                            } else {
+                                // ردیف بازشونده Aa با کپسول لغزنده نرم (Shared-Element Sliding Pill!)
+                                AnimatedVisibility(
+                                    visible = showStyleBar,
+                                    enter = expandVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) + fadeIn(tween(150)),
+                                    exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
+                                ) {
+                                    val activeType = focusedBlock?.type ?: RichBlockType.BODY
+                                    SlidingStyleSegmentedBar(
+                                        activeType = activeType,
+                                        isDark = isDark,
+                                        onSelect = { setBlockTypeForCurrent(it) }
+                                    )
+                                }
+
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    contentPadding = PaddingValues(horizontal = 2.dp)
+                                ) {
+                                    item {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(if (showStyleBar) accentYellow else Color.Transparent)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) {
+                                                    showStyleBar = !showStyleBar
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Aa",
+                                                fontFamily = Vazirmatn,
+                                                fontSize = 15.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (showStyleBar) (if (isDark) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                    item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.GridOn, false, accentYellow, isDark) { insertTableBlock() } }
+                                    item { ToolbarIconBtn(Icons.Rounded.AttachFile, false, accentYellow, isDark) { showAttachSheet = true } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
+                                    item {
+                                        val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Rounded.FormatBold, bActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.BOLD) }
+                                    }
+                                    item {
+                                        val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Rounded.FormatItalic, iActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.ITALIC) }
+                                    }
+                                    item {
+                                        val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Rounded.FormatUnderlined, uActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.UNDERLINE) }
+                                    }
+                                    item {
+                                        val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Rounded.FormatStrikethrough, sActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.STRIKE) }
+                                    }
+                                    item {
+                                        val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Rounded.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
+                                    }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                 }
                             }
                         }
                     }
-
-                    // ردیف اصلی آیکون‌ها با اسکرول افقی (Aa, Checklist, Table, Paperclip, Bullet, Bold, Italic, Underline, Strike, Highlight, Numbered, Quote, Tag)
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        contentPadding = PaddingValues(horizontal = 2.dp)
-                    ) {
-                        // دکمه Aa (دایره طلایی هنگام باز بودن — دقیقاً اسکرین‌شات ۱ و ۲!)
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(if (showStyleBar) accentYellow else Color.Transparent)
-                                    .clickable {
-                                        showStyleBar = !showStyleBar
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Aa",
-                                    fontFamily = Vazirmatn,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (showStyleBar) (if (isDark) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.Checklist,
-                                active = focusedBlock?.type == RichBlockType.CHECKLIST,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertOrToggleListBlock(RichBlockType.CHECKLIST) }
-                            )
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.GridOn,
-                                active = false,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertTableBlock() }
-                            )
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.AttachFile,
-                                active = false,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { showAttachSheet = true }
-                            )
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                                active = focusedBlock?.type == RichBlockType.BULLET,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertOrToggleListBlock(RichBlockType.BULLET) }
-                            )
-                        }
-                        item {
-                            val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) ||
-                                (InlineStyleKind.BOLD in activeTypingStyles)
-                            ToolbarIconBtn(Icons.Rounded.FormatBold, bActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.BOLD) }
-                        }
-                        item {
-                            val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) ||
-                                (InlineStyleKind.ITALIC in activeTypingStyles)
-                            ToolbarIconBtn(Icons.Rounded.FormatItalic, iActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.ITALIC) }
-                        }
-                        item {
-                            val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) ||
-                                (InlineStyleKind.UNDERLINE in activeTypingStyles)
-                            ToolbarIconBtn(Icons.Rounded.FormatUnderlined, uActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.UNDERLINE) }
-                        }
-                        item {
-                            val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) ||
-                                (InlineStyleKind.STRIKE in activeTypingStyles)
-                            ToolbarIconBtn(Icons.Rounded.FormatStrikethrough, sActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.STRIKE) }
-                        }
-                        item {
-                            val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) ||
-                                (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
-                            ToolbarIconBtn(Icons.Rounded.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.FormatListNumbered,
-                                active = focusedBlock?.type == RichBlockType.NUMBERED,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertOrToggleListBlock(RichBlockType.NUMBERED) }
-                            )
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.FormatQuote,
-                                active = focusedBlock?.type == RichBlockType.QUOTE,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertOrToggleListBlock(RichBlockType.QUOTE) }
-                            )
-                        }
-                        item {
-                            ToolbarIconBtn(
-                                icon = Icons.Rounded.Tag,
-                                active = false,
-                                accent = accentYellow,
-                                isDark = isDark,
-                                onClick = { insertTagAtCursor() }
-                            )
-                        }
-                    }
                 }
             }
         }
     }
 
-    // شیت پیوست (عکس گالری / دوربین / ضبط ویس)
     if (showAttachSheet) {
         ModalBottomSheet(onDismissRequest = { showAttachSheet = false }) {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("افزودن پیوست", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-                AttachRow(Icons.Rounded.PhotoLibrary, "انتخاب عکس از گالری", accentYellow) {
-                    showAttachSheet = false; onPickGallery()
-                }
-                AttachRow(Icons.Rounded.CameraAlt, "عکاسی با دوربین", extra.action) {
-                    showAttachSheet = false; onCaptureCamera()
-                }
-                AttachRow(Icons.Rounded.Mic, "ضبط یادداشت صوتی", extra.red) {
-                    showAttachSheet = false; onStartVoiceRecord()
-                }
+                Text("افزودن پیوست", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+                AttachRow(Icons.Rounded.PhotoLibrary, "انتخاب عکس از گالری", accentYellow) { showAttachSheet = false; onPickGallery() }
+                AttachRow(Icons.Rounded.CameraAlt, "عکاسی با دوربین", extra.action) { showAttachSheet = false; onCaptureCamera() }
+                AttachRow(Icons.Rounded.Mic, "ضبط یادداشت صوتی", extra.red) { showAttachSheet = false; onStartVoiceRecord() }
             }
         }
     }
 
-    // شیت پوشه‌ها
     if (showFolderSheet) {
         ModalBottomSheet(onDismissRequest = { showFolderSheet = false }) {
             Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -1216,8 +1345,7 @@ fun NoteEditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) accentYellow.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable {
+                            .iosPressClickable(baseColor = if (sel) accentYellow.copy(alpha = 0.14f) else Color.Transparent) {
                                 folderUuid = f.uuid
                                 showFolderSheet = false
                                 onSave(buildCurrentEntry())
@@ -1234,7 +1362,6 @@ fun NoteEditorScreen(
         }
     }
 
-    // شیت رنگ پس‌زمینه
     if (showColorSheet) {
         ModalBottomSheet(onDismissRequest = { showColorSheet = false }) {
             Column(
@@ -1242,10 +1369,7 @@ fun NoteEditorScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("رنگ پس‌زمینه یادداشت", style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     (0..5).forEach { idx ->
                         val c = if (idx == 0) extra.editorBg else noteTintColor(idx)
                         Box(
@@ -1258,7 +1382,10 @@ fun NoteEditorScreen(
                                     color = if (bgColor == idx) accentYellow else extra.hairline,
                                     shape = CircleShape
                                 )
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
                                     bgColor = idx
                                     showColorSheet = false
                                     onSave(buildCurrentEntry())
@@ -1270,7 +1397,6 @@ fun NoteEditorScreen(
         }
     }
 
-    // شیت نوع یادداشت (یادداشت / اقدام / بازخورد / معامله)
     if (showTypeSheet) {
         ModalBottomSheet(onDismissRequest = { showTypeSheet = false }) {
             Column(
@@ -1282,11 +1408,7 @@ fun NoteEditorScreen(
                     EntryType.entries.forEach { t ->
                         FilterChip(
                             selected = type == t,
-                            onClick = {
-                                type = t
-                                showTypeSheet = false
-                                onSave(buildCurrentEntry())
-                            },
+                            onClick = { type = t; showTypeSheet = false; onSave(buildCurrentEntry()) },
                             label = { Text(t.label) }
                         )
                     }
@@ -1298,23 +1420,113 @@ fun NoteEditorScreen(
     lightboxPath?.let { p -> ImageLightboxDialog(imagePath = p, onDismiss = { lightboxPath = null }) }
 }
 
+/**
+ * کپسول انتخاب سبک متن (عنوان / تیتر / زیرتیتر / متن) با اندیکاتور لغزنده واقعی (Spring Layout Slide)
+ */
 @Composable
-private fun FloatingCircleButton(
-    onClick: () -> Unit,
-    content: @Composable () -> Unit
+private fun SlidingStyleSegmentedBar(
+    activeType: RichBlockType,
+    isDark: Boolean,
+    onSelect: (RichBlockType) -> Unit
 ) {
+    val styles = remember {
+        listOf(
+            Triple(RichBlockType.TITLE, "عنوان", 14.5.sp to FontWeight.Bold),
+            Triple(RichBlockType.HEADING, "تیتر", 13.5.sp to FontWeight.Bold),
+            Triple(RichBlockType.SUBHEADING, "زیرتیتر", 12.5.sp to FontWeight.SemiBold),
+            Triple(RichBlockType.BODY, "متن", 12.5.sp to FontWeight.Normal)
+        )
+    }
+    val selectedIndex = styles.indexOfFirst { it.first == activeType }.takeIf { it >= 0 } ?: 3
+    val trackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
+    val pillColor = if (isDark) Color(0xFF48484A) else Color.White
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(trackColor)
+            .padding(3.dp)
+    ) {
+        val segmentWidth = maxWidth / styles.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+            label = "aaPillSlide"
+        )
+
+        // کپسول لغزنده متحرک
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .height(36.dp)
+                .shadow(2.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.08f))
+                .clip(RoundedCornerShape(18.dp))
+                .background(pillColor)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            styles.forEach { (bType, label, fontSpec) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(bType) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = Vazirmatn,
+                        fontSize = fontSpec.first,
+                        fontWeight = fontSpec.second,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorGlassCircle(onClick: () -> Unit, content: @Composable () -> Unit) {
     LiquidGlassSurface(
         shape = CircleShape,
         elevation = 8.dp,
-        alphaLight = 0.92f,
-        alphaDark = 0.85f,
         modifier = Modifier
-            .size(44.dp)
-            .clickable(onClick = onClick)
+            .size(42.dp)
+            .iosPressClickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             content()
         }
+    }
+}
+
+@Composable
+private fun PopoverMenuRow(
+    label: String,
+    icon: ImageVector,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosPressClickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontFamily = Vazirmatn, fontSize = 14.5.sp, color = textColor)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -1326,19 +1538,28 @@ private fun ToolbarIconBtn(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val bgAlpha by animateFloatAsState(
+        targetValue = if (active) (if (isDark) 0.28f else 0.18f) else 0f,
+        animationSpec = tween(150),
+        label = "tbActive"
+    )
     Box(
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(if (active) accent.copy(alpha = if (isDark) 0.28f else 0.18f) else Color.Transparent)
-            .clickable(onClick = onClick),
+            .background(accent.copy(alpha = bgAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (active) accent else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -1349,7 +1570,7 @@ private fun AttachRow(icon: ImageVector, label: String, tint: Color, onClick: ()
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .iosPressClickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1378,11 +1599,7 @@ private fun RichTableEditorBlock(
             .border(1.dp, borderColor, RoundedCornerShape(12.dp))
     ) {
         block.rows.forEachIndexed { rIdx, row ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (rIdx == 0) headerBg else Color.Transparent)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth().background(if (rIdx == 0) headerBg else Color.Transparent)) {
                 row.forEachIndexed { cIdx, cellText ->
                     Box(
                         modifier = Modifier
@@ -1412,7 +1629,6 @@ private fun RichTableEditorBlock(
                 }
             }
         }
-        // کنترل‌های ظریف جدول
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1426,7 +1642,7 @@ private fun RichTableEditorBlock(
                     "+ سطر",
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.iosPressClickable {
                         val cols = block.rows.firstOrNull()?.size ?: 2
                         onUpdate(block.copy(rows = block.rows + listOf(List(cols) { "" })))
                     }.padding(4.dp)
@@ -1435,7 +1651,7 @@ private fun RichTableEditorBlock(
                     "+ ستون",
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.iosPressClickable {
                         onUpdate(block.copy(rows = block.rows.map { it + "" }))
                     }.padding(4.dp)
                 )
@@ -1444,7 +1660,7 @@ private fun RichTableEditorBlock(
                         "− سطر",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.iosPressClickable {
                             onUpdate(block.copy(rows = block.rows.dropLast(1)))
                         }.padding(4.dp)
                     )

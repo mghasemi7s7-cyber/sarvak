@@ -62,6 +62,13 @@ class SarvakRepository(private val context: Context) {
         folder
     }
 
+    suspend fun renameFolder(uuid: String, newName: String) = withContext(Dispatchers.IO) {
+        val existing = db.getFolderByUuid(uuid) ?: return@withContext
+        val cleaned = newName.trim()
+        if (cleaned.isEmpty()) return@withContext
+        db.upsertFolder(existing.copy(name = cleaned, updatedAt = System.currentTimeMillis(), needsSync = true))
+    }
+
     suspend fun deleteFolder(uuid: String) = withContext(Dispatchers.IO) {
         db.deleteFolder(uuid)
     }
@@ -230,6 +237,45 @@ class SarvakRepository(private val context: Context) {
 
     suspend fun emptyTrash() = withContext(Dispatchers.IO) {
         db.emptyTrash()
+    }
+
+    suspend fun duplicateEntry(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val copy = entry.copy(
+            uuid = UUID.randomUUID().toString(),
+            title = if (entry.title.isNotBlank()) "${entry.title} (کپی)" else "",
+            isPinned = false,
+            isDeleted = false,
+            deletedAt = null,
+            createdAt = now,
+            updatedAt = now,
+            needsSync = true
+        )
+        db.upsertEntry(copy, markNeedsSync = true)
+        copy
+    }
+
+    suspend fun moveEntriesToFolder(uuids: Collection<String>, folderUuid: String?) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        for (u in uuids) {
+            val e = db.getEntryByUuid(u) ?: continue
+            db.upsertEntry(e.copy(folderUuid = folderUuid, updatedAt = now, needsSync = true), markNeedsSync = true)
+        }
+    }
+
+    suspend fun setEntriesPinned(uuids: Collection<String>, pinned: Boolean) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        for (u in uuids) {
+            val e = db.getEntryByUuid(u) ?: continue
+            db.upsertEntry(e.copy(isPinned = pinned, updatedAt = now, needsSync = true), markNeedsSync = true)
+        }
+    }
+
+    suspend fun deleteEntries(uuids: Collection<String>) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        for (u in uuids) {
+            db.softDeleteEntry(u, now)
+        }
     }
 
     suspend fun getOverviewItems(tab: String): List<OverviewEntryItem> = withContext(Dispatchers.IO) {

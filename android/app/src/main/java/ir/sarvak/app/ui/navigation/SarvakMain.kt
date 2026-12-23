@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -87,6 +89,7 @@ import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.data.repo.SarvakRepository
 import ir.sarvak.app.ui.components.CloudSignInSheet
 import ir.sarvak.app.ui.components.ContactEditorSheet
+import ir.sarvak.app.ui.components.CupertinoParallaxOverlay
 import ir.sarvak.app.ui.components.LiquidGlassBackdrop
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NotesImportSheet
@@ -142,8 +145,15 @@ fun SarvakMain(
 
     var viewMode by remember { mutableStateOf(repository.prefs.notesViewMode) }
     var sortOrder by remember { mutableStateOf(repository.prefs.notesSortOrder) }
+    var noteStartStyle by remember { mutableStateOf(repository.prefs.noteStartStyle) }
+    var checkedSortMode by remember { mutableStateOf(repository.prefs.checkedSortMode) }
+    var mathResultsMode by remember { mutableStateOf(repository.prefs.mathResultsMode) }
+    var noteTextSize by remember { mutableStateOf(repository.prefs.noteTextSize) }
+    var autoSaveNotes by remember { mutableStateOf(repository.prefs.autoSaveNotes) }
     var hasPin by remember { mutableStateOf(repository.prefs.hasPin) }
     var biometricEnabled by remember { mutableStateOf(repository.prefs.biometricEnabled) }
+    var timelineProgress by remember { mutableFloatStateOf(0f) }
+    var editorProgress by remember { mutableFloatStateOf(0f) }
 
     // صفحات بازشده (Timeline یا NoteEditor)
     var activeContactUuid by remember { mutableStateOf<String?>(null) }
@@ -502,12 +512,17 @@ fun SarvakMain(
     if (isShowingNoteEditor) BackHandler { closeNoteEditor() }
     else if (isShowingTimeline) BackHandler { closeTimeline() }
 
+    val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
+
     LiquidGlassBackdrop {
         Box(modifier = Modifier.fillMaxSize()) {
-            // محتوای اصلی ۴ تب
+            // محتوای اصلی ۴ تب با پارالاکس واقعی iOS (-28% translationX + scrim 0.08)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = -0.28f * size.width * maxOverlayProgress
+                    }
                     .statusBarsPadding()
             ) {
                 AnimatedContent(
@@ -540,6 +555,18 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
+                            onRenameFolder = { uuid, newName ->
+                                scope.launch {
+                                    repository.renameFolder(uuid, newName)
+                                    reloadAll()
+                                }
+                            },
+                            onDeleteFolder = { uuid ->
+                                scope.launch {
+                                    repository.deleteFolder(uuid)
+                                    reloadAll()
+                                }
+                            },
                             onOpenImport = { showImportSheet = true },
                             onOpenCloudSheet = { showCloudSheet = true },
                             onOpenContactsTab = { currentTab = MainTab.CONTACTS },
@@ -552,6 +579,70 @@ fun SarvakMain(
                                 scope.launch {
                                     repository.toggleEntryPin(entry)
                                     reloadAll()
+                                }
+                            },
+                            onRequestToggleLock = { targetEntry, targetLock ->
+                                if (targetLock) {
+                                    if (!repository.prefs.hasPin) {
+                                        pinMode = PinSheetMode.SETUP
+                                        pendingLockAction = {
+                                            hasPin = true
+                                            scope.launch {
+                                                repository.toggleEntryLock(targetEntry, true)
+                                                reloadAll()
+                                                Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        showPinSheet = true
+                                    } else {
+                                        scope.launch {
+                                            repository.toggleEntryLock(targetEntry, true)
+                                            reloadAll()
+                                            Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                } else {
+                                    requireUnlockOrRun {
+                                        scope.launch {
+                                            repository.toggleEntryLock(targetEntry, false)
+                                            reloadAll()
+                                            Toast.makeText(context, "قفل یادداشت برداشته شد.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            },
+                            onDuplicateNote = { entry ->
+                                scope.launch {
+                                    repository.duplicateEntry(entry)
+                                    reloadAll()
+                                    Toast.makeText(context, "نسخه کپی یادداشت ساخته شد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDeleteNote = { entry ->
+                                scope.launch {
+                                    repository.deleteEntry(entry.uuid)
+                                    reloadAll()
+                                    Toast.makeText(context, "به حذف‌شده‌های اخیر منتقل شد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onMoveNotesToFolder = { uuids, folderUuid ->
+                                scope.launch {
+                                    repository.moveEntriesToFolder(uuids, folderUuid)
+                                    reloadAll()
+                                    Toast.makeText(context, "یادداشت‌ها منتقل شدند.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onBatchPin = { uuids, pinned ->
+                                scope.launch {
+                                    repository.setEntriesPinned(uuids, pinned)
+                                    reloadAll()
+                                }
+                            },
+                            onBatchDelete = { uuids ->
+                                scope.launch {
+                                    repository.deleteEntries(uuids)
+                                    reloadAll()
+                                    Toast.makeText(context, "موارد انتخاب‌شده حذف شدند.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onRestoreNote = { entry ->
@@ -636,6 +727,12 @@ fun SarvakMain(
                             user = user,
                             lastSyncTime = lastSyncTime,
                             autoSync = autoSync,
+                            sortOrder = sortOrder,
+                            noteStartStyle = noteStartStyle,
+                            checkedSortMode = checkedSortMode,
+                            mathResultsMode = mathResultsMode,
+                            noteTextSize = noteTextSize,
+                            autoSaveNotes = autoSaveNotes,
                             themeMode = themeMode,
                             hasPin = hasPin,
                             biometricEnabled = biometricEnabled,
@@ -781,6 +878,12 @@ fun SarvakMain(
                             },
                             onSyncNow = { triggerSync(silent = false) },
                             onAutoSyncChange = { repository.prefs.autoSync = it; autoSync = it },
+                            onSortOrderChange = { repository.prefs.notesSortOrder = it; sortOrder = it },
+                            onNoteStartStyleChange = { repository.prefs.noteStartStyle = it; noteStartStyle = it },
+                            onCheckedSortModeChange = { repository.prefs.checkedSortMode = it; checkedSortMode = it },
+                            onMathResultsModeChange = { repository.prefs.mathResultsMode = it; mathResultsMode = it },
+                            onNoteTextSizeChange = { repository.prefs.noteTextSize = it; noteTextSize = it },
+                            onAutoSaveChange = { repository.prefs.autoSaveNotes = it; autoSaveNotes = it },
                             onImportPhoneContacts = { requestImportPhoneContacts() },
                             onOpenAppleImport = { showImportSheet = true },
                             onThemeChange = onThemeChange,
@@ -893,13 +996,22 @@ fun SarvakMain(
                 }
             }
 
-            // لایه تایم‌لاین مخاطب (بدون هیچ فریز یا Recompose دوگانه)
-            AnimatedVisibility(
+            // لایه سایه ملایم پارالاکس روی صفحه زیرین (rgba(0,0,0,0.08))
+            if (maxOverlayProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.08f * maxOverlayProgress))
+                )
+            }
+
+            // لایه تایم‌لاین مخاطب با پارالاکس واقعی و Swipe-Back تعاملی 1:1
+            CupertinoParallaxOverlay(
                 visible = isShowingTimeline,
-                enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(170)),
-                exit = slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(150))
-            ) {
-                val currentContact = activeContact ?: lastDisplayedContact ?: return@AnimatedVisibility
+                onDismissed = { closeTimeline() },
+                onProgressChange = { timelineProgress = it }
+            ) { requestClose ->
+                val currentContact = activeContact ?: lastDisplayedContact ?: return@CupertinoParallaxOverlay
                 val pendingConfirmEntry = if (showSmsConfirmBanner && pendingSmsEntryUuid != null) {
                     timelineEntries.firstOrNull { it.uuid == pendingSmsEntryUuid }
                 } else null
@@ -910,7 +1022,7 @@ fun SarvakMain(
                     pendingSmsConfirmEntry = pendingConfirmEntry,
                     isRecordingVoice = isRecordingVoice && !voiceTargetIsEditor,
                     recordingSeconds = recordingSeconds,
-                    onBack = { closeTimeline() },
+                    onBack = { requestClose() },
                     onTogglePin = {
                         scope.launch {
                             repository.saveContact(currentContact.copy(isPinned = !currentContact.isPinned))
@@ -997,20 +1109,26 @@ fun SarvakMain(
                 )
             }
 
-            // لایه ویرایشگر تمام‌صفحه Apple Notes
-            AnimatedVisibility(
+            // لایه ویرایشگر تمام‌صفحه Apple Notes با پارالاکس واقعی و Swipe-Back تعاملی 1:1
+            CupertinoParallaxOverlay(
                 visible = isShowingNoteEditor,
-                enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(170)),
-                exit = slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(150))
-            ) {
-                val ed = activeNote ?: lastDisplayedNote ?: return@AnimatedVisibility
+                onDismissed = { closeNoteEditor() },
+                onProgressChange = { editorProgress = it }
+            ) { requestClose ->
+                val ed = activeNote ?: lastDisplayedNote ?: return@CupertinoParallaxOverlay
                 NoteEditorScreen(
                     entry = ed,
                     folders = folders,
                     contactPhone = activeNotePhone,
+                    noteStartStyle = noteStartStyle,
+                    checkedSortMode = checkedSortMode,
+                    mathResultsMode = mathResultsMode,
+                    textSize = noteTextSize,
+                    autoSaveEnabled = autoSaveNotes,
                     isRecordingVoice = isRecordingVoice && voiceTargetIsEditor,
                     recordingSeconds = recordingSeconds,
-                    onBack = { closeNoteEditor() },
+                    onBack = { requestClose() },
+                    onNewNote = { createNewStandaloneNote(ed.folderUuid) },
                     onSave = { updated ->
                         val hasTable = updated.richJson?.contains("\"table\"") == true
                         if (updated.title.isNotBlank() || updated.content.isNotBlank() || updated.mediaUuid != null || hasTable) {

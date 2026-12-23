@@ -27,44 +27,42 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
-    elevation: Dp = 10.dp,
-    alphaLight: Float = 0.80f,
-    alphaDark: Float = 0.72f,
+    elevation: Dp = 8.dp,
+    alphaLight: Float = 0.82f,
+    alphaDark: Float = 0.78f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val extra = LocalSarvakColors.current
     val isDark = extra.groupedBg == Color(0xFF000000)
 
     val fillBrush = if (isDark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2C2C2E).copy(alpha = alphaDark + 0.08f),
+                Color(0xFF2C2C2E).copy(alpha = (alphaDark + 0.04f).coerceAtMost(0.95f)),
                 Color(0xFF1C1C1E).copy(alpha = alphaDark)
             )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = alphaLight + 0.08f),
-                Color(0xFFF6F6F9).copy(alpha = alphaLight)
+                Color.White.copy(alpha = (alphaLight + 0.06f).coerceAtMost(0.96f)),
+                Color.White.copy(alpha = alphaLight)
             )
         )
     }
 
     val rimBrush = if (isDark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.16f)
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.08f)
             )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                Color.White.copy(alpha = 0.45f),
-                Color(0xFFD1D1D6).copy(alpha = 0.40f)
+                Color.White.copy(alpha = 0.85f),
+                Color.White.copy(alpha = 0.65f)
             )
         )
     }
@@ -74,12 +72,12 @@ fun LiquidGlassSurface(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.08f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.10f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.06f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.06f)
             )
             .clip(shape)
             .background(fillBrush)
-            .border(width = 0.9.dp, brush = rimBrush, shape = shape),
+            .border(width = 1.dp, brush = rimBrush, shape = shape),
         content = content
     )
 }

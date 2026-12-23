@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,15 +46,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.sarvak.app.data.model.CheckedSortMode
 import ir.sarvak.app.data.model.CloudProvider
+import ir.sarvak.app.data.model.MathResultsMode
+import ir.sarvak.app.data.model.NoteStartStyle
+import ir.sarvak.app.data.model.NoteTextSize
+import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.ui.theme.LocalSarvakColors
+import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.PersianDate
 
 @Composable
@@ -64,6 +75,12 @@ fun SettingsScreen(
     user: UserProfile,
     lastSyncTime: Long,
     autoSync: Boolean,
+    sortOrder: NotesSortOrder,
+    noteStartStyle: NoteStartStyle,
+    checkedSortMode: CheckedSortMode,
+    mathResultsMode: MathResultsMode,
+    noteTextSize: NoteTextSize,
+    autoSaveNotes: Boolean,
     themeMode: ThemeMode,
     hasPin: Boolean,
     biometricEnabled: Boolean,
@@ -81,6 +98,12 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onSyncNow: () -> Unit,
     onAutoSyncChange: (Boolean) -> Unit,
+    onSortOrderChange: (NotesSortOrder) -> Unit,
+    onNoteStartStyleChange: (NoteStartStyle) -> Unit,
+    onCheckedSortModeChange: (CheckedSortMode) -> Unit,
+    onMathResultsModeChange: (MathResultsMode) -> Unit,
+    onNoteTextSizeChange: (NoteTextSize) -> Unit,
+    onAutoSaveChange: (Boolean) -> Unit,
     onImportPhoneContacts: () -> Unit,
     onOpenAppleImport: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
@@ -103,19 +126,112 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Transparent)
+            .background(extra.groupedBg)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("تنظیمات", style = MaterialTheme.typography.displaySmall)
+        Text("تنظیمات", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(horizontal = 4.dp))
 
-        // ایمپورت از Apple Notes و Google Keep
+        // بخش ۱: نمایش و رفتار یادداشت‌ها (دقیقاً مطابق تنظیمات Apple Notes)
+        SectionCaption("ویرایشگر و یادداشت‌ها")
+        AppleSettingsGroup {
+            Text("مرتب‌سازی یادداشت‌ها بر اساس", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(NotesSortOrder.entries) { order ->
+                    FilterChip(
+                        selected = sortOrder == order,
+                        onClick = { onSortOrderChange(order) },
+                        label = { Text(order.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            GroupDivider()
+            Text("شروع یادداشت جدید با", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(NoteStartStyle.entries) { st ->
+                    FilterChip(
+                        selected = noteStartStyle == st,
+                        onClick = { onNoteStartStyleChange(st) },
+                        label = { Text(st.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            GroupDivider()
+            Text("مرتب‌سازی موارد تیک‌خورده", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CheckedSortMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = checkedSortMode == m,
+                        onClick = { onCheckedSortModeChange(m) },
+                        label = { Text(m.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            GroupDivider()
+            Text("نتایج ریاضی (Math Results)", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(MathResultsMode.entries) { m ->
+                    FilterChip(
+                        selected = mathResultsMode == m,
+                        onClick = { onMathResultsModeChange(m) },
+                        label = { Text(m.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            GroupDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ذخیره خودکار (Auto Save)", style = MaterialTheme.typography.titleSmall)
+                    Text("ذخیره پیوسته هنگام تایپ در یادداشت", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                }
+                Switch(checked = autoSaveNotes, onCheckedChange = onAutoSaveChange)
+            }
+        }
+
+        // بخش ۲: ظاهر و اندازه متن
+        SectionCaption("ظاهر و خوانایی")
+        AppleSettingsGroup {
+            Text("پوسته (Appearance)", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onThemeChange(mode) },
+                        label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            GroupDivider()
+            Text("اندازه متن یادداشت‌ها", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NoteTextSize.entries.forEach { sz ->
+                    FilterChip(
+                        selected = noteTextSize == sz,
+                        onClick = { onNoteTextSizeChange(sz) },
+                        label = { Text(sz.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+
+        // بخش ۳: ایمپورت از Apple Notes و Google Keep
+        SectionCaption("انتقال یادداشت‌ها")
         AppleSettingsGroup {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.note)
                 Column {
-                    Text("ایمپورت یادداشت‌ها (اپل / گوگل کیپ)", style = MaterialTheme.typography.titleMedium)
+                    Text("ایمپورت یادداشت‌ها (اپل / گوگل کیپ)", style = MaterialTheme.typography.titleSmall)
                     Text("انتقال از privacy.apple.com یا takeout.google.com", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                 }
             }
@@ -123,30 +239,31 @@ fun SettingsScreen(
             Button(
                 onClick = onOpenAppleImport,
                 colors = ButtonDefaults.buttonColors(containerColor = extra.note),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("باز کردن ابزار ایمپورت (اپل و گوگل)")
             }
         }
 
-        // همگام‌سازی ابری (Supabase رایگان یا هاست PHP ایران)
+        // بخش ۴: همگام‌سازی ابری (Supabase رایگان / هاست PHP ایران)
+        SectionCaption("فضای ابری و همگام‌سازی")
         AppleSettingsGroup {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
                     imageVector = if (isLoggedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                     contentDescription = null,
-                    tint = if (isLoggedIn) extra.sms else extra.mutedText
+                    tint = if (isLoggedIn) extra.feedback else extra.mutedText
                 )
                 Column {
                     Text(
                         text = if (cloudProvider == CloudProvider.SUPABASE) "کلود رایگان (Supabase)" else "هاست اشتراکی ایران (PHP)",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         text = if (isLoggedIn) "متصل به $activeUrlLabel" else "هنوز متصل نشده‌اید",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isLoggedIn) extra.sms else extra.mutedText
+                        color = if (isLoggedIn) extra.feedback else extra.mutedText
                     )
                 }
             }
@@ -157,7 +274,7 @@ fun SettingsScreen(
                     FilterChip(
                         selected = cloudProvider == provider,
                         onClick = { onCloudProviderChange(provider) },
-                        label = { Text(provider.label) }
+                        label = { Text(provider.label, style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -186,7 +303,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                    Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
                         if (isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         } else {
@@ -195,36 +312,29 @@ fun SettingsScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("همگام‌سازی الان")
                     }
-                    OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(12.dp)) {
+                    OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(14.dp)) {
                         Text("خروج")
                     }
                 }
             } else if (cloudProvider == CloudProvider.SUPABASE) {
                 Surface(
                     color = extra.noteSoft.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("راه‌اندازی رایگان در ۲ دقیقه (بدون کارت بانکی):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         Text("۱) در supabase.com یک پروژه رایگان بسازید.", style = MaterialTheme.typography.labelSmall)
                         Text("۲) کد SQL زیر را کپی کرده و در SQL Editor سوپابیس Run کنید.", style = MaterialTheme.typography.labelSmall)
-                        Text("۳) آدرس پروژه (Project URL) و کلید anon/publishable را اینجا وارد کنید.", style = MaterialTheme.typography.labelSmall)
+                        Text("۳) Project URL و کلید anon/publishable را وارد کنید.", style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = onCopySupabaseSql,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
+                            OutlinedButton(onClick = onCopySupabaseSql, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("کپی کد SQL", style = MaterialTheme.typography.labelSmall)
                             }
-                            OutlinedButton(
-                                onClick = onShareSupabaseSql,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                            OutlinedButton(onClick = onShareSupabaseSql, shape = RoundedCornerShape(10.dp)) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("ارسال", style = MaterialTheme.typography.labelSmall)
@@ -258,9 +368,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = { onTestSupabase(supaUrlInput, supaKeyInput) },
                     enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()
-                ) {
-                    Text("تست اتصال به Supabase", color = extra.note)
-                }
+                ) { Text("تست اتصال به Supabase", color = extra.note) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !isRegisterMode, onClick = { isRegisterMode = false }, label = { Text("ورود") })
                     FilterChip(selected = isRegisterMode, onClick = { isRegisterMode = true }, label = { Text("ساخت حساب") })
@@ -306,7 +414,7 @@ fun SettingsScreen(
                         else onLoginSupabase(supaUrlInput, supaKeyInput, emailInput, passInput)
                     },
                     enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (isBusy) {
@@ -375,7 +483,7 @@ fun SettingsScreen(
                         else onLogin(urlInput, emailInput, passInput)
                     },
                     enabled = !isBusy && urlInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی")
@@ -383,10 +491,11 @@ fun SettingsScreen(
             }
         }
 
-        // قفل یادداشت‌ها و امنیت
+        // بخش ۵: قفل یادداشت‌ها و امنیت
+        SectionCaption("امنیت و حریم خصوصی")
         AppleSettingsGroup {
-            Text("قفل یادداشت‌ها و امنیت", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
+            Text("قفل یادداشت‌ها (PIN و بیومتریک)", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = if (hasPin) "رمز ۴ رقمی فعال است." else "برای قفل کردن یادداشت‌های خصوصی، یک رمز ۴ رقمی تعیین کنید.",
                 style = MaterialTheme.typography.bodySmall,
@@ -394,19 +503,17 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSetupPin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                Button(onClick = onSetupPin, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
                     Text(if (hasPin) "تغییر رمز ۴ رقمی" else "تعیین رمز ۴ رقمی")
                 }
                 if (hasPin) {
-                    OutlinedButton(
-                        onClick = onRemovePin,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("حذف رمز") }
+                    OutlinedButton(onClick = onRemovePin, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(14.dp)) {
+                        Text("حذف رمز")
+                    }
                 }
             }
             if (hasPin) {
-                Spacer(Modifier.height(8.dp))
+                GroupDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -418,42 +525,27 @@ fun SettingsScreen(
             }
         }
 
-        // مخاطبین و بکاپ
+        // بخش ۶: مخاطبین و پشتیبان‌گیری
+        SectionCaption("پشتیبان‌گیری و حافظه")
         AppleSettingsGroup {
-            Text("مخاطبین و پشتیبان‌گیری", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onImportPhoneContacts, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onImportPhoneContacts, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("همگام‌سازی مخاطبین گوشی")
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onExportBackup, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onExportBackup, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("خروجی بکاپ JSON")
             }
         }
 
-        // ظاهر
         AppleSettingsGroup {
-            Text("ظاهر (Liquid Glass Light / Dark)", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { onThemeChange(mode) },
-                        label = { Text(mode.label) }
-                    )
-                }
-            }
-        }
-
-        AppleSettingsGroup {
-            Text("سروک نسخه ۴.۰.۰ (Apple Notes WYSIWYG)", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۵.۰.۰ (iOS 26 Liquid Glass)", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
             Text(
-                "ویرایشگر واقعی WYSIWYG مطابق تصاویر مرجع اپل (عنوان، تیتر، زیرتیتر، متن، جدول، چک‌لیست تعاملی، بولت، شماره‌دار، نقل‌قول، Bold/Italic/Underline/Strike/Highlight بدون هیچ علامت ستاره یا شارپ)، Undo/Redo واقعی، لیست شیشه‌ای Liquid Glass با جستجو و دکمه شناور، شیت ورود ابری، Supabase رایگان و قفل اثر انگشت.",
+                "طراحی دقیق شیشه‌ای iOS 26، فیزیک فنری Cupertino با Swipe-Back تعاملی، منوی Haptic Touch (Peek & Pop)، ویرایشگر WYSIWYG دوزبانه (فارسی RTL + انگلیسی LTR) با Math Notes، اندیکاتور لغزنده Aa، کشیدن رو به پایین برای نمایش تاریخ، انتخاب چندتایی و همگام‌سازی ابری Supabase.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )
@@ -463,10 +555,29 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SectionCaption(text: String) {
+    val extra = LocalSarvakColors.current
+    Text(
+        text = text,
+        fontFamily = Vazirmatn,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = extra.mutedText,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    )
+}
+
+@Composable
+private fun GroupDivider() {
+    val extra = LocalSarvakColors.current
+    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 10.dp))
+}
+
+@Composable
 private fun AppleSettingsGroup(content: @Composable () -> Unit) {
     val extra = LocalSarvakColors.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         color = extra.cardBg,
         modifier = Modifier.fillMaxWidth()
     ) {

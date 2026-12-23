@@ -26,13 +26,14 @@ import ir.sarvak.app.data.model.ThemeMode
 val Vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
+    Font(R.font.vazirmatn_medium, FontWeight.SemiBold),
     Font(R.font.vazirmatn_bold, FontWeight.Bold)
 )
 
-// انیمیشن‌های فنری استاندارد شبیه iOS UIKit / Apple Notes
-val IosSpringFloat = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
-val IosSpringOffset = spring<IntOffset>(dampingRatio = 0.88f, stiffness = 360f)
-val IosPopSpring = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+// فیزیک فنری دقیق iOS Cupertino (mass: 1, stiffness: 360, damping: 32 ≈ dampingRatio 0.85)
+val IosSpringFloat = spring<Float>(dampingRatio = 0.85f, stiffness = 360f)
+val IosSpringOffset = spring<IntOffset>(dampingRatio = 0.85f, stiffness = 360f)
+val IosPopSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
 
 data class SarvakExtraColors(
     val note: Color,
@@ -52,15 +53,17 @@ data class SarvakExtraColors(
     val groupedBg: Color,
     val cardBg: Color,
     val editorBg: Color,
+    val bodyText: Color,
     val searchBg: Color,
+    val pressHighlight: Color,
     val mutedText: Color,
     val privacyBg: Color
 )
 
-// پالت دقیق Apple Notes (iOS 17/18 Light Mode)
+// پالت دقیق Apple Notes (iOS 26 Liquid Glass Light Mode)
 private val LightExtra = SarvakExtraColors(
-    note = Color(0xFFD49B00),
-    noteSoft = Color(0x1FD49B00),
+    note = Color(0xFFE4AF0A),
+    noteSoft = Color(0x22E4AF0A),
     action = Color(0xFF007AFF),
     actionSoft = Color(0x1A007AFF),
     feedback = Color(0xFF34C759),
@@ -72,16 +75,18 @@ private val LightExtra = SarvakExtraColors(
     mediaOrange = Color(0xFFFF9500),
     mediaSoft = Color(0x1FFF9500),
     red = Color(0xFFFF3B30),
-    hairline = Color(0x293C3C43),
+    hairline = Color(0x1F3C3C43), // rgba(60, 60, 67, 0.12)
     groupedBg = Color(0xFFF2F2F7),
     cardBg = Color(0xFFFFFFFF),
     editorBg = Color(0xFFFFFFFF),
+    bodyText = Color(0xFF2C2C2E),
     searchBg = Color(0xFFE5E5EA),
+    pressHighlight = Color(0xFFE5E5EA),
     mutedText = Color(0xFF8E8E93),
-    privacyBg = Color(0x1AD49B00)
+    privacyBg = Color(0x1AE4AF0A)
 )
 
-// پالت دقیق Apple Notes (iOS 17/18 Dark Mode)
+// پالت دقیق Apple Notes (iOS 26 Dark Mode)
 private val DarkExtra = SarvakExtraColors(
     note = Color(0xFFFFD60A),
     noteSoft = Color(0x29FFD60A),
@@ -96,11 +101,13 @@ private val DarkExtra = SarvakExtraColors(
     mediaOrange = Color(0xFFFF9F0A),
     mediaSoft = Color(0x26FF9F0A),
     red = Color(0xFFFF453A),
-    hairline = Color(0x66545458),
+    hairline = Color(0x3D545458),
     groupedBg = Color(0xFF000000),
     cardBg = Color(0xFF1C1C1E),
     editorBg = Color(0xFF000000),
+    bodyText = Color(0xFFEBEBF5),
     searchBg = Color(0xFF2C2C2E),
+    pressHighlight = Color(0xFF2C2C2E),
     mutedText = Color(0xFF8E8E93),
     privacyBg = Color(0x24FFD60A)
 )
@@ -108,18 +115,18 @@ private val DarkExtra = SarvakExtraColors(
 val LocalSarvakColors = staticCompositionLocalOf { LightExtra }
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFFD49B00),
+    primary = Color(0xFFE4AF0A),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFF4CC),
     onPrimaryContainer = Color(0xFF3A2800),
     secondary = Color(0xFF34C759),
     onSecondary = Color.White,
     background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF000000),
+    onBackground = Color(0xFF1C1C1E),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF000000),
+    onSurface = Color(0xFF1C1C1E),
     surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFF6E6E73),
+    onSurfaceVariant = Color(0xFF8E8E93),
     outline = Color(0xFFC6C6C8),
     error = Color(0xFFFF3B30)
 )
@@ -142,17 +149,17 @@ private val DarkScheme = darkColorScheme(
 )
 
 private val SarvakTypography = Typography(
-    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 38.sp),
-    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp),
-    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 27.sp),
-    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 23.sp),
-    titleSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 24.sp),
+    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 37.sp),
+    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 34.sp),
+    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp),
+    titleSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 15.5.sp, lineHeight = 24.5.sp),
     bodyMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp),
+    bodySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp),
-    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp)
+    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 15.sp)
 )
 
 val AvatarPalette = listOf(

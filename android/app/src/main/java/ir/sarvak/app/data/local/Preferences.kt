@@ -1,7 +1,11 @@
 package ir.sarvak.app.data.local
 
 import android.content.Context
+import ir.sarvak.app.data.model.CheckedSortMode
 import ir.sarvak.app.data.model.CloudProvider
+import ir.sarvak.app.data.model.MathResultsMode
+import ir.sarvak.app.data.model.NoteStartStyle
+import ir.sarvak.app.data.model.NoteTextSize
 import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.NotesViewMode
 import ir.sarvak.app.data.model.ThemeMode
@@ -99,6 +103,26 @@ class Preferences(context: Context) {
     var notesSortOrder: NotesSortOrder
         get() = NotesSortOrder.fromKey(prefs.getString("notes_sort_order", NotesSortOrder.UPDATED_DESC.key))
         set(value) = prefs.edit().putString("notes_sort_order", value.key).apply()
+
+    var noteStartStyle: NoteStartStyle
+        get() = NoteStartStyle.fromKey(prefs.getString("note_start_style", NoteStartStyle.TITLE.key))
+        set(value) = prefs.edit().putString("note_start_style", value.key).apply()
+
+    var checkedSortMode: CheckedSortMode
+        get() = CheckedSortMode.fromKey(prefs.getString("checked_sort_mode", CheckedSortMode.MANUAL.key))
+        set(value) = prefs.edit().putString("checked_sort_mode", value.key).apply()
+
+    var mathResultsMode: MathResultsMode
+        get() = MathResultsMode.fromKey(prefs.getString("math_results_mode", MathResultsMode.SUGGEST.key))
+        set(value) = prefs.edit().putString("math_results_mode", value.key).apply()
+
+    var noteTextSize: NoteTextSize
+        get() = NoteTextSize.fromKey(prefs.getString("note_text_size", NoteTextSize.NORMAL.key))
+        set(value) = prefs.edit().putString("note_text_size", value.key).apply()
+
+    var autoSaveNotes: Boolean
+        get() = prefs.getBoolean("auto_save_notes", true)
+        set(value) = prefs.edit().putBoolean("auto_save_notes", value).apply()
 
     var biometricEnabled: Boolean
         get() = prefs.getBoolean("biometric_enabled", true)

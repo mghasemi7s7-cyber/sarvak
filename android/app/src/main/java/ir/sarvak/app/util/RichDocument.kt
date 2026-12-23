@@ -84,6 +84,45 @@ object RichDocumentEngine {
     private val HASHTAG_REGEX = Regex("#([\\p{L}\\p{N}_]+)")
 
     /**
+     * تشخیص خودکار جهت هر پاراگراف بر اساس اولین کاراکتر قوی یونیکد (BiDi First Strong Character)
+     * پاراگراف‌های فارسی/عربی -> RTL (true) | پاراگراف‌های انگلیسی -> LTR (false)
+     */
+    fun detectParagraphIsRtl(text: String, defaultRtl: Boolean = true): Boolean {
+        for (ch in text) {
+            val code = ch.code
+            // حروف فارسی/عربی/عبری
+            if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) {
+                return true
+            }
+            // حروف لاتین
+            if (code in 0x0041..0x005A || code in 0x0061..0x007A || code in 0x00C0..0x02AF) {
+                return false
+            }
+        }
+        return defaultRtl
+    }
+
+    /**
+     * مرتب‌سازی خودکار آیتم‌های تیک‌خورده به انتهای بخش چک‌لیست پیوسته
+     */
+    fun sortChecklistSection(blocks: List<RichBlock>, anchorIndex: Int): List<RichBlock> {
+        if (anchorIndex !in blocks.indices || blocks[anchorIndex].type != RichBlockType.CHECKLIST) {
+            return blocks
+        }
+        var start = anchorIndex
+        while (start > 0 && blocks[start - 1].type == RichBlockType.CHECKLIST) start--
+        var end = anchorIndex
+        while (end < blocks.lastIndex && blocks[end + 1].type == RichBlockType.CHECKLIST) end++
+
+        val segment = blocks.subList(start, end + 1)
+        val sorted = segment.filter { !it.checked } + segment.filter { it.checked }
+        if (sorted == segment) return blocks
+        return blocks.toMutableList().apply {
+            for (i in sorted.indices) set(start + i, sorted[i])
+        }
+    }
+
+    /**
      * ادغام و مرتب‌سازی spanهای هم‌پوشان از یک نوع و حذف بازه‌های نامعتبر
      */
     fun normalizeSpans(spans: List<InlineSpan>, textLength: Int): List<InlineSpan> {
