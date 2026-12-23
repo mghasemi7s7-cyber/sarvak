@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -262,14 +263,17 @@ fun ContactsScreen(
                 }
             }
 
-            // محتوای اسکرول‌شونده: شبکه ۲×۳ هوشمند + لیست‌های یکپارچه سفید
+            // محتوای اسکرول‌شونده کاملاً Lazy: شبکه ۲×۳ هوشمند + لیست‌های یکپارچه سفید با عملکرد ۶۰/۱۲۰ فریم
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 item(key = "smart_grid") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = 14.dp)
+                    ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AppleSmartFolderCard(
                                 title = "همه مخاطبان",
@@ -348,7 +352,7 @@ fun ContactsScreen(
                                 Text("موردی پیدا نشد", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "با دکمه نوشتن پایین مخاطب جدید بسازید یا از منوی ··· بالای صفحه مخاطبین گوشی را وارد کنید.",
+                                    "با دکمه پایین مخاطب جدید بسازید یا از منوی ··· بالای صفحه مخاطبین گوشی را وارد کنید.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extra.mutedText
                                 )
@@ -362,13 +366,20 @@ fun ContactsScreen(
                             fontFamily = Vazirmatn,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
                         )
                     }
                     val chunked = filtered.chunked(2)
-                    items(count = chunked.size, key = { idx -> "grid_" + chunked[idx].first().contact.uuid }) { idx ->
+                    items(
+                        count = chunked.size,
+                        key = { idx -> "grid_" + chunked[idx].first().contact.uuid },
+                        contentType = { "gallery_row" }
+                    ) { idx ->
                         val pair = chunked[idx]
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        ) {
                             pair.forEach { s ->
                                 AppleGalleryCard(
                                     summary = s,
@@ -388,12 +399,19 @@ fun ContactsScreen(
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)
                             )
                         }
-                        item(key = "pin_group_card") {
-                            UnifiedContactsGroupCard(
-                                items = pinnedList,
+                        items(
+                            count = pinnedList.size,
+                            key = { idx -> "pin_${pinnedList[idx].contact.uuid}" },
+                            contentType = { "contact_row" }
+                        ) { idx ->
+                            val s = pinnedList[idx]
+                            LazyGroupedContactRow(
+                                summary = s,
+                                isFirst = idx == 0,
+                                isLast = idx == pinnedList.lastIndex,
                                 onOpenContact = onOpenContact,
                                 onTogglePin = onTogglePinContact,
                                 onDeleteContact = onDeleteContact
@@ -412,14 +430,21 @@ fun ContactsScreen(
                                 modifier = Modifier.padding(
                                     start = 6.dp,
                                     end = 6.dp,
-                                    top = if (pinnedList.isNotEmpty()) 6.dp else 2.dp,
-                                    bottom = 2.dp
+                                    top = if (pinnedList.isNotEmpty()) 16.dp else 2.dp,
+                                    bottom = 8.dp
                                 )
                             )
                         }
-                        item(key = "reg_group_card") {
-                            UnifiedContactsGroupCard(
-                                items = regularList,
+                        items(
+                            count = regularList.size,
+                            key = { idx -> "reg_${regularList[idx].contact.uuid}" },
+                            contentType = { "contact_row" }
+                        ) { idx ->
+                            val s = regularList[idx]
+                            LazyGroupedContactRow(
+                                summary = s,
+                                isFirst = idx == 0,
+                                isLast = idx == regularList.lastIndex,
                                 onOpenContact = onOpenContact,
                                 onTogglePin = onTogglePinContact,
                                 onDeleteContact = onDeleteContact
@@ -492,85 +517,99 @@ private fun ContactsMenuRow(
     }
 }
 
+private val MEDIA_FILENAME_REGEX =
+    Regex("^[0-9a-fA-F\\-]{8,}\\.(jpg|jpeg|png|webp|m4a|mp3|pdf)$")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnifiedContactsGroupCard(
-    items: List<ContactSummary>,
+private fun LazyGroupedContactRow(
+    summary: ContactSummary,
+    isFirst: Boolean,
+    isLast: Boolean,
     onOpenContact: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onDeleteContact: (String) -> Unit
 ) {
     val extra = LocalSarvakColors.current
-    Surface(
-        color = extra.cardBg,
-        shape = RoundedCornerShape(21.dp),
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            items.forEachIndexed { idx, s ->
-                val dismissState = rememberSwipeToDismissBoxState(
-                    confirmValueChange = { value ->
-                        when (value) {
-                            SwipeToDismissBoxValue.StartToEnd -> {
-                                onTogglePin(s.contact.uuid)
-                                false // نگه داشتن ردیف سر جای خودش بعد از پین/آن‌پین
-                            }
-                            SwipeToDismissBoxValue.EndToStart -> {
-                                onDeleteContact(s.contact.uuid)
-                                true
-                            }
-                            SwipeToDismissBoxValue.Settled -> false
-                        }
-                    }
-                )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    backgroundContent = {
-                        val isPinSwipe = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-                        val bg = if (isPinSwipe) extra.note else extra.red
-                        val align = if (isPinSwipe) Alignment.CenterStart else Alignment.CenterEnd
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(bg.copy(alpha = 0.92f))
-                                .padding(horizontal = 20.dp),
-                            contentAlignment = align
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isPinSwipe) Icons.Rounded.PushPin else Icons.Rounded.Delete,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = if (isPinSwipe) (if (s.contact.isPinned) "لغو سنجاق" else "سنجاق") else "حذف",
-                                    fontFamily = Vazirmatn,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                ) {
-                    AppleContactListRow(
-                        summary = s,
-                        onClick = { onOpenContact(s.contact.uuid) }
-                    )
+    val currentUuid by rememberUpdatedState(summary.contact.uuid)
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) 21.dp else 0.dp,
+        topEnd = if (isFirst) 21.dp else 0.dp,
+        bottomStart = if (isLast) 21.dp else 0.dp,
+        bottomEnd = if (isLast) 21.dp else 0.dp
+    )
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onTogglePin(currentUuid)
+                    false
                 }
-                if (idx < items.lastIndex) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = extra.hairline,
-                        modifier = Modifier.padding(start = 70.dp, end = 16.dp)
-                    )
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDeleteContact(currentUuid)
+                    true
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(extra.cardBg)
+    ) {
+        SwipeToDismissBox(
+            state = dismissState,
+            backgroundContent = {
+                val dir = dismissState.dismissDirection
+                if (dir == SwipeToDismissBoxValue.Settled) {
+                    Box(modifier = Modifier.fillMaxSize().background(extra.cardBg))
+                } else {
+                    val isPinSwipe = dir == SwipeToDismissBoxValue.StartToEnd
+                    val bg = if (isPinSwipe) extra.note else extra.red
+                    val align = if (isPinSwipe) Alignment.CenterStart else Alignment.CenterEnd
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(bg.copy(alpha = 0.92f))
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = align
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPinSwipe) Icons.Rounded.PushPin else Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (isPinSwipe) (if (summary.contact.isPinned) "لغو سنجاق" else "سنجاق") else "حذف",
+                                fontFamily = Vazirmatn,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             }
+        ) {
+            AppleContactListRow(
+                summary = summary,
+                onClick = { onOpenContact(currentUuid) }
+            )
+        }
+        if (!isLast) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extra.hairline,
+                modifier = Modifier.padding(start = 70.dp, end = 16.dp)
+            )
         }
     }
 }
@@ -585,8 +624,8 @@ private fun friendlyPreview(last: EntryEntity?, company: String, phone: String):
         return "🎙️ پیام صوتی · ${MediaUtils.formatDuration(last.mediaDurationMs)}"
     }
     val rawFirst = last.content.lineSequence().firstOrNull().orEmpty().trim()
-    val looksLikeFilename = rawFirst.matches(Regex("^[0-9a-fA-F\\-]{8,}\\.(jpg|jpeg|png|webp|m4a|mp3|pdf)$")) ||
-        rawFirst.startsWith("img_") && rawFirst.endsWith(".jpg")
+    val looksLikeFilename = MEDIA_FILENAME_REGEX.matches(rawFirst) ||
+        (rawFirst.startsWith("img_") && rawFirst.endsWith(".jpg"))
     if (last.mediaType == "image" || looksLikeFilename) {
         return if (rawFirst.isBlank() || looksLikeFilename || rawFirst == "تصویر پیوست‌شده") {
             "📷 تصویر پیوست‌شده"

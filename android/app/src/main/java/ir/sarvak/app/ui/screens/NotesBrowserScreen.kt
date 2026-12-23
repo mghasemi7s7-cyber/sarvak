@@ -406,8 +406,8 @@ fun NotesBrowserScreen(
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (viewMode == NotesViewMode.COMPACT) 0.dp else 10.dp)
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             item(key = "header") {
                                 Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
@@ -430,7 +430,13 @@ fun NotesBrowserScreen(
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(10.dp))
+                                NotesCapsuleSearchBar(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    cursorColor = yellow
+                                )
+                                Spacer(Modifier.height(12.dp))
                             }
 
                             if (filtered.isEmpty()) {
@@ -456,9 +462,16 @@ fun NotesBrowserScreen(
                                 }
                             } else if (viewMode == NotesViewMode.GALLERY) {
                                 val pairs = filtered.chunked(2)
-                                items(count = pairs.size, key = { i -> "g_${pairs[i].first().entry.uuid}" }) { i ->
+                                items(
+                                    count = pairs.size,
+                                    key = { i -> "g_${pairs[i].first().entry.uuid}" },
+                                    contentType = { "note_gallery_row" }
+                                ) { i ->
                                     val row = pairs[i]
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(bottom = 10.dp)
+                                    ) {
                                         row.forEach { n ->
                                             val isSel = n.entry.uuid in selectedUuids
                                             GalleryNoteTile(
@@ -481,7 +494,11 @@ fun NotesBrowserScreen(
                                     }
                                 }
                             } else if (viewMode == NotesViewMode.COMPACT) {
-                                items(count = filtered.size, key = { i -> "c_${filtered[i].entry.uuid}" }) { i ->
+                                items(
+                                    count = filtered.size,
+                                    key = { i -> "c_${filtered[i].entry.uuid}" },
+                                    contentType = { "note_compact_row" }
+                                ) { i ->
                                     val n = filtered[i]
                                     val isFirst = i == 0
                                     val isLast = i == filtered.lastIndex
@@ -530,18 +547,22 @@ fun NotesBrowserScreen(
                                             collapsed = isCollapsed,
                                             onToggle = { collapsedSections[secKey] = !isCollapsed }
                                         )
+                                        Spacer(Modifier.height(4.dp))
                                     }
-                                    item(key = "sb_$secKey") {
-                                        AnimatedVisibility(
-                                            visible = !isCollapsed,
-                                            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
-                                            exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
-                                        ) {
-                                            GroupedNotesCard(
-                                                items = pinned,
+                                    if (!isCollapsed) {
+                                        items(
+                                            count = pinned.size,
+                                            key = { idx -> "npin_${pinned[idx].entry.uuid}" },
+                                            contentType = { "note_row" }
+                                        ) { idx ->
+                                            val n = pinned[idx]
+                                            LazyGroupedNoteRow(
+                                                note = n,
+                                                isFirst = idx == 0,
+                                                isLast = idx == pinned.lastIndex,
                                                 isTrash = isTrash,
                                                 selectMode = selectMode,
-                                                selectedUuids = selectedUuids,
+                                                selected = n.entry.uuid in selectedUuids,
                                                 onToggleSelect = { u ->
                                                     selectedUuids = if (u in selectedUuids) selectedUuids - u else selectedUuids + u
                                                 },
@@ -552,6 +573,7 @@ fun NotesBrowserScreen(
                                             )
                                         }
                                     }
+                                    item(key = "sp_$secKey") { Spacer(Modifier.height(12.dp)) }
                                 }
 
                                 if (unpinned.isNotEmpty()) {
@@ -570,19 +592,23 @@ fun NotesBrowserScreen(
                                                     collapsed = isCollapsed,
                                                     onToggle = { collapsedSections[gKey] = !isCollapsed }
                                                 )
+                                                Spacer(Modifier.height(4.dp))
                                             }
                                         }
-                                        item(key = "sb_$gKey") {
-                                            AnimatedVisibility(
-                                                visible = !isCollapsed,
-                                                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
-                                                exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
-                                            ) {
-                                                GroupedNotesCard(
-                                                    items = groupItems,
+                                        if (!isCollapsed) {
+                                            items(
+                                                count = groupItems.size,
+                                                key = { idx -> "ng_${label}_${groupItems[idx].entry.uuid}" },
+                                                contentType = { "note_row" }
+                                            ) { idx ->
+                                                val n = groupItems[idx]
+                                                LazyGroupedNoteRow(
+                                                    note = n,
+                                                    isFirst = idx == 0,
+                                                    isLast = idx == groupItems.lastIndex,
                                                     isTrash = isTrash,
                                                     selectMode = selectMode,
-                                                    selectedUuids = selectedUuids,
+                                                    selected = n.entry.uuid in selectedUuids,
                                                     onToggleSelect = { u ->
                                                         selectedUuids = if (u in selectedUuids) selectedUuids - u else selectedUuids + u
                                                     },
@@ -593,6 +619,7 @@ fun NotesBrowserScreen(
                                                 )
                                             }
                                         }
+                                        item(key = "sp_$gKey") { Spacer(Modifier.height(12.dp)) }
                                     }
                                 }
                             }
@@ -602,118 +629,38 @@ fun NotesBrowserScreen(
             }
         }
 
-        // نوار شناور پایین: در حالت Select -> اکشن‌های دسته‌ای، در غیر این صورت -> جستجو (48dp) + فاصله 12dp + Compose (48dp)
-        Box(
+        // نوار اکشن دسته‌ای شناور بالای کشوی پایین (فقط در حالت انتخاب چندتایی)
+        AnimatedVisibility(
+            visible = selectMode && !showFoldersHub,
+            enter = fadeIn(tween(160)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.94f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 86.dp)
         ) {
-            AnimatedContent(
-                targetState = selectMode && !showFoldersHub,
-                transitionSpec = {
-                    (fadeIn(tween(160)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.94f)) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f))
-                },
-                label = "browserBottomDock"
-            ) { inSelect ->
-                if (inSelect) {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(999.dp),
-                        elevation = 10.dp,
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            val hasAny = selectedUuids.isNotEmpty()
-                            BatchDockButton(Icons.Rounded.PushPin, "سنجاق", yellow, hasAny) {
-                                onBatchPin(selectedUuids, true)
-                                selectMode = false; selectedUuids = emptySet()
-                            }
-                            BatchDockButton(Icons.AutoMirrored.Rounded.DriveFileMove, "انتقال", MaterialTheme.colorScheme.onSurface, hasAny) {
-                                moveTargetUuids = selectedUuids.toList()
-                            }
-                            BatchDockButton(Icons.Rounded.Delete, "حذف", extra.red, hasAny) {
-                                onBatchDelete(selectedUuids)
-                                selectMode = false; selectedUuids = emptySet()
-                            }
-                        }
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(999.dp),
+                elevation = 10.dp,
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    val hasAny = selectedUuids.isNotEmpty()
+                    BatchDockButton(Icons.Rounded.PushPin, "سنجاق", yellow, hasAny) {
+                        onBatchPin(selectedUuids, true)
+                        selectMode = false; selectedUuids = emptySet()
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(999.dp),
-                            elevation = 8.dp,
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = extra.mutedText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (query.isEmpty()) {
-                                        Text(
-                                            text = "جستجو",
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 16.sp,
-                                            color = extra.mutedText
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = query,
-                                        onValueChange = {
-                                            query = it
-                                            if (showFoldersHub && it.isNotEmpty()) showFoldersHub = false
-                                        },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                                        cursorBrush = SolidColor(yellow),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                                if (query.isNotEmpty()) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "پاک کردن",
-                                        tint = extra.mutedText,
-                                        modifier = Modifier.size(18.dp).clickable { query = "" }
-                                    )
-                                }
-                            }
-                        }
-
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 8.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .iosPressClickable { onNewNote(selectedFolderUuid) }
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.EditNote,
-                                    contentDescription = "یادداشت جدید",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                            }
-                        }
+                    BatchDockButton(Icons.AutoMirrored.Rounded.DriveFileMove, "انتقال", MaterialTheme.colorScheme.onSurface, hasAny) {
+                        moveTargetUuids = selectedUuids.toList()
+                    }
+                    BatchDockButton(Icons.Rounded.Delete, "حذف", extra.red, hasAny) {
+                        onBatchDelete(selectedUuids)
+                        selectMode = false; selectedUuids = emptySet()
                     }
                 }
             }
@@ -914,7 +861,7 @@ private fun FoldersHubContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // هدر پوشه‌ها: دکمه دایره‌ای پوشه جدید + فاصله 10dp + دکمه کپسولی Edit (ارتفاع 40dp)
@@ -1163,11 +1110,77 @@ private fun CollapsibleSectionHeader(
 }
 
 @Composable
-private fun GroupedNotesCard(
-    items: List<NoteWithMeta>,
+private fun NotesCapsuleSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    cursorColor: Color
+) {
+    val extra = LocalSarvakColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(extra.searchBg)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = extra.mutedText,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "جستجو",
+                        fontFamily = Vazirmatn,
+                        fontSize = 15.5.sp,
+                        color = extra.mutedText
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(cursorColor),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "پاک کردن",
+                    tint = extra.mutedText,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onQueryChange("") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LazyGroupedNoteRow(
+    note: NoteWithMeta,
+    isFirst: Boolean,
+    isLast: Boolean,
     isTrash: Boolean,
     selectMode: Boolean,
-    selectedUuids: Set<String>,
+    selected: Boolean,
     onToggleSelect: (String) -> Unit,
     onOpenNote: (EntryEntity) -> Unit,
     onLongClickNote: (NoteWithMeta) -> Unit,
@@ -1175,31 +1188,37 @@ private fun GroupedNotesCard(
     onDeleteForever: (EntryEntity) -> Unit
 ) {
     val extra = LocalSarvakColors.current
-    Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
-        Column {
-            items.forEachIndexed { idx, n ->
-                val isSel = n.entry.uuid in selectedUuids
-                AppleNoteListRow(
-                    note = n,
-                    isTrash = isTrash,
-                    selectMode = selectMode,
-                    selected = isSel,
-                    onClick = {
-                        if (selectMode) onToggleSelect(n.entry.uuid)
-                        else if (!isTrash) onOpenNote(n.entry)
-                    },
-                    onLongClick = { onLongClickNote(n) },
-                    onRestore = { onRestoreNote(n.entry) },
-                    onDeleteForever = { onDeleteForever(n.entry) }
-                )
-                if (idx < items.lastIndex) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = extra.hairline,
-                        modifier = Modifier.padding(start = if (selectMode) 50.dp else 18.dp, end = 18.dp)
-                    )
-                }
-            }
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) 21.dp else 0.dp,
+        topEnd = if (isFirst) 21.dp else 0.dp,
+        bottomStart = if (isLast) 21.dp else 0.dp,
+        bottomEnd = if (isLast) 21.dp else 0.dp
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(extra.cardBg)
+    ) {
+        AppleNoteListRow(
+            note = note,
+            isTrash = isTrash,
+            selectMode = selectMode,
+            selected = selected,
+            onClick = {
+                if (selectMode) onToggleSelect(note.entry.uuid)
+                else if (!isTrash) onOpenNote(note.entry)
+            },
+            onLongClick = { onLongClickNote(note) },
+            onRestore = { onRestoreNote(note.entry) },
+            onDeleteForever = { onDeleteForever(note.entry) }
+        )
+        if (!isLast) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = extra.hairline,
+                modifier = Modifier.padding(start = if (selectMode) 50.dp else 18.dp, end = 18.dp)
+            )
         }
     }
 }

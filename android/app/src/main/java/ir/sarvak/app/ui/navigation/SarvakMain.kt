@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,8 +123,8 @@ import java.util.UUID
 import kotlin.math.abs
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
-    NOTES("یادداشت‌ها", Icons.Rounded.Description),
     CONTACTS("مخاطبان", Icons.Rounded.People),
+    NOTES("یادداشت‌ها", Icons.Rounded.Description),
     OVERVIEW("پیگیری‌ها", Icons.Rounded.Checklist),
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
 }
@@ -141,7 +142,7 @@ fun SarvakMain(
     val keyboard = LocalSoftwareKeyboardController.current
     val extra = LocalSarvakColors.current
 
-    var currentTab by remember { mutableStateOf(MainTab.NOTES) }
+    var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -934,109 +935,110 @@ fun SarvakMain(
                 }
             }
 
-            // در صفحه یادداشت‌ها از نوار شناور جستجو+نوشتن (مطابق اسکرین‌شات ۴) استفاده می‌شود
-            if (currentTab != MainTab.NOTES) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // کشوی شناور پایین (Liquid Glass) در همه تب‌ها برای دسترسی سریع بین مخاطبان و یادداشت‌ها
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(999.dp),
+                    elevation = 12.dp,
+                    modifier = Modifier.weight(1f).height(60.dp)
                 ) {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(999.dp),
-                        elevation = 12.dp,
-                        modifier = Modifier.weight(1f).height(60.dp)
+                    val tabs = MainTab.entries
+                    val selectedIdx = tabs.indexOf(currentTab).coerceAtLeast(0)
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
-                        val tabs = MainTab.entries
-                        val selectedIdx = tabs.indexOf(currentTab).coerceAtLeast(0)
-                        BoxWithConstraints(
+                        val tabWidth = maxWidth / tabs.size
+                        val indicatorX by animateDpAsState(
+                            targetValue = tabWidth * selectedIdx,
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
+                            label = "bottomTabPillSlide"
+                        )
+                        Box(
                             modifier = Modifier
+                                .offset(x = indicatorX)
+                                .width(tabWidth)
                                 .fillMaxSize()
-                                .padding(horizontal = 5.dp, vertical = 5.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0x24E4AF0A)) // rgba(228, 175, 10, 0.14)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val tabWidth = maxWidth / tabs.size
-                            val indicatorX by animateDpAsState(
-                                targetValue = tabWidth * selectedIdx,
-                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
-                                label = "bottomTabPillSlide"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = indicatorX)
-                                    .width(tabWidth)
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0x24E4AF0A)) // rgba(228, 175, 10, 0.14)
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                tabs.forEach { tab ->
-                                    val selected = currentTab == tab
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) {
+                            tabs.forEach { tab ->
+                                val selected = currentTab == tab
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            if (currentTab != tab) {
+                                                keyboard?.hide()
                                                 currentTab = tab
                                                 if (tab == MainTab.OVERVIEW || tab == MainTab.NOTES) {
                                                     scope.launch { reloadAll() }
                                                 }
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = tab.icon,
-                                            contentDescription = tab.label,
-                                            tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = tab.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                                            maxLines = 1
-                                        )
-                                    }
+                                            }
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
                     }
+                }
 
-                    // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
-                    LiquidGlassSurface(
-                        shape = CircleShape,
-                        elevation = 12.dp,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .iosPressScale(pressedScale = 0.92f) {
-                                if (currentTab == MainTab.CONTACTS) {
-                                    editingContact = null
-                                    showContactSheet = true
-                                } else {
-                                    createNewStandaloneNote()
-                                }
+                // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    elevation = 12.dp,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .iosPressScale(pressedScale = 0.92f) {
+                            if (currentTab == MainTab.CONTACTS) {
+                                editingContact = null
+                                showContactSheet = true
+                            } else {
+                                createNewStandaloneNote()
                             }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.EditNote,
-                                contentDescription = "جدید",
-                                tint = extra.note,
-                                modifier = Modifier.size(26.dp)
-                            )
                         }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else Icons.Rounded.EditNote,
+                            contentDescription = if (currentTab == MainTab.CONTACTS) "مخاطب جدید" else "یادداشت جدید",
+                            tint = extra.note,
+                            modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 26.dp)
+                        )
                     }
                 }
             }
