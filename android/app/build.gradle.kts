@@ -21,8 +21,8 @@ android {
         applicationId = "ir.sarvak.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.1.0"
+        versionCode = 7
+        versionName = "4.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -100,6 +100,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

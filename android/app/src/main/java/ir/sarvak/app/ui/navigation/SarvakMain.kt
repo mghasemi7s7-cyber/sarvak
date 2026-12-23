@@ -85,6 +85,7 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.data.repo.SarvakRepository
+import ir.sarvak.app.ui.components.CloudSignInSheet
 import ir.sarvak.app.ui.components.ContactEditorSheet
 import ir.sarvak.app.ui.components.LiquidGlassBackdrop
 import ir.sarvak.app.ui.components.LiquidGlassSurface
@@ -158,6 +159,7 @@ fun SarvakMain(
     var showContactSheet by remember { mutableStateOf(false) }
     var editingContact by remember { mutableStateOf<ContactEntity?>(null) }
     var showImportSheet by remember { mutableStateOf(false) }
+    var showCloudSheet by remember { mutableStateOf(false) }
 
     // وضعیت قفل یادداشت‌ها
     var showPinSheet by remember { mutableStateOf(false) }
@@ -521,6 +523,7 @@ fun SarvakMain(
                             stats = stats,
                             viewMode = viewMode,
                             sortOrder = sortOrder,
+                            isCloudConnected = isLoggedIn,
                             onViewModeChange = {
                                 viewMode = it
                                 repository.prefs.notesViewMode = it
@@ -538,6 +541,13 @@ fun SarvakMain(
                                 }
                             },
                             onOpenImport = { showImportSheet = true },
+                            onOpenCloudSheet = { showCloudSheet = true },
+                            onOpenContactsTab = { currentTab = MainTab.CONTACTS },
+                            onOpenOverviewTab = {
+                                currentTab = MainTab.OVERVIEW
+                                scope.launch { reloadAll() }
+                            },
+                            onOpenSettingsTab = { currentTab = MainTab.SETTINGS },
                             onTogglePin = { entry ->
                                 scope.launch {
                                     repository.toggleEntryPin(entry)
@@ -799,84 +809,86 @@ fun SarvakMain(
                 }
             }
 
-            // نوار ناوبری شناور شیشه‌ای دقیقاً شبیه iOS 26 Liquid Glass Pill Tab Bar
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(32.dp),
-                    elevation = 14.dp,
-                    modifier = Modifier.weight(1f).height(62.dp)
+            // در صفحه یادداشت‌ها از نوار شناور جستجو+نوشتن (مطابق اسکرین‌شات ۴) استفاده می‌شود
+            if (currentTab != MainTab.NOTES) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(32.dp),
+                        elevation = 14.dp,
+                        modifier = Modifier.weight(1f).height(62.dp)
                     ) {
-                        MainTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(if (selected) extra.noteSoft else Color.Transparent)
-                                    .clickable {
-                                        currentTab = tab
-                                        if (tab == MainTab.OVERVIEW || tab == MainTab.NOTES) {
-                                            scope.launch { reloadAll() }
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            MainTab.entries.forEach { tab ->
+                                val selected = currentTab == tab
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(if (selected) extra.noteSoft else Color.Transparent)
+                                        .clickable {
+                                            currentTab = tab
+                                            if (tab == MainTab.OVERVIEW || tab == MainTab.NOTES) {
+                                                scope.launch { reloadAll() }
+                                            }
                                         }
-                                    }
-                                    .padding(vertical = 7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                    maxLines = 1
-                                )
+                                        .padding(vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // دکمه شناور شیشه‌ای ساخت یادداشت جدید (مشابه Apple Notes iOS 26)
-                LiquidGlassSurface(
-                    shape = CircleShape,
-                    elevation = 14.dp,
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clickable {
-                            if (currentTab == MainTab.CONTACTS) {
-                                editingContact = null
-                                showContactSheet = true
-                            } else {
-                                createNewStandaloneNote()
+                    // دکمه شناور شیشه‌ای ساخت یادداشت جدید
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        elevation = 14.dp,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clickable {
+                                if (currentTab == MainTab.CONTACTS) {
+                                    editingContact = null
+                                    showContactSheet = true
+                                } else {
+                                    createNewStandaloneNote()
+                                }
                             }
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = "جدید",
+                                tint = extra.note,
+                                modifier = Modifier.size(28.dp)
+                            )
                         }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.EditNote,
-                            contentDescription = "جدید",
-                            tint = extra.note,
-                            modifier = Modifier.size(28.dp)
-                        )
                     }
                 }
             }
@@ -1000,7 +1012,8 @@ fun SarvakMain(
                     recordingSeconds = recordingSeconds,
                     onBack = { closeNoteEditor() },
                     onSave = { updated ->
-                        if (updated.title.isNotBlank() || updated.content.isNotBlank() || updated.mediaUuid != null) {
+                        val hasTable = updated.richJson?.contains("\"table\"") == true
+                        if (updated.title.isNotBlank() || updated.content.isNotBlank() || updated.mediaUuid != null || hasTable) {
                             scope.launch {
                                 val saved = repository.saveFullEntry(updated)
                                 if (activeNote?.uuid == saved.uuid) activeNote = saved
@@ -1160,6 +1173,33 @@ fun SarvakMain(
                 showPinSheet = false
                 pendingLockAction = null
             }
+        )
+    }
+
+    if (showCloudSheet) {
+        CloudSignInSheet(
+            isLoggedIn = isLoggedIn,
+            connectedLabel = repository.prefs.activeEndpointLabel(),
+            onContinueSupabase = {
+                showCloudSheet = false
+                repository.prefs.cloudProvider = CloudProvider.SUPABASE
+                cloudProvider = CloudProvider.SUPABASE
+                isLoggedIn = repository.prefs.isLoggedIn
+                user = repository.prefs.userProfile()
+                lastSyncTime = repository.prefs.lastSyncTime
+                currentTab = MainTab.SETTINGS
+                if (isLoggedIn) triggerSync(silent = false)
+            },
+            onUsePhpHost = {
+                showCloudSheet = false
+                repository.prefs.cloudProvider = CloudProvider.PHP_HOST
+                cloudProvider = CloudProvider.PHP_HOST
+                isLoggedIn = repository.prefs.isLoggedIn
+                user = repository.prefs.userProfile()
+                lastSyncTime = repository.prefs.lastSyncTime
+                currentTab = MainTab.SETTINGS
+            },
+            onDismiss = { showCloudSheet = false }
         )
     }
 }

@@ -388,6 +388,7 @@ class SupabaseClient {
                 put("type", e.type.key)
                 put("title", e.title)
                 put("content", e.content)
+                put("rich_json", e.richJson ?: JSONObject.NULL)
                 put("folder_uuid", e.folderUuid ?: JSONObject.NULL)
                 put("tags_csv", e.tagsCsv)
                 put("is_pinned", e.isPinned)
@@ -419,9 +420,9 @@ class SupabaseClient {
         val list = mutableListOf<EntryEntity>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            fun optStr(k: String): String? = if (o.isNull(k)) null else o.optString(k, null)?.takeIf { it.isNotEmpty() }
-            fun optLong(k: String): Long? = if (o.isNull(k)) null else o.optLong(k)
-            fun optInt(k: String): Int? = if (o.isNull(k)) null else o.optInt(k)
+            fun optStr(k: String): String? = if (!o.has(k) || o.isNull(k)) null else o.optString(k, "").takeIf { it.isNotEmpty() }
+            fun optLong(k: String): Long? = if (!o.has(k) || o.isNull(k)) null else o.optLong(k)
+            fun optInt(k: String): Int? = if (!o.has(k) || o.isNull(k)) null else o.optInt(k)
             list.add(
                 EntryEntity(
                     uuid = o.getString("uuid"),
@@ -429,6 +430,7 @@ class SupabaseClient {
                     type = EntryType.fromKey(o.optString("type", "note")),
                     title = o.optString("title", ""),
                     content = o.optString("content", ""),
+                    richJson = optStr("rich_json"),
                     folderUuid = optStr("folder_uuid"),
                     tagsCsv = o.optString("tags_csv", ""),
                     isPinned = o.optBoolean("is_pinned", false),

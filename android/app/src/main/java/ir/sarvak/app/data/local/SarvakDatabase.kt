@@ -17,7 +17,7 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 3) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -65,6 +65,7 @@ class SarvakDatabase(context: Context) :
                 type TEXT NOT NULL DEFAULT 'note',
                 title TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL,
+                rich_json TEXT,
                 folder_uuid TEXT,
                 tags_csv TEXT NOT NULL DEFAULT '',
                 is_pinned INTEGER NOT NULL DEFAULT 0,
@@ -139,6 +140,9 @@ class SarvakDatabase(context: Context) :
             // انتقال خودکار یادداشت‌های ایمپورت‌شده قبلی به پوشه‌های اختصاصی
             runCatching { db.execSQL("UPDATE entries SET folder_uuid = 'folder-google-keep' WHERE contact_uuid = 'google-keep-import' AND folder_uuid IS NULL") }
             runCatching { db.execSQL("UPDATE entries SET folder_uuid = 'folder-apple-notes' WHERE contact_uuid = 'apple-notes-import' AND folder_uuid IS NULL") }
+        }
+        if (oldVersion < 4) {
+            runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN rich_json TEXT") }
         }
     }
 
@@ -444,6 +448,7 @@ class SarvakDatabase(context: Context) :
             put("type", entry.type.key)
             put("title", entry.title)
             put("content", entry.content)
+            if (entry.richJson != null) put("rich_json", entry.richJson) else putNull("rich_json")
             if (entry.folderUuid != null) put("folder_uuid", entry.folderUuid) else putNull("folder_uuid")
             put("tags_csv", entry.tagsCsv)
             put("is_pinned", if (entry.isPinned) 1 else 0)
@@ -483,6 +488,7 @@ class SarvakDatabase(context: Context) :
         } else {
             remote.copy(
                 title = remote.title.ifBlank { local?.title ?: "" },
+                richJson = remote.richJson ?: local?.richJson,
                 folderUuid = remote.folderUuid ?: local?.folderUuid,
                 tagsCsv = remote.tagsCsv.ifBlank { local?.tagsCsv ?: "" },
                 isPinned = remote.isPinned || (local?.isPinned ?: false),
@@ -766,6 +772,7 @@ class SarvakDatabase(context: Context) :
             type = EntryType.fromKey(c.getString(c.getColumnIndexOrThrow("type"))),
             title = optStr("title") ?: "",
             content = c.getString(c.getColumnIndexOrThrow("content")) ?: "",
+            richJson = optStr("rich_json"),
             folderUuid = optStr("folder_uuid"),
             tagsCsv = optStr("tags_csv") ?: "",
             isPinned = reqInt("is_pinned") == 1,

@@ -110,6 +110,7 @@ data class EntryEntity(
     val type: EntryType = EntryType.NOTE,
     val title: String = "",
     val content: String,
+    val richJson: String? = null,
     val folderUuid: String? = null,
     val tagsCsv: String = "",
     val isPinned: Boolean = false,

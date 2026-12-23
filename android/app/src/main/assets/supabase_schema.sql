@@ -49,6 +49,7 @@ create table if not exists public.sarvak_entries (
     type text not null default 'note',
     title text not null default '',
     content text not null default '',
+    rich_json text,
     folder_uuid text,
     tags_csv text not null default '',
     is_pinned boolean not null default false,
@@ -71,6 +72,9 @@ create table if not exists public.sarvak_entries (
     updated_at bigint not null,
     primary key (user_id, uuid)
 );
+
+-- ارتقای ایمن برای پروژه‌های قدیمی‌تر Supabase (نسخه ۳.۱)
+alter table public.sarvak_entries add column if not exists rich_json text;
 
 create index if not exists idx_sarvak_entries_updated
     on public.sarvak_entries (user_id, updated_at);

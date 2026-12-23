@@ -451,9 +451,9 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۳.۱.۰ (Liquid Glass + Supabase)", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۴.۰.۰ (Apple Notes WYSIWYG)", style = MaterialTheme.typography.titleMedium)
             Text(
-                "طراحی شیشه‌ای الهام‌گرفته از آخرین نسخه اپل، همگام‌سازی ابری رایگان با Supabase (یا هاست اشتراکی PHP ایران)، ۴ حالت نمایش یادداشت‌ها، پوشه‌ها و هشتگ‌ها، سطل زباله، ویرایشگر پیشرفته، قفل با اثر انگشت و رمز ۴ رقمی، ویس، عکس، ایمپورت اپل و گوگل کیپ.",
+                "ویرایشگر واقعی WYSIWYG مطابق تصاویر مرجع اپل (عنوان، تیتر، زیرتیتر، متن، جدول، چک‌لیست تعاملی، بولت، شماره‌دار، نقل‌قول، Bold/Italic/Underline/Strike/Highlight بدون هیچ علامت ستاره یا شارپ)، Undo/Redo واقعی، لیست شیشه‌ای Liquid Glass با جستجو و دکمه شناور، شیت ورود ابری، Supabase رایگان و قفل اثر انگشت.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )

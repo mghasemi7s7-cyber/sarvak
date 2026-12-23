@@ -57,6 +57,11 @@ object RichNoteUtils {
 
     fun stripInlineMarkers(line: String): String {
         return line
+            .trimStart()
+            .removePrefix("### ")
+            .removePrefix("## ")
+            .removePrefix("# ")
+            .removePrefix("> ")
             .replace("**", "")
             .replace("__", "")
             .replace("~~", "")

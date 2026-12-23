@@ -664,7 +664,7 @@ class SarvakRepository(private val context: Context) {
         val folders = db.getFolders()
         val root = JSONObject()
         root.put("app", "sarvak")
-        root.put("version", "3.1.0")
+        root.put("version", "4.0.0")
         root.put("exported_at", System.currentTimeMillis())
         val fArr = JSONArray()
         folders.forEach { f ->
@@ -687,6 +687,7 @@ class SarvakRepository(private val context: Context) {
             eArr.put(JSONObject().apply {
                 put("uuid", e.uuid); put("contact_uuid", e.contactUuid); put("type", e.type.key)
                 put("title", e.title); put("content", e.content)
+                put("rich_json", e.richJson ?: JSONObject.NULL)
                 put("folder_uuid", e.folderUuid ?: JSONObject.NULL)
                 put("tags_csv", e.tagsCsv); put("is_pinned", e.isPinned)
                 put("is_locked", e.isLocked); put("bg_color", e.bgColor)
