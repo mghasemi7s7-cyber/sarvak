@@ -40,6 +40,17 @@ enum class ThemeMode(val key: String, val label: String) {
     }
 }
 
+enum class CloudProvider(val key: String, val label: String) {
+    SUPABASE("supabase", "Supabase رایگان"),
+    PHP_HOST("php_host", "هاست PHP ایران");
+
+    companion object {
+        fun fromKey(key: String?): CloudProvider {
+            return entries.firstOrNull { it.key == key } ?: SUPABASE
+        }
+    }
+}
+
 enum class NotesViewMode(val key: String, val label: String) {
     LIST("list", "فهرست استاندارد"),
     COMPACT("compact", "فهرست فشرده"),

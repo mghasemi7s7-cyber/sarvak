@@ -6,6 +6,7 @@ import ir.sarvak.app.data.contacts.PhoneContactsReader
 import ir.sarvak.app.data.local.Preferences
 import ir.sarvak.app.data.local.SarvakDatabase
 import ir.sarvak.app.data.model.AppleImportResult
+import ir.sarvak.app.data.model.CloudProvider
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.EntryEntity
@@ -18,6 +19,8 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.SyncResult
 import ir.sarvak.app.data.remote.ApiClient
 import ir.sarvak.app.data.remote.AuthResponse
+import ir.sarvak.app.data.remote.SupabaseClient
+import ir.sarvak.app.data.remote.SupabaseSignUpResult
 import ir.sarvak.app.util.AppleNotesImporter
 import ir.sarvak.app.util.GoogleKeepImporter
 import ir.sarvak.app.util.MediaUtils
@@ -37,6 +40,7 @@ class SarvakRepository(private val context: Context) {
     val db = SarvakDatabase(context)
     val prefs = Preferences(context)
     private val api = ApiClient()
+    private val supabase = SupabaseClient()
 
     // ---------- Folders ----------
     suspend fun getFolders(): List<FolderEntity> = withContext(Dispatchers.IO) {
@@ -394,14 +398,25 @@ class SarvakRepository(private val context: Context) {
         return AppleImportResult(contactUuid, notesCount, mediaCount)
     }
 
+    fun loadBundledSupabaseSql(): String {
+        return runCatching {
+            context.assets.open("supabase_schema.sql").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("")
+    }
+
     suspend fun testServer(url: String): Result<Long> = withContext(Dispatchers.IO) {
         runCatching { api.ping(url) }
+    }
+
+    suspend fun testSupabase(url: String, anonKey: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching { supabase.ping(url, anonKey) }
     }
 
     suspend fun login(url: String, email: String, password: String): Result<AuthResponse> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val resp = api.login(url, email, password)
+                prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
                 resp
@@ -412,19 +427,100 @@ class SarvakRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val resp = api.register(url, name, email, password)
+                prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
                 resp
             }
         }
 
+    suspend fun loginSupabase(url: String, anonKey: String, email: String, password: String): Result<AuthResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val session = supabase.login(url, anonKey, email, password)
+                prefs.cloudProvider = CloudProvider.SUPABASE
+                prefs.supabaseUrl = url
+                prefs.supabaseAnonKey = anonKey
+                prefs.saveSupabaseSession(
+                    uid = session.userUid,
+                    name = session.name,
+                    email = session.email,
+                    accessToken = session.accessToken,
+                    refreshToken = session.refreshToken,
+                    expiresAtMs = session.expiresAtMs
+                )
+                AuthResponse(
+                    user = ir.sarvak.app.data.model.UserProfile(0L, session.name, session.email),
+                    token = session.accessToken
+                )
+            }
+        }
+
+    suspend fun registerSupabase(
+        url: String,
+        anonKey: String,
+        name: String,
+        email: String,
+        password: String
+    ): Result<SupabaseSignUpResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = supabase.register(url, anonKey, name, email, password)
+            prefs.cloudProvider = CloudProvider.SUPABASE
+            prefs.supabaseUrl = url
+            prefs.supabaseAnonKey = anonKey
+            res.session?.let { s ->
+                prefs.saveSupabaseSession(
+                    uid = s.userUid,
+                    name = s.name,
+                    email = s.email,
+                    accessToken = s.accessToken,
+                    refreshToken = s.refreshToken,
+                    expiresAtMs = s.expiresAtMs
+                )
+            }
+            res
+        }
+    }
+
+    private fun ensureFreshSupabaseToken(): String {
+        val now = System.currentTimeMillis()
+        if (prefs.supabaseAccessToken.isNotBlank() && prefs.supabaseExpiresAt > now + 60_000L) {
+            return prefs.supabaseAccessToken
+        }
+        val rt = prefs.supabaseRefreshToken
+        if (rt.isBlank()) return prefs.supabaseAccessToken
+        val refreshed = supabase.refreshSession(prefs.supabaseUrl, prefs.supabaseAnonKey, rt)
+        prefs.saveSupabaseSession(
+            uid = refreshed.userUid,
+            name = refreshed.name,
+            email = refreshed.email,
+            accessToken = refreshed.accessToken,
+            refreshToken = refreshed.refreshToken,
+            expiresAtMs = refreshed.expiresAtMs
+        )
+        return refreshed.accessToken
+    }
+
     suspend fun logout() = withContext(Dispatchers.IO) {
-        if (prefs.isLoggedIn) api.logout(prefs.serverUrl, prefs.authToken)
-        prefs.clearSession()
+        when (prefs.cloudProvider) {
+            CloudProvider.SUPABASE -> {
+                if (prefs.isSupabaseLoggedIn) {
+                    supabase.logout(prefs.supabaseUrl, prefs.supabaseAnonKey, prefs.supabaseAccessToken)
+                }
+                prefs.clearSupabaseSession()
+            }
+            CloudProvider.PHP_HOST -> {
+                if (prefs.isPhpLoggedIn) api.logout(prefs.serverUrl, prefs.authToken)
+                prefs.clearSession()
+            }
+        }
     }
 
     suspend fun syncWithServer(): SyncResult = withContext(Dispatchers.IO) {
-        if (!prefs.isLoggedIn) {
+        if (prefs.cloudProvider == CloudProvider.SUPABASE) {
+            return@withContext syncWithSupabase()
+        }
+        if (!prefs.isPhpLoggedIn) {
             return@withContext SyncResult(false, "ابتدا در تنظیمات به هاست خود متصل شوید و وارد حساب شوید.")
         }
         try {
@@ -445,7 +541,7 @@ class SarvakRepository(private val context: Context) {
             db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
             for (rc in resp.contacts) db.upsertContactFromServer(rc)
             for (re in resp.entries) {
-                db.upsertEntryFromServer(re)
+                db.upsertEntryFromServer(re, authoritativeV3 = false)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
                     val existingPath = local?.mediaLocalPath
@@ -461,7 +557,7 @@ class SarvakRepository(private val context: Context) {
             prefs.lastSyncTime = resp.serverTime
             SyncResult(
                 ok = true,
-                message = "همگام‌سازی کامل شد.",
+                message = "همگام‌سازی با هاست کامل شد.",
                 pushedContacts = resp.pushedContacts,
                 pushedEntries = resp.pushedEntries,
                 pulledContacts = resp.contacts.size,
@@ -473,13 +569,102 @@ class SarvakRepository(private val context: Context) {
         }
     }
 
+    private fun syncWithSupabase(): SyncResult {
+        if (!prefs.isSupabaseLoggedIn) {
+            return SyncResult(false, "ابتدا در تنظیمات اطلاعات Supabase را وارد و وارد حساب شوید.")
+        }
+        return try {
+            val token = ensureFreshSupabaseToken()
+            val url = prefs.supabaseUrl
+            val key = prefs.supabaseAnonKey
+            val uid = prefs.supabaseUserUid
+
+            // بررسی آماده بودن جداول
+            supabase.checkSchemaReady(url, key, token)
+
+            val prevSync = prefs.supabaseLastSyncTime
+            if (prevSync == 0L) {
+                db.markAllForFullSync()
+            }
+
+            // ۱) آپلود فایل‌های عکس و ویس
+            var uploadedMedia = 0
+            val pendingMedia = db.getPendingMediaUploads()
+            for (pm in pendingMedia) {
+                val mUuid = pm.mediaUuid ?: continue
+                val mType = pm.mediaType ?: continue
+                val path = pm.mediaLocalPath ?: continue
+                val file = File(path)
+                if (!file.exists()) continue
+                if (supabase.uploadMedia(url, key, token, uid, mUuid, mType, file)) {
+                    db.markMediaUploaded(pm.uuid)
+                    uploadedMedia++
+                }
+            }
+
+            // ۲) ارسال پوشه‌ها، مخاطبان و یادداشت‌های تغییرکرده
+            val dirtyFolders = db.getDirtyFolders()
+            val dirtyContacts = db.getDirtyContacts()
+            val dirtyEntries = db.getDirtyEntries()
+
+            supabase.pushFolders(url, key, token, uid, dirtyFolders)
+            supabase.pushContacts(url, key, token, uid, dirtyContacts)
+            supabase.pushEntries(url, key, token, uid, dirtyEntries)
+
+            db.clearDirtyFolderFlags(dirtyFolders.map { it.uuid })
+            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
+
+            // ۳) دریافت تغییرات جدید از Supabase
+            val pullSince = if (prevSync > 5_000L) prevSync - 5_000L else 0L
+            val remoteFolders = supabase.pullFolders(url, key, token, pullSince)
+            val remoteContacts = supabase.pullContacts(url, key, token, pullSince)
+            val remoteEntries = supabase.pullEntries(url, key, token, pullSince)
+
+            for (rf in remoteFolders) db.upsertFolderFromServer(rf)
+            for (rc in remoteContacts) db.upsertContactFromServer(rc)
+            for (re in remoteEntries) {
+                db.upsertEntryFromServer(re, authoritativeV3 = true)
+                if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
+                    val local = db.getEntryByUuid(re.uuid)
+                    val existingPath = local?.mediaLocalPath
+                    if (existingPath == null || !File(existingPath).exists()) {
+                        val ext = if (re.mediaType == "audio") "m4a" else "jpg"
+                        val dest = File(MediaUtils.mediaDir(context), "dl_${re.mediaUuid}.$ext")
+                        if (supabase.downloadMedia(url, key, token, uid, re.mediaUuid, re.mediaType, dest)) {
+                            db.updateMediaLocalPath(re.uuid, dest.absolutePath)
+                        }
+                    }
+                }
+            }
+
+            val maxRemoteTs = listOfNotNull(
+                remoteFolders.maxOfOrNull { it.updatedAt },
+                remoteContacts.maxOfOrNull { it.updatedAt },
+                remoteEntries.maxOfOrNull { it.updatedAt }
+            ).maxOrNull() ?: 0L
+            prefs.supabaseLastSyncTime = maxOf(System.currentTimeMillis(), maxRemoteTs)
+
+            SyncResult(
+                ok = true,
+                message = "همگام‌سازی با Supabase کامل شد.",
+                pushedContacts = dirtyContacts.size,
+                pushedEntries = dirtyEntries.size,
+                pulledContacts = remoteContacts.size,
+                pulledEntries = remoteEntries.size,
+                uploadedMedia = uploadedMedia
+            )
+        } catch (e: Exception) {
+            SyncResult(false, e.message ?: "خطا در همگام‌سازی با Supabase.")
+        }
+    }
+
     suspend fun exportJsonBackup(): String = withContext(Dispatchers.IO) {
         val contacts = db.getAllContacts(includeDeleted = false)
         val entries = db.getAllEntries(includeDeleted = false)
         val folders = db.getFolders()
         val root = JSONObject()
         root.put("app", "sarvak")
-        root.put("version", "3.0.0")
+        root.put("version", "3.1.0")
         root.put("exported_at", System.currentTimeMillis())
         val fArr = JSONArray()
         folders.forEach { f ->

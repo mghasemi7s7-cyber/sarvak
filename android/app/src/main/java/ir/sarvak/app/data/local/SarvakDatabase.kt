@@ -205,15 +205,94 @@ class SarvakDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("folders", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun getFolderByUuid(uuid: String): FolderEntity? {
+        readableDatabase.rawQuery("SELECT * FROM folders WHERE uuid = ? LIMIT 1", arrayOf(uuid)).use { c ->
+            return if (c.moveToFirst()) {
+                FolderEntity(
+                    uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
+                    name = c.getString(c.getColumnIndexOrThrow("name")),
+                    colorIndex = c.getInt(c.getColumnIndexOrThrow("color_index")),
+                    sortOrder = c.getInt(c.getColumnIndexOrThrow("sort_order")),
+                    isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
+                    createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+                    updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
+                    needsSync = c.getInt(c.getColumnIndexOrThrow("needs_sync")) == 1
+                )
+            } else null
+        }
+    }
+
+    fun getDirtyFolders(): List<FolderEntity> {
+        val list = mutableListOf<FolderEntity>()
+        readableDatabase.rawQuery("SELECT * FROM folders WHERE needs_sync = 1", null).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    FolderEntity(
+                        uuid = c.getString(c.getColumnIndexOrThrow("uuid")),
+                        name = c.getString(c.getColumnIndexOrThrow("name")),
+                        colorIndex = c.getInt(c.getColumnIndexOrThrow("color_index")),
+                        sortOrder = c.getInt(c.getColumnIndexOrThrow("sort_order")),
+                        isDeleted = c.getInt(c.getColumnIndexOrThrow("is_deleted")) == 1,
+                        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+                        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
+                        needsSync = true
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertFolderFromServer(remote: FolderEntity) {
+        val local = getFolderByUuid(remote.uuid)
+        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
+        upsertFolder(remote.copy(needsSync = false))
+    }
+
+    fun clearDirtyFolderFlags(folderUuids: List<String>) {
+        if (folderUuids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { put("needs_sync", 0) }
+            for (u in folderUuids) db.update("folders", cv, "uuid = ?", arrayOf(u))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun markAllForFullSync() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { put("needs_sync", 1) }
+            db.update("folders", cv, null, null)
+            db.update("contacts", cv, null, null)
+            db.update("entries", cv, null, null)
+            val mCv = ContentValues().apply { put("media_uploaded", 0) }
+            db.update("entries", mCv, "media_uuid IS NOT NULL", null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun deleteFolder(uuid: String) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val cv = ContentValues().apply { putNull("folder_uuid") }
+            val now = System.currentTimeMillis()
+            val cv = ContentValues().apply {
+                putNull("folder_uuid")
+                put("updated_at", now)
+                put("needs_sync", 1)
+            }
             db.update("entries", cv, "folder_uuid = ?", arrayOf(uuid))
             val del = ContentValues().apply {
                 put("is_deleted", 1)
-                put("updated_at", System.currentTimeMillis())
+                put("updated_at", now)
+                put("needs_sync", 1)
             }
             db.update("folders", del, "uuid = ?", arrayOf(uuid))
             db.setTransactionSuccessful()
@@ -392,20 +471,28 @@ class SarvakDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("entries", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun upsertEntryFromServer(remote: EntryEntity) {
+    fun upsertEntryFromServer(remote: EntryEntity, authoritativeV3: Boolean = false) {
         val local = getEntryByUuid(remote.uuid)
         if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
-        val merged = remote.copy(
-            title = remote.title.ifBlank { local?.title ?: "" },
-            folderUuid = remote.folderUuid ?: local?.folderUuid,
-            tagsCsv = remote.tagsCsv.ifBlank { local?.tagsCsv ?: "" },
-            isPinned = remote.isPinned || (local?.isPinned ?: false),
-            isLocked = remote.isLocked || (local?.isLocked ?: false),
-            bgColor = if (remote.bgColor != 0) remote.bgColor else (local?.bgColor ?: 0),
-            mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
-            mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
-            needsSync = false
-        )
+        val merged = if (authoritativeV3) {
+            remote.copy(
+                mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
+                mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
+                needsSync = false
+            )
+        } else {
+            remote.copy(
+                title = remote.title.ifBlank { local?.title ?: "" },
+                folderUuid = remote.folderUuid ?: local?.folderUuid,
+                tagsCsv = remote.tagsCsv.ifBlank { local?.tagsCsv ?: "" },
+                isPinned = remote.isPinned || (local?.isPinned ?: false),
+                isLocked = remote.isLocked || (local?.isLocked ?: false),
+                bgColor = if (remote.bgColor != 0) remote.bgColor else (local?.bgColor ?: 0),
+                mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
+                mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
+                needsSync = false
+            )
+        }
         upsertEntry(merged, markNeedsSync = false)
     }
 

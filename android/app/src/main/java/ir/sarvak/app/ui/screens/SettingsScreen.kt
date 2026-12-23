@@ -19,8 +19,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import ir.sarvak.app.data.model.CloudProvider
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.ui.theme.LocalSarvakColors
@@ -53,7 +56,10 @@ import ir.sarvak.app.util.PersianDate
 
 @Composable
 fun SettingsScreen(
+    cloudProvider: CloudProvider,
     serverUrl: String,
+    supabaseUrl: String,
+    supabaseAnonKey: String,
     isLoggedIn: Boolean,
     user: UserProfile,
     lastSyncTime: Long,
@@ -63,9 +69,15 @@ fun SettingsScreen(
     biometricEnabled: Boolean,
     isBusy: Boolean,
     statusMessage: String?,
+    onCloudProviderChange: (CloudProvider) -> Unit,
     onTestServer: (String) -> Unit,
+    onTestSupabase: (url: String, anonKey: String) -> Unit,
     onLogin: (url: String, email: String, password: String) -> Unit,
     onRegister: (url: String, name: String, email: String, password: String) -> Unit,
+    onLoginSupabase: (url: String, anonKey: String, email: String, password: String) -> Unit,
+    onRegisterSupabase: (url: String, anonKey: String, name: String, email: String, password: String) -> Unit,
+    onCopySupabaseSql: () -> Unit,
+    onShareSupabaseSql: () -> Unit,
     onLogout: () -> Unit,
     onSyncNow: () -> Unit,
     onAutoSyncChange: (Boolean) -> Unit,
@@ -79,10 +91,14 @@ fun SettingsScreen(
 ) {
     val extra = LocalSarvakColors.current
     var urlInput by remember(serverUrl) { mutableStateOf(serverUrl) }
+    var supaUrlInput by remember(supabaseUrl) { mutableStateOf(supabaseUrl) }
+    var supaKeyInput by remember(supabaseAnonKey) { mutableStateOf(supabaseAnonKey) }
     var isRegisterMode by remember { mutableStateOf(false) }
     var nameInput by remember { mutableStateOf("") }
     var emailInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
+
+    val activeUrlLabel = if (cloudProvider == CloudProvider.SUPABASE) supabaseUrl else serverUrl
 
     Column(
         modifier = Modifier
@@ -94,7 +110,7 @@ fun SettingsScreen(
     ) {
         Text("تنظیمات", style = MaterialTheme.typography.displaySmall)
 
-        // ایمپورت از Apple Notes
+        // ایمپورت از Apple Notes و Google Keep
         AppleSettingsGroup {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.note)
@@ -114,7 +130,7 @@ fun SettingsScreen(
             }
         }
 
-        // اتصال به هاست اشتراکی ایران
+        // همگام‌سازی ابری (Supabase رایگان یا هاست PHP ایران)
         AppleSettingsGroup {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
@@ -123,11 +139,25 @@ fun SettingsScreen(
                     tint = if (isLoggedIn) extra.sms else extra.mutedText
                 )
                 Column {
-                    Text("همگام‌سازی با هاست اشتراکی ایران", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = if (isLoggedIn) "متصل به $serverUrl" else "هنوز متصل نشده‌اید",
+                        text = if (cloudProvider == CloudProvider.SUPABASE) "کلود رایگان (Supabase)" else "هاست اشتراکی ایران (PHP)",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = if (isLoggedIn) "متصل به $activeUrlLabel" else "هنوز متصل نشده‌اید",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isLoggedIn) extra.sms else extra.mutedText
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CloudProvider.entries.forEach { provider ->
+                    FilterChip(
+                        selected = cloudProvider == provider,
+                        onClick = { onCloudProviderChange(provider) },
+                        label = { Text(provider.label) }
                     )
                 }
             }
@@ -168,6 +198,122 @@ fun SettingsScreen(
                     OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(12.dp)) {
                         Text("خروج")
                     }
+                }
+            } else if (cloudProvider == CloudProvider.SUPABASE) {
+                Surface(
+                    color = extra.noteSoft.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("راه‌اندازی رایگان در ۲ دقیقه (بدون کارت بانکی):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("۱) در supabase.com یک پروژه رایگان بسازید.", style = MaterialTheme.typography.labelSmall)
+                        Text("۲) کد SQL زیر را کپی کرده و در SQL Editor سوپابیس Run کنید.", style = MaterialTheme.typography.labelSmall)
+                        Text("۳) آدرس پروژه (Project URL) و کلید anon/publishable را اینجا وارد کنید.", style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onCopySupabaseSql,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("کپی کد SQL", style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(
+                                onClick = onShareSupabaseSql,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("ارسال", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = supaUrlInput,
+                    onValueChange = { supaUrlInput = it },
+                    label = { Text("Supabase Project URL") },
+                    placeholder = { Text("https://xxxxx.supabase.co") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = supaKeyInput,
+                    onValueChange = { supaKeyInput = it },
+                    label = { Text("Anon / Publishable Key") },
+                    placeholder = { Text("eyJ... یا sb_publishable_...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    onClick = { onTestSupabase(supaUrlInput, supaKeyInput) },
+                    enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()
+                ) {
+                    Text("تست اتصال به Supabase", color = extra.note)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !isRegisterMode, onClick = { isRegisterMode = false }, label = { Text("ورود") })
+                    FilterChip(selected = isRegisterMode, onClick = { isRegisterMode = true }, label = { Text("ساخت حساب") })
+                }
+                Spacer(Modifier.height(6.dp))
+                if (isRegisterMode) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("نام نمایشی") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    label = { Text("ایمیل") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = passInput,
+                    onValueChange = { passInput = it },
+                    label = { Text("رمز عبور (حداقل ۶ کاراکتر)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    visualTransformation = PasswordVisualTransformation(),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (isRegisterMode) onRegisterSupabase(supaUrlInput, supaKeyInput, nameInput, emailInput, passInput)
+                        else onLoginSupabase(supaUrlInput, supaKeyInput, emailInput, passInput)
+                    },
+                    enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (isRegisterMode) "ساخت حساب و اتصال به کلود" else "ورود و همگام‌سازی ابری")
                 }
             } else {
                 OutlinedTextField(
@@ -305,9 +451,9 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۳.۰.۰ (Liquid Glass)", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۳.۱.۰ (Liquid Glass + Supabase)", style = MaterialTheme.typography.titleMedium)
             Text(
-                "طراحی شیشه‌ای الهام‌گرفته از آخرین نسخه اپل، ۴ حالت نمایش یادداشت‌ها، پوشه‌ها و هشتگ‌ها، سطل زباله، ویرایشگر پیشرفته اپل نوتس، قفل با اثر انگشت و رمز ۴ رقمی، ویس، عکس، ایمپورت اپل و گوگل کیپ.",
+                "طراحی شیشه‌ای الهام‌گرفته از آخرین نسخه اپل، همگام‌سازی ابری رایگان با Supabase (یا هاست اشتراکی PHP ایران)، ۴ حالت نمایش یادداشت‌ها، پوشه‌ها و هشتگ‌ها، سطل زباله، ویرایشگر پیشرفته، قفل با اثر انگشت و رمز ۴ رقمی، ویس، عکس، ایمپورت اپل و گوگل کیپ.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )

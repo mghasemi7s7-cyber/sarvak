@@ -1,6 +1,7 @@
 package ir.sarvak.app.data.local
 
 import android.content.Context
+import ir.sarvak.app.data.model.CloudProvider
 import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.NotesViewMode
 import ir.sarvak.app.data.model.ThemeMode
@@ -11,6 +12,11 @@ import java.util.UUID
 class Preferences(context: Context) {
     private val prefs = context.getSharedPreferences("sarvak_prefs", Context.MODE_PRIVATE)
 
+    var cloudProvider: CloudProvider
+        get() = CloudProvider.fromKey(prefs.getString("cloud_provider", CloudProvider.SUPABASE.key))
+        set(value) = prefs.edit().putString("cloud_provider", value.key).apply()
+
+    // ---------- PHP Host Settings ----------
     var serverUrl: String
         get() = prefs.getString("server_url", "")?.trim() ?: ""
         set(value) = prefs.edit().putString("server_url", value.trim().trimEnd('/')).apply()
@@ -31,9 +37,52 @@ class Preferences(context: Context) {
         get() = prefs.getString("user_email", "") ?: ""
         set(value) = prefs.edit().putString("user_email", value).apply()
 
+    // ---------- Supabase Free Cloud Settings ----------
+    var supabaseUrl: String
+        get() = prefs.getString("supabase_url", "")?.trim() ?: ""
+        set(value) = prefs.edit().putString("supabase_url", value.trim().trimEnd('/')).apply()
+
+    var supabaseAnonKey: String
+        get() = prefs.getString("supabase_anon_key", "")?.trim() ?: ""
+        set(value) = prefs.edit().putString("supabase_anon_key", value.trim()).apply()
+
+    var supabaseAccessToken: String
+        get() = prefs.getString("supabase_access_token", "") ?: ""
+        set(value) = prefs.edit().putString("supabase_access_token", value).apply()
+
+    var supabaseRefreshToken: String
+        get() = prefs.getString("supabase_refresh_token", "") ?: ""
+        set(value) = prefs.edit().putString("supabase_refresh_token", value).apply()
+
+    var supabaseUserUid: String
+        get() = prefs.getString("supabase_user_uid", "") ?: ""
+        set(value) = prefs.edit().putString("supabase_user_uid", value).apply()
+
+    var supabaseUserName: String
+        get() = prefs.getString("supabase_user_name", "") ?: ""
+        set(value) = prefs.edit().putString("supabase_user_name", value).apply()
+
+    var supabaseUserEmail: String
+        get() = prefs.getString("supabase_user_email", "") ?: ""
+        set(value) = prefs.edit().putString("supabase_user_email", value).apply()
+
+    var supabaseExpiresAt: Long
+        get() = prefs.getLong("supabase_expires_at", 0L)
+        set(value) = prefs.edit().putLong("supabase_expires_at", value).apply()
+
+    var supabaseLastSyncTime: Long
+        get() = prefs.getLong("supabase_last_sync_time", 0L)
+        set(value) = prefs.edit().putLong("supabase_last_sync_time", value).apply()
+
     var lastSyncTime: Long
-        get() = prefs.getLong("last_sync_time", 0L)
-        set(value) = prefs.edit().putLong("last_sync_time", value).apply()
+        get() = if (cloudProvider == CloudProvider.SUPABASE) supabaseLastSyncTime else prefs.getLong("last_sync_time", 0L)
+        set(value) {
+            if (cloudProvider == CloudProvider.SUPABASE) {
+                supabaseLastSyncTime = value
+            } else {
+                prefs.edit().putLong("last_sync_time", value).apply()
+            }
+        }
 
     var autoSync: Boolean
         get() = prefs.getBoolean("auto_sync", true)
@@ -81,8 +130,23 @@ class Preferences(context: Context) {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    val isLoggedIn: Boolean
+    val isPhpLoggedIn: Boolean
         get() = serverUrl.isNotEmpty() && authToken.isNotEmpty()
+
+    val isSupabaseLoggedIn: Boolean
+        get() = supabaseUrl.isNotEmpty() && supabaseAnonKey.isNotEmpty() &&
+            supabaseAccessToken.isNotEmpty() && supabaseUserUid.isNotEmpty()
+
+    val isLoggedIn: Boolean
+        get() = when (cloudProvider) {
+            CloudProvider.SUPABASE -> isSupabaseLoggedIn
+            CloudProvider.PHP_HOST -> isPhpLoggedIn
+        }
+
+    fun activeEndpointLabel(): String = when (cloudProvider) {
+        CloudProvider.SUPABASE -> supabaseUrl
+        CloudProvider.PHP_HOST -> serverUrl
+    }
 
     fun saveSession(user: UserProfile, token: String) {
         prefs.edit()
@@ -90,6 +154,24 @@ class Preferences(context: Context) {
             .putLong("user_id", user.id)
             .putString("user_name", user.name)
             .putString("user_email", user.email)
+            .apply()
+    }
+
+    fun saveSupabaseSession(
+        uid: String,
+        name: String,
+        email: String,
+        accessToken: String,
+        refreshToken: String,
+        expiresAtMs: Long
+    ) {
+        prefs.edit()
+            .putString("supabase_user_uid", uid)
+            .putString("supabase_user_name", name)
+            .putString("supabase_user_email", email)
+            .putString("supabase_access_token", accessToken)
+            .putString("supabase_refresh_token", refreshToken)
+            .putLong("supabase_expires_at", expiresAtMs)
             .apply()
     }
 
@@ -102,5 +184,19 @@ class Preferences(context: Context) {
             .apply()
     }
 
-    fun userProfile(): UserProfile = UserProfile(userId, userName, userEmail)
+    fun clearSupabaseSession() {
+        prefs.edit()
+            .remove("supabase_user_uid")
+            .remove("supabase_user_name")
+            .remove("supabase_user_email")
+            .remove("supabase_access_token")
+            .remove("supabase_refresh_token")
+            .remove("supabase_expires_at")
+            .apply()
+    }
+
+    fun userProfile(): UserProfile = when (cloudProvider) {
+        CloudProvider.SUPABASE -> UserProfile(0L, supabaseUserName, supabaseUserEmail)
+        CloudProvider.PHP_HOST -> UserProfile(userId, userName, userEmail)
+    }
 }

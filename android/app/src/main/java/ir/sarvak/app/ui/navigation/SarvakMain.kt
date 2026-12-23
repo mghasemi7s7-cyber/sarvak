@@ -1,6 +1,9 @@
 package ir.sarvak.app.ui.navigation
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
@@ -67,6 +70,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ir.sarvak.app.data.model.CloudProvider
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.EntryEntity
@@ -160,11 +164,14 @@ fun SarvakMain(
     var pinMode by remember { mutableStateOf(PinSheetMode.UNLOCK) }
     var pendingLockAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    // سرور / همگام‌سازی
+    // سرور / همگام‌سازی ابری
+    var cloudProvider by remember { mutableStateOf(repository.prefs.cloudProvider) }
     var isSyncing by remember { mutableStateOf(false) }
     var settingsStatus by remember { mutableStateOf<String?>(null) }
     var isLoggedIn by remember { mutableStateOf(repository.prefs.isLoggedIn) }
     var serverUrl by remember { mutableStateOf(repository.prefs.serverUrl) }
+    var supabaseUrl by remember { mutableStateOf(repository.prefs.supabaseUrl) }
+    var supabaseAnonKey by remember { mutableStateOf(repository.prefs.supabaseAnonKey) }
     var user by remember { mutableStateOf(repository.prefs.userProfile()) }
     var lastSyncTime by remember { mutableLongStateOf(repository.prefs.lastSyncTime) }
     var autoSync by remember { mutableStateOf(repository.prefs.autoSync) }
@@ -611,7 +618,10 @@ fun SarvakMain(
                         )
 
                         MainTab.SETTINGS -> SettingsScreen(
+                            cloudProvider = cloudProvider,
                             serverUrl = serverUrl,
+                            supabaseUrl = supabaseUrl,
+                            supabaseAnonKey = supabaseAnonKey,
                             isLoggedIn = isLoggedIn,
                             user = user,
                             lastSyncTime = lastSyncTime,
@@ -621,6 +631,14 @@ fun SarvakMain(
                             biometricEnabled = biometricEnabled,
                             isBusy = isSyncing,
                             statusMessage = settingsStatus,
+                            onCloudProviderChange = { provider ->
+                                repository.prefs.cloudProvider = provider
+                                cloudProvider = provider
+                                isLoggedIn = repository.prefs.isLoggedIn
+                                user = repository.prefs.userProfile()
+                                lastSyncTime = repository.prefs.lastSyncTime
+                                settingsStatus = null
+                            },
                             onTestServer = { url ->
                                 scope.launch {
                                     isSyncing = true
@@ -632,6 +650,23 @@ fun SarvakMain(
                                     )
                                 }
                             },
+                            onTestSupabase = { url, anonKey ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.testSupabase(url, anonKey)
+                                    isSyncing = false
+                                    settingsStatus = res.fold(
+                                        onSuccess = {
+                                            repository.prefs.supabaseUrl = url
+                                            repository.prefs.supabaseAnonKey = anonKey
+                                            supabaseUrl = repository.prefs.supabaseUrl
+                                            supabaseAnonKey = repository.prefs.supabaseAnonKey
+                                            "اتصال به پروژه Supabase برقرار شد! حالا می‌توانید ثبت‌نام یا ورود کنید."
+                                        },
+                                        onFailure = { "خطا در اتصال به Supabase: ${it.message}" }
+                                    )
+                                }
+                            },
                             onLogin = { url, email, pass ->
                                 scope.launch {
                                     isSyncing = true
@@ -639,9 +674,11 @@ fun SarvakMain(
                                     isSyncing = false
                                     res.fold(
                                         onSuccess = { auth ->
+                                            cloudProvider = CloudProvider.PHP_HOST
                                             serverUrl = repository.prefs.serverUrl
                                             user = auth.user
                                             isLoggedIn = true
+                                            lastSyncTime = repository.prefs.lastSyncTime
                                             settingsStatus = "ورود موفق! همگام‌سازی شروع شد..."
                                             triggerSync(silent = false)
                                         },
@@ -656,15 +693,73 @@ fun SarvakMain(
                                     isSyncing = false
                                     res.fold(
                                         onSuccess = { auth ->
+                                            cloudProvider = CloudProvider.PHP_HOST
                                             serverUrl = repository.prefs.serverUrl
                                             user = auth.user
                                             isLoggedIn = true
+                                            lastSyncTime = repository.prefs.lastSyncTime
                                             settingsStatus = "حساب کاربری ساخته شد!"
                                             triggerSync(silent = false)
                                         },
                                         onFailure = { settingsStatus = "خطا در ساخت حساب: ${it.message}" }
                                     )
                                 }
+                            },
+                            onLoginSupabase = { url, anonKey, email, pass ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.loginSupabase(url, anonKey, email, pass)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { auth ->
+                                            cloudProvider = CloudProvider.SUPABASE
+                                            supabaseUrl = repository.prefs.supabaseUrl
+                                            supabaseAnonKey = repository.prefs.supabaseAnonKey
+                                            user = auth.user
+                                            isLoggedIn = true
+                                            lastSyncTime = repository.prefs.lastSyncTime
+                                            settingsStatus = "ورود به Supabase موفق بود! همگام‌سازی شروع شد..."
+                                            triggerSync(silent = false)
+                                        },
+                                        onFailure = { settingsStatus = "خطا در ورود: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onRegisterSupabase = { url, anonKey, name, email, pass ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.registerSupabase(url, anonKey, name, email, pass)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { signUp ->
+                                            cloudProvider = CloudProvider.SUPABASE
+                                            supabaseUrl = repository.prefs.supabaseUrl
+                                            supabaseAnonKey = repository.prefs.supabaseAnonKey
+                                            if (signUp.session != null) {
+                                                user = UserProfile(0L, signUp.session.name, signUp.session.email)
+                                                isLoggedIn = true
+                                                lastSyncTime = repository.prefs.lastSyncTime
+                                                settingsStatus = "حساب ابری Supabase ساخته شد! همگام‌سازی شروع شد..."
+                                                triggerSync(silent = false)
+                                            } else {
+                                                settingsStatus = "ثبت‌نام انجام شد! ایمیل تأیید برای شما ارسال شد؛ پس از تأیید ایمیل وارد شوید (یا در تنظیمات Auth گزینه Confirm email را خاموش کنید)."
+                                            }
+                                        },
+                                        onFailure = { settingsStatus = "خطا در ساخت حساب: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onCopySupabaseSql = {
+                                val sql = repository.loadBundledSupabaseSql()
+                                if (sql.isNotBlank()) {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("sarvak_supabase_schema.sql", sql))
+                                    Toast.makeText(context, "کد SQL کپی شد! در SQL Editor سوپابیس Paste و Run کنید.", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onShareSupabaseSql = {
+                                val sql = repository.loadBundledSupabaseSql()
+                                if (sql.isNotBlank()) PhoneUtils.shareText(context, sql)
                             },
                             onLogout = {
                                 scope.launch {
