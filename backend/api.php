@@ -211,25 +211,76 @@ try {
         exit;
     }
 
-    // -------- ایمپورت یادداشت‌های اپل (ZIP رسمی privacy.apple.com یا HTML/TXT/MD یا متن کپی‌شده) --------
-    if ($action === 'import_apple') {
+    // -------- ایمپورت یادداشت‌های اپل (privacy.apple.com) و گوگل کیپ (takeout.google.com) --------
+    if ($action === 'import_apple' || $action === 'import_google') {
+        $isGoogle = ($action === 'import_google') || (($_POST['source'] ?? '') === 'google');
         $now = sarvak_now_ms();
         $contactUuid = trim((string)($_POST['contact_uuid'] ?? ''));
         if ($contactUuid === '') {
-            $contactUuid = 'apple-notes-import';
-            sarvak_upsert_contact($pdo, $userId, [
-                'uuid' => $contactUuid,
-                'name' => 'یادداشت‌های اپل (iCloud)',
-                'phone' => '',
-                'company' => 'ایمپورت‌شده از سایت اپل',
-                'tags' => 'اپل، نوت',
-                'summary_note' => 'یادداشت‌های منتقل‌شده از Apple Notes / privacy.apple.com',
-                'is_pinned' => true,
-                'avatar_color' => 0,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ], $now);
+            if ($isGoogle) {
+                $contactUuid = 'google-keep-import';
+                sarvak_upsert_contact($pdo, $userId, [
+                    'uuid' => $contactUuid,
+                    'name' => 'یادداشت‌های گوگل (Keep)',
+                    'phone' => '',
+                    'company' => 'ایمپورت‌شده از Google Keep',
+                    'tags' => 'گوگل، کیپ، نوت',
+                    'summary_note' => 'یادداشت‌های منتقل‌شده از Google Keep / takeout.google.com',
+                    'is_pinned' => true,
+                    'avatar_color' => 2,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], $now);
+            } else {
+                $contactUuid = 'apple-notes-import';
+                sarvak_upsert_contact($pdo, $userId, [
+                    'uuid' => $contactUuid,
+                    'name' => 'یادداشت‌های اپل (iCloud)',
+                    'phone' => '',
+                    'company' => 'ایمپورت‌شده از سایت اپل',
+                    'tags' => 'اپل، نوت',
+                    'summary_note' => 'یادداشت‌های منتقل‌شده از Apple Notes / privacy.apple.com',
+                    'is_pinned' => true,
+                    'avatar_color' => 0,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], $now);
+            }
         }
+
+        $parseKeepJson = function (string $rawJson): ?array {
+            $obj = json_decode($rawJson, true);
+            if (!is_array($obj) || !empty($obj['isTrashed'])) return null;
+            $parts = [];
+            $title = trim((string)($obj['title'] ?? ''));
+            $textContent = trim((string)($obj['textContent'] ?? ''));
+            if ($title !== '') $parts[] = $title;
+            if ($textContent !== '') $parts[] = $textContent;
+            if (!empty($obj['listContent']) && is_array($obj['listContent'])) {
+                $lines = [];
+                foreach ($obj['listContent'] as $it) {
+                    if (!is_array($it)) continue;
+                    $t = trim((string)($it['text'] ?? ''));
+                    if ($t === '') continue;
+                    $lines[] = (!empty($it['isChecked']) ? '☑ ' : '☐ ') . $t;
+                }
+                if ($lines) $parts[] = implode("\n", $lines);
+            }
+            if (!empty($obj['labels']) && is_array($obj['labels'])) {
+                $tags = [];
+                foreach ($obj['labels'] as $lbl) {
+                    $ln = trim((string)($lbl['name'] ?? ''));
+                    if ($ln !== '') $tags[] = '#' . str_replace(' ', '_', $ln);
+                }
+                if ($tags) $parts[] = "\n" . implode(' ', $tags);
+            }
+            $body = trim(implode("\n", $parts));
+            if ($body === '') return null;
+            $ts = null;
+            if (!empty($obj['userEditedTimestampUsec'])) $ts = (int)($obj['userEditedTimestampUsec'] / 1000);
+            elseif (!empty($obj['createdTimestampUsec'])) $ts = (int)($obj['createdTimestampUsec'] / 1000);
+            return ['content' => $body, 'created_at' => $ts];
+        };
 
         $importedNotes = 0;
         $importedMedia = 0;
@@ -264,19 +315,39 @@ try {
                 if ($zip->open($tmp) === true) {
                     $userDir = sarvak_ensure_uploads_dir($userId);
                     $idx = 0;
+                    $jsonBaseNames = [];
+                    $htmlFallbacks = [];
                     for ($i = 0; $i < $zip->numFiles; $i++) {
                         $entryName = $zip->getNameIndex($i);
                         if (!$entryName || str_ends_with($entryName, '/') || str_contains($entryName, '__MACOSX')) {
                             continue;
                         }
                         $innerExt = strtolower(pathinfo($entryName, PATHINFO_EXTENSION));
+                        $baseTitle = pathinfo($entryName, PATHINFO_FILENAME);
                         $raw = $zip->getFromIndex($i);
                         if ($raw === false) continue;
 
-                        if (in_array($innerExt, ['html', 'htm', 'txt', 'md'], true)) {
-                            $text = in_array($innerExt, ['html', 'htm'], true) ? sarvak_html_to_text($raw) : trim($raw);
+                        if ($innerExt === 'json') {
+                            $parsed = $parseKeepJson($raw);
+                            if ($parsed !== null) {
+                                $ts = $parsed['created_at'] ?: ($now + $idx);
+                                sarvak_upsert_entry($pdo, $userId, [
+                                    'uuid' => sarvak_uuid(),
+                                    'contact_uuid' => $contactUuid,
+                                    'type' => 'note',
+                                    'content' => $parsed['content'],
+                                    'created_at' => $ts,
+                                    'updated_at' => $now + $idx,
+                                ], $now + $idx);
+                                $jsonBaseNames[$baseTitle] = true;
+                                $importedNotes++;
+                                $idx++;
+                            }
+                        } elseif (in_array($innerExt, ['html', 'htm'], true)) {
+                            $htmlFallbacks[] = [$baseTitle, $raw];
+                        } elseif (in_array($innerExt, ['txt', 'md'], true)) {
+                            $text = trim($raw);
                             if ($text === '') continue;
-                            $baseTitle = pathinfo($entryName, PATHINFO_FILENAME);
                             if ($baseTitle !== '' && !str_starts_with($text, $baseTitle)) {
                                 $text = $baseTitle . "\n" . $text;
                             }
@@ -315,9 +386,41 @@ try {
                             $idx++;
                         }
                     }
+                    foreach ($htmlFallbacks as [$baseTitle, $rawHtml]) {
+                        if (isset($jsonBaseNames[$baseTitle])) continue;
+                        $text = sarvak_html_to_text($rawHtml);
+                        if ($text === '') continue;
+                        if ($baseTitle !== '' && !str_starts_with($text, $baseTitle)) {
+                            $text = $baseTitle . "\n" . $text;
+                        }
+                        sarvak_upsert_entry($pdo, $userId, [
+                            'uuid' => sarvak_uuid(),
+                            'contact_uuid' => $contactUuid,
+                            'type' => 'note',
+                            'content' => $text,
+                            'created_at' => $now + $idx,
+                            'updated_at' => $now + $idx,
+                        ], $now + $idx);
+                        $importedNotes++;
+                        $idx++;
+                    }
                     $zip->close();
                 } else {
                     sarvak_json(['ok' => false, 'error' => 'باز کردن فایل ZIP ناموفق بود.'], 422);
+                }
+            } elseif ($ext === 'json') {
+                $parsed = $parseKeepJson(file_get_contents($tmp) ?: '');
+                if ($parsed !== null) {
+                    $ts = $parsed['created_at'] ?: $now;
+                    sarvak_upsert_entry($pdo, $userId, [
+                        'uuid' => sarvak_uuid(),
+                        'contact_uuid' => $contactUuid,
+                        'type' => 'note',
+                        'content' => $parsed['content'],
+                        'created_at' => $ts,
+                        'updated_at' => $now,
+                    ], $now);
+                    $importedNotes++;
                 }
             } elseif (in_array($ext, ['html', 'htm', 'txt', 'md'], true)) {
                 $raw = file_get_contents($tmp) ?: '';
@@ -334,7 +437,7 @@ try {
                     $importedNotes++;
                 }
             } else {
-                sarvak_json(['ok' => false, 'error' => 'فرمت مجاز ایمپورت: ZIP (خروجی اپل)، HTML، TXT یا MD'], 415);
+                sarvak_json(['ok' => false, 'error' => 'فرمت مجاز ایمپورت: ZIP، JSON، HTML، TXT یا MD'], 415);
             }
         }
 

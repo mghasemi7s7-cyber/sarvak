@@ -265,19 +265,25 @@ button:active{transform:scale(0.96);}
 
 <div id="importModal" class="modal-bg hidden" onclick="if(event.target===this)closeImportModal()">
   <div class="modal">
-    <h3 style="margin:0 0 8px;">ایمپورت یادداشت‌ها از سایت اپل</h3>
-    <p style="font-size:13px;line-height:1.8;color:var(--muted);margin:0 0 14px;">
-      اپل API عمومی برای ورود مستقیم با رمز Apple ID ارائه نمی‌دهد. برای انتقال واقعی و امن:
-      <br>۱. وارد سایت رسمی <a href="https://privacy.apple.com" target="_blank" style="color:var(--accent);">privacy.apple.com</a> شوید ← <b>Request a copy of your data</b> ← گزینه <b>iCloud Notes</b> را انتخاب کنید.
-      <br>۲. فایل <b>.zip</b> ارسال‌شده از طرف اپل (یا فایل‌های HTML / TXT) را این‌جا آپلود کنید، یا متن یادداشت‌ها را از <a href="https://www.icloud.com/notes" target="_blank" style="color:var(--accent);">icloud.com/notes</a> کپی و پایین Paste کنید.
+    <h3 style="margin:0 0 8px;">ایمپورت یادداشت‌ها (Apple Notes / Google Keep)</h3>
+    <div class="field">
+      <label>منبع یادداشت‌ها</label>
+      <select id="importSource" style="width:100%;padding:10px;border:0.5px solid var(--sep);border-radius:10px;background:var(--bg);font-size:14px;">
+        <option value="apple">Apple Notes (privacy.apple.com / icloud.com)</option>
+        <option value="google">Google Keep — گوگل نوت (takeout.google.com / keep.google.com)</option>
+      </select>
+    </div>
+    <p style="font-size:13px;line-height:1.8;color:var(--muted);margin:0 0 12px;">
+      <b>اپل:</b> از <a href="https://privacy.apple.com" target="_blank" style="color:var(--accent);">privacy.apple.com</a> فایل ZIP بگیرید یا از <a href="https://www.icloud.com/notes" target="_blank" style="color:var(--accent);">icloud.com/notes</a> کپی کنید.
+      <br><b>گوگل کیپ:</b> از <a href="https://takeout.google.com" target="_blank" style="color:var(--accent);">takeout.google.com</a> فقط گزینه <b>Keep</b> را خروجی ZIP بگیرید (پشتیبانی از JSON، چک‌لیست، برچسب، تاریخ، عکس و ویس).
     </p>
     <div class="field">
-      <label>آپلود فایل ZIP خروجی اپل (یا HTML / TXT / MD)</label>
-      <input type="file" id="appleFile" accept=".zip,.html,.htm,.txt,.md">
+      <label>آپلود فایل ZIP / JSON / HTML / TXT / MD</label>
+      <input type="file" id="appleFile" accept=".zip,.json,.html,.htm,.txt,.md">
     </div>
     <div class="field">
-      <label>یا Paste سریع متن از icloud.com/notes (با --- یادداشت‌ها را جدا کنید)</label>
-      <textarea id="applePaste" rows="4" placeholder="متن یادداشت‌های اپل را این‌جا Paste کنید..."></textarea>
+      <label>یا Paste سریع متن (با --- یادداشت‌ها را جدا کنید)</label>
+      <textarea id="applePaste" rows="4" placeholder="متن یادداشت‌ها را این‌جا Paste کنید..."></textarea>
     </div>
     <div id="importStatus" style="font-size:13px;margin-bottom:8px;"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -532,17 +538,35 @@ function renderComposerTypes(){
     `<button class="tag-btn ${state.compType===k?'active':''}" onclick="state.compType='${k}';renderComposerTypes();">${v}</button>`
   ).join('');
   compExtras.innerHTML=state.compType==='deal'
-    ? `<input id="compAmount" type="number" dir="ltr" placeholder="مبلغ معامله (تومان)" style="border:none;border-radius:10px;background:var(--surface);padding:7px 11px;font-size:13px;width:210px;">` : '';
+    ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+         <select id="compDealKind" style="border:none;border-radius:10px;background:var(--surface);padding:7px 10px;font-size:13px;">
+           <option value="فروش / دریافت">فروش / دریافت</option>
+           <option value="خرید / پرداخت">خرید / پرداخت</option>
+           <option value="پیش‌فاکتور / مذاکره">پیش‌فاکتور / مذاکره</option>
+         </select>
+         <input id="compAmount" type="number" dir="ltr" placeholder="مبلغ معامله (تومان)" oninput="const p=document.getElementById('amtPreview');if(p)p.textContent=this.value?Number(this.value).toLocaleString('fa-IR')+' تومان':'';" style="border:none;border-radius:10px;background:var(--surface);padding:7px 11px;font-size:13px;width:200px;">
+         <span id="amtPreview" style="font-size:12px;color:var(--purple);font-weight:700;"></span>
+       </div>` : '';
+  compText.placeholder = state.compType==='deal' ? 'شرح معامله (اختیاری)...' : 'یادداشت جدید...';
 }
 
 async function saveEntry(alsoSms, mediaInfo=null){
   if(!activeContact) return;
-  const text=compText.value.trim() || (mediaInfo ? (mediaInfo.media_type==='audio'?'یادداشت صوتی':'تصویر پیوست‌شده') : '');
-  if(!text) return;
   const amtEl=document.getElementById('compAmount');
+  const kindEl=document.getElementById('compDealKind');
+  const rawAmt = amtEl && amtEl.value ? Number(amtEl.value) : null;
+  let text=compText.value.trim();
+  if(!text && state.compType==='deal' && rawAmt && rawAmt>0){
+    text=`${kindEl?.value||'فروش / دریافت'} — ${rawAmt.toLocaleString('fa-IR')} تومان`;
+  } else if(text && state.compType==='deal' && kindEl?.value){
+    text=`${kindEl.value}\n${text}`;
+  } else if(!text && mediaInfo){
+    text = mediaInfo.media_type==='audio'?'یادداشت صوتی':'تصویر پیوست‌شده';
+  }
+  if(!text) return;
   const payload={
     contact_uuid:activeContact.uuid, type:state.compType, content:text,
-    amount: amtEl&&amtEl.value ? Number(amtEl.value) : null,
+    amount: rawAmt,
     sent_via_sms: alsoSms, sms_status: alsoSms?'sent':'none', sms_sent_at: alsoSms?Date.now():null,
     sms_phone: alsoSms?(activeContact.phone||null):null,
     media_type: mediaInfo?.media_type||null,
@@ -552,6 +576,7 @@ async function saveEntry(alsoSms, mediaInfo=null){
   };
   const data=await api('entry_save',{method:'POST',body:payload});
   compText.value=''; if(amtEl) amtEl.value='';
+  const prev=document.getElementById('amtPreview'); if(prev) prev.textContent='';
   state.entries.push(data.entry);
   renderTimeline(); loadContacts();
   if(alsoSms && activeContact.phone) window.location.href=`sms:${encodeURIComponent(activeContact.phone)}?body=${encodeURIComponent(text)}`;
@@ -603,14 +628,16 @@ async function deleteActiveContact(){ const u=cUuid.value; if(!u||!confirm('مخ
 function openImportModal(){ importStatus.textContent=''; importModal.classList.remove('hidden'); }
 function closeImportModal(){ importModal.classList.add('hidden'); }
 async function runAppleImport(){
+  const src=document.getElementById('importSource')?.value || 'apple';
   const fd=new FormData();
+  fd.append('source', src);
   const f=appleFile.files?.[0];
   if(f) fd.append('file',f);
   if(applePaste.value.trim()) fd.append('pasted_text',applePaste.value.trim());
-  if(!f && !applePaste.value.trim()){ importStatus.textContent='لطفاً فایل ZIP/HTML/TXT انتخاب کنید یا متن Paste نمایید.'; return; }
+  if(!f && !applePaste.value.trim()){ importStatus.textContent='لطفاً فایل ZIP/JSON/HTML/TXT انتخاب کنید یا متن Paste نمایید.'; return; }
   importStatus.textContent='در حال ایمپورت...';
   try {
-    const res=await api('import_apple',{method:'POST',body:fd,isForm:true});
+    const res=await api(src==='google'?'import_google':'import_apple',{method:'POST',body:fd,isForm:true});
     importStatus.textContent=`انجام شد! ${res.imported_notes} یادداشت و ${res.imported_media} فایل رسانه ایمپورت شد.`;
     appleFile.value=''; applePaste.value='';
     await loadContacts();

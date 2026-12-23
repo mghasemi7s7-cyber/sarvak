@@ -148,49 +148,76 @@ class SarvakDatabase(context: Context) :
 
     fun getContactSummaries(): List<ContactSummary> {
         val contacts = getAllContacts(includeDeleted = false)
-        val result = mutableListOf<ContactSummary>()
+        if (contacts.isEmpty()) return emptyList()
+
         val db = readableDatabase
-        for (contact in contacts) {
-            var lastEntry: EntryEntity? = null
-            db.rawQuery(
-                "SELECT * FROM entries WHERE contact_uuid = ? AND is_deleted = 0 ORDER BY created_at DESC LIMIT 1",
-                arrayOf(contact.uuid)
-            ).use { c ->
-                if (c.moveToFirst()) lastEntry = readEntry(c)
+        val lastEntriesMap = mutableMapOf<String, EntryEntity>()
+        val openActionsMap = mutableMapOf<String, Int>()
+        val dealsMap = mutableMapOf<String, Int>()
+        val smsMap = mutableMapOf<String, Int>()
+        val mediaMap = mutableMapOf<String, Int>()
+        val totalMap = mutableMapOf<String, Int>()
+
+        // یک کوئری تجمیعی سریع به جای ۵ کوئری برای هر مخاطب
+        db.rawQuery(
+            """
+            SELECT contact_uuid,
+                   COUNT(*) AS total_cnt,
+                   SUM(CASE WHEN type = 'action' AND is_done = 0 THEN 1 ELSE 0 END) AS open_cnt,
+                   SUM(CASE WHEN type = 'deal' THEN 1 ELSE 0 END) AS deal_cnt,
+                   SUM(CASE WHEN sent_via_sms = 1 AND sms_status IN ('sent','opened') THEN 1 ELSE 0 END) AS sms_cnt,
+                   SUM(CASE WHEN media_type IN ('image','audio') THEN 1 ELSE 0 END) AS media_cnt
+            FROM entries
+            WHERE is_deleted = 0
+            GROUP BY contact_uuid
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val cu = c.getString(0) ?: continue
+                totalMap[cu] = c.getInt(1)
+                openActionsMap[cu] = c.getInt(2)
+                dealsMap[cu] = c.getInt(3)
+                smsMap[cu] = c.getInt(4)
+                mediaMap[cu] = c.getInt(5)
             }
-            val openActions = queryInt(
-                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND type = 'action' AND is_done = 0",
-                arrayOf(contact.uuid)
-            )
-            val dealsCount = queryInt(
-                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND type = 'deal'",
-                arrayOf(contact.uuid)
-            )
-            val smsCount = queryInt(
-                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')",
-                arrayOf(contact.uuid)
-            )
-            val mediaCount = queryInt(
-                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0 AND media_type IN ('image','audio')",
-                arrayOf(contact.uuid)
-            )
-            val totalEntries = queryInt(
-                "SELECT COUNT(*) FROM entries WHERE contact_uuid = ? AND is_deleted = 0",
-                arrayOf(contact.uuid)
-            )
-            result.add(
-                ContactSummary(
-                    contact = contact,
-                    lastEntry = lastEntry,
-                    openActionsCount = openActions,
-                    dealsCount = dealsCount,
-                    smsCount = smsCount,
-                    mediaCount = mediaCount,
-                    totalEntriesCount = totalEntries
-                )
-            )
         }
-        return result.sortedWith(
+
+        // یک کوئری برای آخرین یادداشت هر مخاطب
+        db.rawQuery(
+            """
+            SELECT e.*
+            FROM entries e
+            INNER JOIN (
+                SELECT contact_uuid, MAX(created_at) AS max_ts
+                FROM entries
+                WHERE is_deleted = 0
+                GROUP BY contact_uuid
+            ) latest ON e.contact_uuid = latest.contact_uuid AND e.created_at = latest.max_ts
+            WHERE e.is_deleted = 0
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val entry = readEntry(c)
+                if (!lastEntriesMap.containsKey(entry.contactUuid)) {
+                    lastEntriesMap[entry.contactUuid] = entry
+                }
+            }
+        }
+
+        return contacts.map { contact ->
+            val cu = contact.uuid
+            ContactSummary(
+                contact = contact,
+                lastEntry = lastEntriesMap[cu],
+                openActionsCount = openActionsMap[cu] ?: 0,
+                dealsCount = dealsMap[cu] ?: 0,
+                smsCount = smsMap[cu] ?: 0,
+                mediaCount = mediaMap[cu] ?: 0,
+                totalEntriesCount = totalMap[cu] ?: 0
+            )
+        }.sortedWith(
             compareByDescending<ContactSummary> { it.contact.isPinned }
                 .thenByDescending { maxOf(it.lastEntry?.createdAt ?: 0L, it.contact.updatedAt) }
         )

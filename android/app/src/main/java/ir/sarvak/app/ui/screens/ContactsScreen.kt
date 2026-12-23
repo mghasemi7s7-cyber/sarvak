@@ -304,66 +304,136 @@ fun ContactsScreen(
                 }
             }
 
-            item {
-                AnimatedContent(
-                    targetState = isGridView,
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-                    label = "viewSwitch"
-                ) { grid ->
-                    if (filtered.isEmpty()) {
+            if (filtered.isEmpty()) {
+                item(key = "empty") {
+                    Surface(
+                        color = extra.cardBg,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("موردی پیدا نشد", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "با دکمه + پایین مخاطب جدید بسازید یا از آیکون بالای صفحه مخاطبین گوشی، یادداشت‌های اپل یا گوگل کیپ را وارد کنید.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.mutedText
+                            )
+                        }
+                    }
+                }
+            } else if (isGridView) {
+                item(key = "gallery_header") {
+                    Text(
+                        text = "نمای گالری",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+                val chunked = filtered.chunked(2)
+                items(
+                    count = chunked.size,
+                    key = { idx -> "grid_" + chunked[idx].first().contact.uuid }
+                ) { idx ->
+                    val pair = chunked[idx]
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { s ->
+                            AppleGalleryCard(
+                                summary = s,
+                                onClick = { onOpenContact(s.contact.uuid) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                if (pinnedList.isNotEmpty()) {
+                    item(key = "pin_header") {
+                        Text(
+                            text = "سنجاق‌شده‌ها",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                    items(
+                        count = pinnedList.size,
+                        key = { idx -> "pin_" + pinnedList[idx].contact.uuid }
+                    ) { idx ->
+                        val s = pinnedList[idx]
+                        val isFirst = idx == 0
+                        val isLast = idx == pinnedList.lastIndex
+                        val shape = RoundedCornerShape(
+                            topStart = if (isFirst) 14.dp else 0.dp,
+                            topEnd = if (isFirst) 14.dp else 0.dp,
+                            bottomStart = if (isLast) 14.dp else 0.dp,
+                            bottomEnd = if (isLast) 14.dp else 0.dp
+                        )
                         Surface(
                             color = extra.cardBg,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = shape,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("موردی پیدا نشد", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "با دکمه + پایین مخاطب جدید بسازید یا از آیکون بالای صفحه مخاطبین گوشی و یادداشت‌های اپل را وارد کنید.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extra.mutedText
+                            Column {
+                                AppleContactListRow(
+                                    summary = s,
+                                    onClick = { onOpenContact(s.contact.uuid) }
                                 )
-                            }
-                        }
-                    } else if (grid) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "نمای گالری",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                            filtered.chunked(2).forEach { pair ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pair.forEach { s ->
-                                        AppleGalleryCard(
-                                            summary = s,
-                                            onClick = { onOpenContact(s.contact.uuid) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                if (!isLast) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = extra.hairline,
+                                        modifier = Modifier.padding(start = 64.dp)
+                                    )
                                 }
                             }
                         }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            if (pinnedList.isNotEmpty()) {
-                                AppleInsetGroupSection(
-                                    title = "سنجاق‌شده‌ها",
-                                    items = pinnedList,
-                                    onOpenContact = onOpenContact
+                    }
+                }
+
+                if (regularList.isNotEmpty()) {
+                    item(key = "reg_header") {
+                        Text(
+                            text = if (pinnedList.isNotEmpty()) "همه مخاطبان" else "یادداشت‌های مخاطبان",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = if (pinnedList.isNotEmpty()) 10.dp else 4.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(
+                        count = regularList.size,
+                        key = { idx -> "reg_" + regularList[idx].contact.uuid }
+                    ) { idx ->
+                        val s = regularList[idx]
+                        val isFirst = idx == 0
+                        val isLast = idx == regularList.lastIndex
+                        val shape = RoundedCornerShape(
+                            topStart = if (isFirst) 14.dp else 0.dp,
+                            topEnd = if (isFirst) 14.dp else 0.dp,
+                            bottomStart = if (isLast) 14.dp else 0.dp,
+                            bottomEnd = if (isLast) 14.dp else 0.dp
+                        )
+                        Surface(
+                            color = extra.cardBg,
+                            shape = shape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                AppleContactListRow(
+                                    summary = s,
+                                    onClick = { onOpenContact(s.contact.uuid) }
                                 )
-                            }
-                            if (regularList.isNotEmpty()) {
-                                AppleInsetGroupSection(
-                                    title = if (pinnedList.isNotEmpty()) "همه مخاطبان" else "یادداشت‌های مخاطبان",
-                                    items = regularList,
-                                    onOpenContact = onOpenContact
-                                )
+                                if (!isLast) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = extra.hairline,
+                                        modifier = Modifier.padding(start = 64.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -396,44 +466,6 @@ fun ContactsScreen(
                         tint = extra.note,
                         modifier = Modifier.size(28.dp)
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppleInsetGroupSection(
-    title: String,
-    items: List<ContactSummary>,
-    onOpenContact: (String) -> Unit
-) {
-    val extra = LocalSarvakColors.current
-    Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
-        )
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = extra.cardBg,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                items.forEachIndexed { index, s ->
-                    AppleContactListRow(
-                        summary = s,
-                        onClick = { onOpenContact(s.contact.uuid) }
-                    )
-                    if (index < items.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = extra.hairline,
-                            modifier = Modifier.padding(start = 64.dp)
-                        )
-                    }
                 }
             }
         }

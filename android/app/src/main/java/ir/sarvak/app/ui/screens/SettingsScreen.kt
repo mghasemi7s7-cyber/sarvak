@@ -94,8 +94,8 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.note)
                 Column {
-                    Text("ایمپورت یادداشت‌های اپل (iCloud)", style = MaterialTheme.typography.titleMedium)
-                    Text("انتقال از privacy.apple.com یا icloud.com/notes", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                    Text("ایمپورت یادداشت‌ها (اپل / گوگل کیپ)", style = MaterialTheme.typography.titleMedium)
+                    Text("انتقال از privacy.apple.com یا takeout.google.com", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -105,7 +105,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("باز کردن ابزار ایمپورت اپل")
+                Text("باز کردن ابزار ایمپورت (اپل و گوگل)")
             }
         }
 
@@ -265,9 +265,9 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۲.۰.۰", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۲.۱.۰", style = MaterialTheme.typography.titleMedium)
             Text(
-                "طراحی و انیمیشن‌های منطبق با Apple Notes، تایم‌لاین خصوصی مخاطبان، ضبط ویس، پیوست عکس، ایمپورت یادداشت‌های اپل و همگام‌سازی با هاست اشتراکی ایران.",
+                "طراحی منطبق با Apple Notes، تایم‌لاین خصوصی مخاطبان، ضبط ویس، پیوست عکس، ثبت کامل معامله، ایمپورت یادداشت‌های اپل و گوگل کیپ و همگام‌سازی با هاست اشتراکی ایران.",
                 style = MaterialTheme.typography.bodySmall,
                 color = extra.mutedText
             )

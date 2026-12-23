@@ -463,14 +463,17 @@ fun ContactEditorSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppleNotesImportSheet(
+fun NotesImportSheet(
     onDismiss: () -> Unit,
-    onPickFile: () -> Unit,
-    onImportPastedText: (String) -> Unit
+    onPickAppleFile: () -> Unit,
+    onImportAppleText: (String) -> Unit,
+    onPickGoogleKeepFile: () -> Unit,
+    onImportGoogleKeepText: (String) -> Unit
 ) {
     val context = LocalContext.current
     val extra = LocalSarvakColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isGoogleTab by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
 
     ModalBottomSheet(
@@ -491,74 +494,149 @@ fun AppleNotesImportSheet(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(extra.note),
+                        .background(if (isGoogleTab) extra.feedback else extra.note),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
-                Text("ایمپورت یادداشت‌ها از سایت اپل", style = MaterialTheme.typography.titleLarge)
+                Text("ایمپورت یادداشت‌ها", style = MaterialTheme.typography.titleLarge)
             }
 
-            Surface(color = extra.groupedBg, shape = RoundedCornerShape(12.dp)) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "اپل API عمومی برای ورود مستقیم با رمز Apple ID ارائه نمی‌دهد؛ اما با ۲ روش رسمی زیر می‌توانید تمام یادداشت‌ها (و حتی عکس‌ها و ویس‌ها) را منتقل کنید:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.mutedText
-                    )
-                    Text(
-                        "روش ۱ (رسمی و کامل): در سایت privacy.apple.com وارد شوید ← Request a copy of your data ← iCloud Notes را بزنید و فایل ZIP ارسال‌شده توسط اپل را اینجا انتخاب کنید.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "روش ۲ (سریع از icloud.com/notes): متن یادداشت‌ها را کپی کرده و در کادر پایین Paste کنید (برای جدا کردن چند یادداشت، بین آن‌ها --- بگذارید).",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://privacy.apple.com")))
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("privacy.apple.com", maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.icloud.com/notes")))
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("icloud.com/notes", maxLines = 1)
-                }
-            }
-
-            Button(
-                onClick = onPickFile,
-                colors = ButtonDefaults.buttonColors(containerColor = extra.note),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            // انتخاب منبع: اپل نوت یا گوگل کیپ
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(extra.searchBg)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("انتخاب فایل ZIP / HTML / TXT اپل")
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (!isGoogleTab) extra.cardBg else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { isGoogleTab = false }
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Apple Notes",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (!isGoogleTab) MaterialTheme.colorScheme.onSurface else extra.mutedText
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isGoogleTab) extra.cardBg else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { isGoogleTab = true }
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Google Keep (گوگل نوت)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isGoogleTab) MaterialTheme.colorScheme.onSurface else extra.mutedText
+                        )
+                    }
+                }
+            }
+
+            if (!isGoogleTab) {
+                Surface(color = extra.groupedBg, shape = RoundedCornerShape(12.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "روش ۱ (رسمی از سایت اپل): در privacy.apple.com وارد شوید ← Request a copy of your data ← iCloud Notes و فایل ZIP ارسال‌شده را اینجا انتخاب کنید.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "روش ۲ (سریع): از icloud.com/notes متن‌ها را کپی و پایین Paste کنید (با --- جدا کنید).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://privacy.apple.com"))) } },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("privacy.apple.com", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.icloud.com/notes"))) } },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("icloud.com/notes", maxLines = 1)
+                    }
+                }
+
+                Button(
+                    onClick = onPickAppleFile,
+                    colors = ButtonDefaults.buttonColors(containerColor = extra.note),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("انتخاب فایل ZIP / HTML / TXT اپل")
+                }
+            } else {
+                Surface(color = extra.groupedBg, shape = RoundedCornerShape(12.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "روش ۱ (رسمی از Google Takeout): وارد takeout.google.com شوید، فقط گزینه Keep را تیک بزنید و فایل ZIP خروجی گوگل را اینجا انتخاب کنید (پشتیبانی کامل از عنوان، چک‌لیست، برچسب، تاریخ، عکس و ویس).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "روش ۲ (سریع): از keep.google.com یا اپ Google Keep متن یادداشت‌ها را کپی و پایین Paste کنید (با --- جدا کنید).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.mutedText
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://takeout.google.com"))) } },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("takeout.google.com", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://keep.google.com"))) } },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("keep.google.com", maxLines = 1)
+                    }
+                }
+
+                Button(
+                    onClick = onPickGoogleKeepFile,
+                    colors = ButtonDefaults.buttonColors(containerColor = extra.feedback),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("انتخاب فایل ZIP / JSON / HTML گوگل کیپ")
+                }
             }
 
             OutlinedTextField(
                 value = pastedText,
                 onValueChange = { pastedText = it },
-                label = { Text("یا Paste سریع متن از icloud.com/notes") },
+                label = { Text(if (isGoogleTab) "یا Paste سریع از Google Keep" else "یا Paste سریع از icloud.com/notes") },
                 placeholder = { Text("یادداشت اول...\n---\nیادداشت دوم...") },
                 minLines = 3,
                 maxLines = 6,
@@ -569,7 +647,7 @@ fun AppleNotesImportSheet(
             Button(
                 onClick = {
                     if (pastedText.isNotBlank()) {
-                        onImportPastedText(pastedText)
+                        if (isGoogleTab) onImportGoogleKeepText(pastedText) else onImportAppleText(pastedText)
                         pastedText = ""
                     }
                 },
@@ -577,7 +655,7 @@ fun AppleNotesImportSheet(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("ایمپورت متن Paste‌شده به سروک")
+                Text(if (isGoogleTab) "ایمپورت متن به پوشه گوگل کیپ" else "ایمپورت متن به پوشه اپل")
             }
         }
     }

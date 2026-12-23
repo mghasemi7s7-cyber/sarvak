@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -39,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -54,14 +58,12 @@ import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.data.repo.SarvakRepository
-import ir.sarvak.app.ui.components.AppleNotesImportSheet
 import ir.sarvak.app.ui.components.ContactEditorSheet
+import ir.sarvak.app.ui.components.NotesImportSheet
 import ir.sarvak.app.ui.screens.ContactsScreen
 import ir.sarvak.app.ui.screens.OverviewScreen
 import ir.sarvak.app.ui.screens.SettingsScreen
 import ir.sarvak.app.ui.screens.TimelineScreen
-import ir.sarvak.app.ui.theme.IosSpringFloat
-import ir.sarvak.app.ui.theme.IosSpringOffset
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
@@ -83,6 +85,7 @@ fun SarvakMain(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val extra = LocalSarvakColors.current
 
     var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
@@ -93,6 +96,7 @@ fun SarvakMain(
 
     var activeContactUuid by remember { mutableStateOf<String?>(null) }
     var activeContact by remember { mutableStateOf<ContactEntity?>(null) }
+    var lastDisplayedContact by remember { mutableStateOf<ContactEntity?>(null) }
     var timelineEntries by remember { mutableStateOf<List<EntryEntity>>(emptyList()) }
 
     var showContactSheet by remember { mutableStateOf(false) }
@@ -324,6 +328,27 @@ fun SarvakMain(
         }
     }
 
+    // انتخاب فایل ZIP / JSON / HTML / TXT یادداشت‌های Google Keep (Takeout)
+    val googleKeepFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = repository.importGoogleKeepFromUri(uri)
+            showAppleImportSheet = false
+            reloadAll()
+            activeContactUuid = res.contactUuid
+            activeContact = repository.getContact(res.contactUuid)
+            timelineEntries = repository.getEntriesForContact(res.contactUuid)
+            Toast.makeText(
+                context,
+                "${PersianDate.toPersianDigits(res.importedNotes.toString())} یادداشت و ${PersianDate.toPersianDigits(res.importedMedia.toString())} رسانه از گوگل کیپ ایمپورت شد.",
+                Toast.LENGTH_LONG
+            ).show()
+            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+        }
+    }
+
     LaunchedEffect(Unit) {
         repository.seedWelcomeSampleIfEmpty()
         reloadAll()
@@ -344,34 +369,206 @@ fun SarvakMain(
     }
 
     val isShowingTimeline = activeContactUuid != null && activeContact != null
-
-    if (isShowingTimeline) {
-        BackHandler {
-            voiceRecorder.stopAndDiscard()
-            isRecordingVoice = false
-            activeContactUuid = null
-            activeContact = null
-            showSmsConfirmBanner = false
-            pendingSmsEntryUuid = null
+    LaunchedEffect(activeContact) {
+        if (activeContact != null) {
+            lastDisplayedContact = activeContact
         }
     }
 
-    // انتقال‌های فنری دقیقاً شبیه Push/Pop در iOS Apple Notes (RTL)
-    AnimatedContent(
-        targetState = isShowingTimeline,
-        transitionSpec = {
-            if (targetState) {
-                (slideInHorizontally(animationSpec = IosSpringOffset) { -it } + fadeIn(IosSpringFloat)) togetherWith
-                    (slideOutHorizontally(animationSpec = IosSpringOffset) { it / 3 } + fadeOut(IosSpringFloat))
-            } else {
-                (slideInHorizontally(animationSpec = IosSpringOffset) { it / 3 } + fadeIn(IosSpringFloat)) togetherWith
-                    (slideOutHorizontally(animationSpec = IosSpringOffset) { -it } + fadeOut(IosSpringFloat))
+    fun closeTimeline() {
+        keyboard?.hide()
+        voiceRecorder.stopAndDiscard()
+        isRecordingVoice = false
+        activeContactUuid = null
+        activeContact = null
+        showSmsConfirmBanner = false
+        pendingSmsEntryUuid = null
+    }
+
+    if (isShowingTimeline) {
+        BackHandler { closeTimeline() }
+    }
+
+    // نگه داشتن صفحه اصلی در لایه زیرین و باز/بسته کردن تایم‌لاین با AnimatedVisibility بدون فریز و بدون Recompose دوگانه
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = extra.groupedBg,
+            bottomBar = {
+                androidx.compose.foundation.layout.Column {
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                    NavigationBar(containerColor = extra.cardBg) {
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.CONTACTS,
+                            onClick = { currentTab = MainTab.CONTACTS },
+                            icon = { Icon(Icons.Rounded.People, contentDescription = null) },
+                            label = { Text("مخاطبان") }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.OVERVIEW,
+                            onClick = {
+                                currentTab = MainTab.OVERVIEW
+                                scope.launch { reloadAll() }
+                            },
+                            icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+                            label = { Text("پیگیری‌ها") }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.SETTINGS,
+                            onClick = { currentTab = MainTab.SETTINGS },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            label = { Text("تنظیمات") }
+                        )
+                    }
+                }
             }
-        },
-        label = "iosNav"
-    ) { showTimeline ->
-        val currentContact = activeContact
-        if (showTimeline && currentContact != null) {
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                    label = "tabFade"
+                ) { tab ->
+                    when (tab) {
+                        MainTab.CONTACTS -> ContactsScreen(
+                            summaries = summaries,
+                            stats = stats,
+                            isSyncing = isSyncing,
+                            isCloudConnected = isLoggedIn,
+                            onOpenContact = { uuid ->
+                                scope.launch {
+                                    val loaded = repository.getContact(uuid)
+                                    val loadedEntries = repository.getEntriesForContact(uuid)
+                                    timelineEntries = loadedEntries
+                                    activeContact = loaded
+                                    activeContactUuid = uuid
+                                }
+                            },
+                            onAddContact = {
+                                editingContact = null
+                                showContactSheet = true
+                            },
+                            onImportPhoneContacts = { requestImportPhoneContacts() },
+                            onOpenAppleImport = { showAppleImportSheet = true },
+                            onSyncNow = { triggerSync(silent = false) }
+                        )
+
+                        MainTab.OVERVIEW -> OverviewScreen(
+                            stats = stats,
+                            activeTab = overviewTab,
+                            items = overviewItems,
+                            onTabChange = { t ->
+                                overviewTab = t
+                                scope.launch { overviewItems = repository.getOverviewItems(t) }
+                            },
+                            onOpenContact = { uuid ->
+                                scope.launch {
+                                    val loaded = repository.getContact(uuid)
+                                    val loadedEntries = repository.getEntriesForContact(uuid)
+                                    timelineEntries = loadedEntries
+                                    activeContact = loaded
+                                    activeContactUuid = uuid
+                                }
+                            },
+                            onToggleDone = { entry ->
+                                scope.launch {
+                                    repository.toggleEntryDone(entry)
+                                    reloadAll()
+                                    if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                                }
+                            }
+                        )
+
+                        MainTab.SETTINGS -> SettingsScreen(
+                            serverUrl = serverUrl,
+                            isLoggedIn = isLoggedIn,
+                            user = user,
+                            lastSyncTime = lastSyncTime,
+                            autoSync = autoSync,
+                            themeMode = themeMode,
+                            isBusy = isSyncing,
+                            statusMessage = settingsStatus,
+                            onTestServer = { url ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.testServer(url)
+                                    isSyncing = false
+                                    settingsStatus = res.fold(
+                                        onSuccess = { "اتصال به سرور با موفقیت برقرار شد!" },
+                                        onFailure = { "خطا در اتصال: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onLogin = { url, email, pass ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.login(url, email, pass)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { auth ->
+                                            serverUrl = repository.prefs.serverUrl
+                                            user = auth.user
+                                            isLoggedIn = true
+                                            settingsStatus = "ورود موفق! همگام‌سازی شروع شد..."
+                                            triggerSync(silent = false)
+                                        },
+                                        onFailure = { settingsStatus = "خطا در ورود: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onRegister = { url, name, email, pass ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.register(url, name, email, pass)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { auth ->
+                                            serverUrl = repository.prefs.serverUrl
+                                            user = auth.user
+                                            isLoggedIn = true
+                                            settingsStatus = "حساب کاربری ساخته شد!"
+                                            triggerSync(silent = false)
+                                        },
+                                        onFailure = { settingsStatus = "خطا در ساخت حساب: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onLogout = {
+                                scope.launch {
+                                    repository.logout()
+                                    isLoggedIn = false
+                                    user = UserProfile()
+                                    settingsStatus = "از حساب خارج شدید. اطلاعات گوشی شما همچنان محفوظ است."
+                                }
+                            },
+                            onSyncNow = { triggerSync(silent = false) },
+                            onAutoSyncChange = { enabled ->
+                                repository.prefs.autoSync = enabled
+                                autoSync = enabled
+                            },
+                            onImportPhoneContacts = { requestImportPhoneContacts() },
+                            onOpenAppleImport = { showAppleImportSheet = true },
+                            onThemeChange = onThemeChange,
+                            onExportBackup = {
+                                scope.launch {
+                                    PhoneUtils.shareText(context, repository.exportJsonBackup())
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = isShowingTimeline,
+            enter = slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(160))
+        ) {
+            val currentContact = activeContact ?: lastDisplayedContact ?: return@AnimatedVisibility
             val pendingConfirmEntry = if (showSmsConfirmBanner && pendingSmsEntryUuid != null) {
                 timelineEntries.firstOrNull { it.uuid == pendingSmsEntryUuid }
             } else null
@@ -382,14 +579,7 @@ fun SarvakMain(
                 pendingSmsConfirmEntry = pendingConfirmEntry,
                 isRecordingVoice = isRecordingVoice,
                 recordingSeconds = recordingSeconds,
-                onBack = {
-                    voiceRecorder.stopAndDiscard()
-                    isRecordingVoice = false
-                    activeContactUuid = null
-                    activeContact = null
-                    showSmsConfirmBanner = false
-                    pendingSmsEntryUuid = null
-                },
+                onBack = { closeTimeline() },
                 onTogglePin = {
                     scope.launch {
                         repository.saveContact(currentContact.copy(isPinned = !currentContact.isPinned))
@@ -520,174 +710,6 @@ fun SarvakMain(
                     voiceRecorder.stopAndDiscard()
                 }
             )
-        } else {
-            Scaffold(
-                containerColor = extra.groupedBg,
-                bottomBar = {
-                    androidx.compose.foundation.layout.Column {
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                        NavigationBar(containerColor = extra.cardBg) {
-                            NavigationBarItem(
-                                selected = currentTab == MainTab.CONTACTS,
-                                onClick = { currentTab = MainTab.CONTACTS },
-                                icon = { Icon(Icons.Rounded.People, contentDescription = null) },
-                                label = { Text("مخاطبان") }
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == MainTab.OVERVIEW,
-                                onClick = {
-                                    currentTab = MainTab.OVERVIEW
-                                    scope.launch { reloadAll() }
-                                },
-                                icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
-                                label = { Text("پیگیری‌ها") }
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == MainTab.SETTINGS,
-                                onClick = { currentTab = MainTab.SETTINGS },
-                                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                                label = { Text("تنظیمات") }
-                            )
-                        }
-                    }
-                }
-            ) { padding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                ) {
-                    AnimatedContent(
-                        targetState = currentTab,
-                        transitionSpec = { fadeIn(IosSpringFloat) togetherWith fadeOut(IosSpringFloat) },
-                        label = "tabFade"
-                    ) { tab ->
-                        when (tab) {
-                            MainTab.CONTACTS -> ContactsScreen(
-                                summaries = summaries,
-                                stats = stats,
-                                isSyncing = isSyncing,
-                                isCloudConnected = isLoggedIn,
-                                onOpenContact = { uuid ->
-                                    scope.launch {
-                                        activeContactUuid = uuid
-                                        activeContact = repository.getContact(uuid)
-                                        timelineEntries = repository.getEntriesForContact(uuid)
-                                    }
-                                },
-                                onAddContact = {
-                                    editingContact = null
-                                    showContactSheet = true
-                                },
-                                onImportPhoneContacts = { requestImportPhoneContacts() },
-                                onOpenAppleImport = { showAppleImportSheet = true },
-                                onSyncNow = { triggerSync(silent = false) }
-                            )
-
-                            MainTab.OVERVIEW -> OverviewScreen(
-                                stats = stats,
-                                activeTab = overviewTab,
-                                items = overviewItems,
-                                onTabChange = { t ->
-                                    overviewTab = t
-                                    scope.launch { overviewItems = repository.getOverviewItems(t) }
-                                },
-                                onOpenContact = { uuid ->
-                                    scope.launch {
-                                        activeContactUuid = uuid
-                                        activeContact = repository.getContact(uuid)
-                                        timelineEntries = repository.getEntriesForContact(uuid)
-                                    }
-                                },
-                                onToggleDone = { entry ->
-                                    scope.launch {
-                                        repository.toggleEntryDone(entry)
-                                        reloadAll()
-                                        if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
-                                    }
-                                }
-                            )
-
-                            MainTab.SETTINGS -> SettingsScreen(
-                                serverUrl = serverUrl,
-                                isLoggedIn = isLoggedIn,
-                                user = user,
-                                lastSyncTime = lastSyncTime,
-                                autoSync = autoSync,
-                                themeMode = themeMode,
-                                isBusy = isSyncing,
-                                statusMessage = settingsStatus,
-                                onTestServer = { url ->
-                                    scope.launch {
-                                        isSyncing = true
-                                        val res = repository.testServer(url)
-                                        isSyncing = false
-                                        settingsStatus = res.fold(
-                                            onSuccess = { "اتصال به سرور با موفقیت برقرار شد!" },
-                                            onFailure = { "خطا در اتصال: ${it.message}" }
-                                        )
-                                    }
-                                },
-                                onLogin = { url, email, pass ->
-                                    scope.launch {
-                                        isSyncing = true
-                                        val res = repository.login(url, email, pass)
-                                        isSyncing = false
-                                        res.fold(
-                                            onSuccess = { auth ->
-                                                serverUrl = repository.prefs.serverUrl
-                                                user = auth.user
-                                                isLoggedIn = true
-                                                settingsStatus = "ورود موفق! همگام‌سازی شروع شد..."
-                                                triggerSync(silent = false)
-                                            },
-                                            onFailure = { settingsStatus = "خطا در ورود: ${it.message}" }
-                                        )
-                                    }
-                                },
-                                onRegister = { url, name, email, pass ->
-                                    scope.launch {
-                                        isSyncing = true
-                                        val res = repository.register(url, name, email, pass)
-                                        isSyncing = false
-                                        res.fold(
-                                            onSuccess = { auth ->
-                                                serverUrl = repository.prefs.serverUrl
-                                                user = auth.user
-                                                isLoggedIn = true
-                                                settingsStatus = "حساب کاربری ساخته شد!"
-                                                triggerSync(silent = false)
-                                            },
-                                            onFailure = { settingsStatus = "خطا در ساخت حساب: ${it.message}" }
-                                        )
-                                    }
-                                },
-                                onLogout = {
-                                    scope.launch {
-                                        repository.logout()
-                                        isLoggedIn = false
-                                        user = UserProfile()
-                                        settingsStatus = "از حساب خارج شدید. اطلاعات گوشی شما همچنان محفوظ است."
-                                    }
-                                },
-                                onSyncNow = { triggerSync(silent = false) },
-                                onAutoSyncChange = { enabled ->
-                                    repository.prefs.autoSync = enabled
-                                    autoSync = enabled
-                                },
-                                onImportPhoneContacts = { requestImportPhoneContacts() },
-                                onOpenAppleImport = { showAppleImportSheet = true },
-                                onThemeChange = onThemeChange,
-                                onExportBackup = {
-                                    scope.launch {
-                                        PhoneUtils.shareText(context, repository.exportJsonBackup())
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -731,22 +753,43 @@ fun SarvakMain(
     }
 
     if (showAppleImportSheet) {
-        AppleNotesImportSheet(
+        NotesImportSheet(
             onDismiss = { showAppleImportSheet = false },
-            onPickFile = {
+            onPickAppleFile = {
                 appleFileLauncher.launch(arrayOf("application/zip", "text/html", "text/plain", "*/*"))
             },
-            onImportPastedText = { text ->
+            onImportAppleText = { text ->
                 scope.launch {
                     val res = repository.importAppleNotesFromText(text)
                     showAppleImportSheet = false
                     reloadAll()
-                    activeContactUuid = res.contactUuid
-                    activeContact = repository.getContact(res.contactUuid)
+                    val loaded = repository.getContact(res.contactUuid)
                     timelineEntries = repository.getEntriesForContact(res.contactUuid)
+                    activeContact = loaded
+                    activeContactUuid = res.contactUuid
                     Toast.makeText(
                         context,
-                        "${PersianDate.toPersianDigits(res.importedNotes.toString())} یادداشت از متن ایمپورت شد.",
+                        "${PersianDate.toPersianDigits(res.importedNotes.toString())} یادداشت از اپل ایمپورت شد.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                }
+            },
+            onPickGoogleKeepFile = {
+                googleKeepFileLauncher.launch(arrayOf("application/zip", "application/json", "text/html", "text/plain", "*/*"))
+            },
+            onImportGoogleKeepText = { text ->
+                scope.launch {
+                    val res = repository.importGoogleKeepFromText(text)
+                    showAppleImportSheet = false
+                    reloadAll()
+                    val loaded = repository.getContact(res.contactUuid)
+                    timelineEntries = repository.getEntriesForContact(res.contactUuid)
+                    activeContact = loaded
+                    activeContactUuid = res.contactUuid
+                    Toast.makeText(
+                        context,
+                        "${PersianDate.toPersianDigits(res.importedNotes.toString())} یادداشت از گوگل کیپ ایمپورت شد.",
                         Toast.LENGTH_LONG
                     ).show()
                     if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)

@@ -17,8 +17,10 @@ import ir.sarvak.app.data.model.SyncResult
 import ir.sarvak.app.data.remote.ApiClient
 import ir.sarvak.app.data.remote.AuthResponse
 import ir.sarvak.app.util.AppleNotesImporter
+import ir.sarvak.app.util.GoogleKeepImporter
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.ParsedAppleNote
+import ir.sarvak.app.util.ParsedImportedNote
 import ir.sarvak.app.util.PhoneUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -220,6 +222,68 @@ class SarvakRepository(private val context: Context) {
                     mediaName = p.mediaName,
                     mediaUploaded = false,
                     createdAt = now + idx,
+                    updatedAt = now + idx,
+                    needsSync = true
+                ),
+                markNeedsSync = true
+            )
+            if (p.mediaType != null) mediaCount++ else notesCount++
+        }
+        db.touchContactUpdated(contactUuid, now + parsed.size + 1)
+        return AppleImportResult(contactUuid, notesCount, mediaCount)
+    }
+
+    suspend fun importGoogleKeepFromUri(uri: Uri, targetContactUuid: String? = null): AppleImportResult =
+        withContext(Dispatchers.IO) {
+            val parsed = GoogleKeepImporter.parseFromUri(context, uri)
+            persistImportedGoogleKeep(parsed, targetContactUuid)
+        }
+
+    suspend fun importGoogleKeepFromText(rawText: String, targetContactUuid: String? = null): AppleImportResult =
+        withContext(Dispatchers.IO) {
+            val parsed = GoogleKeepImporter.parsePastedText(rawText)
+            persistImportedGoogleKeep(parsed, targetContactUuid)
+        }
+
+    private fun persistImportedGoogleKeep(
+        parsed: List<ParsedImportedNote>,
+        targetContactUuid: String?
+    ): AppleImportResult {
+        val now = System.currentTimeMillis()
+        val contactUuid = targetContactUuid ?: "google-keep-import"
+        if (targetContactUuid == null && db.getContactByUuid(contactUuid) == null) {
+            db.upsertContact(
+                ContactEntity(
+                    uuid = contactUuid,
+                    name = "یادداشت‌های گوگل (Keep)",
+                    phone = "",
+                    company = "ایمپورت‌شده از Google Keep",
+                    tags = "گوگل، کیپ، نوت",
+                    summaryNote = "یادداشت‌های منتقل‌شده از Google Keep / takeout.google.com",
+                    isPinned = true,
+                    avatarColor = 2,
+                    createdAt = now,
+                    updatedAt = now,
+                    needsSync = true
+                ),
+                markNeedsSync = true
+            )
+        }
+        var notesCount = 0
+        var mediaCount = 0
+        parsed.forEachIndexed { idx, p ->
+            val ts = p.createdAt ?: (now + idx)
+            db.upsertEntry(
+                EntryEntity(
+                    contactUuid = contactUuid,
+                    type = EntryType.NOTE,
+                    content = p.body,
+                    mediaType = p.mediaType,
+                    mediaUuid = p.mediaUuid,
+                    mediaLocalPath = p.mediaLocalPath,
+                    mediaName = p.mediaName,
+                    mediaUploaded = false,
+                    createdAt = ts,
                     updatedAt = now + idx,
                     needsSync = true
                 ),

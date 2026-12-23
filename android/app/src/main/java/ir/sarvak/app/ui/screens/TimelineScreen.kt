@@ -35,7 +35,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -154,13 +157,40 @@ fun TimelineScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val extra = LocalSarvakColors.current
 
     var filter by remember { mutableStateOf(TimelineFilter.ALL) }
     var compType by remember { mutableStateOf(EntryType.NOTE) }
     var compText by remember { mutableStateOf("") }
     var compAmountText by remember { mutableStateOf("") }
+    var compDealKind by remember { mutableStateOf("فروش / دریافت") }
     var compDueDays by remember { mutableStateOf<Int?>(null) }
+
+    val parsedDealAmount = remember(compAmountText) {
+        PersianDate.toLatinDigits(compAmountText).filter { it.isDigit() }.toLongOrNull()
+    }
+    val canSubmit = remember(compType, compText, parsedDealAmount) {
+        compText.isNotBlank() || (compType == EntryType.DEAL && parsedDealAmount != null && parsedDealAmount > 0L)
+    }
+
+    fun submitCurrent(sendSms: Boolean) {
+        if (!canSubmit) return
+        val amount = if (compType == EntryType.DEAL) parsedDealAmount else null
+        val due = if (compType == EntryType.ACTION) compDueDays?.let { System.currentTimeMillis() + it * 86_400_000L } else null
+        val finalContent = when {
+            compType == EntryType.DEAL && compText.isBlank() && amount != null ->
+                "$compDealKind — ${PersianDate.formatMoney(amount)}"
+            compType == EntryType.DEAL && !compText.trim().startsWith(compDealKind) ->
+                "$compDealKind\n${compText.trim()}"
+            else -> compText.trim()
+        }
+        onAddEntry(compType, finalContent, amount, due, sendSms)
+        compText = ""
+        compAmountText = ""
+        compDueDays = null
+        keyboard?.hide()
+    }
 
     var showMediaSheet by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
@@ -244,7 +274,11 @@ fun TimelineScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onBack)
+                        .clickable {
+                            keyboard?.hide()
+                            voicePlayer.stop()
+                            onBack()
+                        }
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
                     Icon(
@@ -403,7 +437,15 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(rows) { row ->
+                items(
+                    items = rows,
+                    key = { row ->
+                        when (row) {
+                            is TimelineRow.DateHeader -> "hdr_${row.label}"
+                            is TimelineRow.EntryItem -> "ent_${row.entry.uuid}"
+                        }
+                    }
+                ) { row ->
                     when (row) {
                         is TimelineRow.DateHeader -> {
                             Box(
@@ -468,7 +510,7 @@ fun TimelineScreen(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .animateContentSize(animationSpec = IosSpringFloat.let { androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 380f) })
+                .animateContentSize(animationSpec = tween(durationMillis = 140))
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (isRecordingVoice) {
@@ -492,23 +534,69 @@ fun TimelineScreen(
                     }
 
                     if (compType == EntryType.DEAL) {
-                        OutlinedTextField(
-                            value = compAmountText,
-                            onValueChange = { v -> compAmountText = v.filter { it.isDigit() || it in '۰'..'۹' } },
-                            placeholder = { Text("مبلغ معامله (تومان)") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = extra.cardBg,
-                                unfocusedContainerColor = extra.cardBg,
-                                unfocusedBorderColor = extra.hairline
-                            ),
+                        Surface(
+                            color = extra.dealSoft,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 6.dp)
-                        )
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "ثبت معامله (مبلغ به تومان — توضیح پایین اختیاری است)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.deal,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val kinds = listOf("فروش / دریافت", "خرید / پرداخت", "پیش‌فاکتور / مذاکره")
+                                    items(kinds) { k ->
+                                        FilterChip(
+                                            selected = compDealKind == k,
+                                            onClick = { compDealKind = k },
+                                            label = { Text(k, style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = compAmountText,
+                                    onValueChange = { v ->
+                                        val digitsOnly = PersianDate.toLatinDigits(v).filter { it.isDigit() }.take(15)
+                                        compAmountText = digitsOnly
+                                    },
+                                    placeholder = { Text("مثلاً 15000000") },
+                                    label = { Text("مبلغ معامله (تومان)") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Send
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onSend = { submitCurrent(false) }
+                                    ),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = extra.cardBg,
+                                        unfocusedContainerColor = extra.cardBg,
+                                        focusedBorderColor = extra.deal,
+                                        unfocusedBorderColor = extra.hairline
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (parsedDealAmount != null && parsedDealAmount > 0L) {
+                                    Text(
+                                        text = "مبلغ: ${PersianDate.formatMoney(parsedDealAmount)}  ·  برای ثبت دکمه ارسال را بزنید",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = extra.deal,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (compType == EntryType.ACTION) {
@@ -559,7 +647,16 @@ fun TimelineScreen(
                         OutlinedTextField(
                             value = compText,
                             onValueChange = { compText = it },
-                            placeholder = { Text("یادداشت...") },
+                            placeholder = {
+                                Text(
+                                    when (compType) {
+                                        EntryType.DEAL -> "شرح معامله (اختیاری)..."
+                                        EntryType.ACTION -> "چه اقدامی انجام شود؟"
+                                        EntryType.FEEDBACK -> "بازخورد داده‌شده یا دریافت‌شده..."
+                                        EntryType.NOTE -> "یادداشت..."
+                                    }
+                                )
+                            },
                             maxLines = 4,
                             shape = RoundedCornerShape(20.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -573,24 +670,17 @@ fun TimelineScreen(
 
                         // ارسال در پیامک و ثبت سابقه
                         Surface(
-                            color = if (compText.isNotBlank()) extra.sms else extra.searchBg,
+                            color = if (canSubmit) extra.sms else extra.searchBg,
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(42.dp)
-                                .clickable(enabled = compText.isNotBlank()) {
-                                    val amt = PersianDate.toLatinDigits(compAmountText).toLongOrNull()
-                                    val due = compDueDays?.let { System.currentTimeMillis() + it * 86_400_000L }
-                                    onAddEntry(compType, compText.trim(), amt, due, true)
-                                    compText = ""
-                                    compAmountText = ""
-                                    compDueDays = null
-                                }
+                                .clickable(enabled = canSubmit) { submitCurrent(true) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Sms,
                                     contentDescription = "ثبت و ارسال در پیامک",
-                                    tint = if (compText.isNotBlank()) Color.White else extra.mutedText,
+                                    tint = if (canSubmit) Color.White else extra.mutedText,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -598,24 +688,17 @@ fun TimelineScreen(
 
                         // ثبت خصوصی
                         Surface(
-                            color = if (compText.isNotBlank()) extra.note else extra.searchBg,
+                            color = if (canSubmit) extra.note else extra.searchBg,
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(42.dp)
-                                .clickable(enabled = compText.isNotBlank()) {
-                                    val amt = PersianDate.toLatinDigits(compAmountText).toLongOrNull()
-                                    val due = compDueDays?.let { System.currentTimeMillis() + it * 86_400_000L }
-                                    onAddEntry(compType, compText.trim(), amt, due, false)
-                                    compText = ""
-                                    compAmountText = ""
-                                    compDueDays = null
-                                }
+                                .clickable(enabled = canSubmit) { submitCurrent(false) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Send,
                                     contentDescription = "ثبت خصوصی",
-                                    tint = if (compText.isNotBlank()) Color.White else extra.mutedText,
+                                    tint = if (canSubmit) Color.White else extra.mutedText,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }

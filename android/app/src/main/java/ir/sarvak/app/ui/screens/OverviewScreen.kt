@@ -106,71 +106,81 @@ fun OverviewScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                item {
+                items(
+                    count = items.size,
+                    key = { idx -> items[idx].entry.uuid }
+                ) { idx ->
+                    val item = items[idx]
+                    val e = item.entry
+                    val isFirst = idx == 0
+                    val isLast = idx == items.lastIndex
+                    val shape = RoundedCornerShape(
+                        topStart = if (isFirst) 14.dp else 0.dp,
+                        topEnd = if (isFirst) 14.dp else 0.dp,
+                        bottomStart = if (isLast) 14.dp else 0.dp,
+                        bottomEnd = if (isLast) 14.dp else 0.dp
+                    )
                     Surface(
                         color = extra.cardBg,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = shape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
-                            items.forEachIndexed { idx, item ->
-                                val e = item.entry
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenContact(e.contactUuid) }
-                                        .padding(13.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    if (e.type == EntryType.ACTION) {
-                                        Icon(
-                                            imageVector = if (e.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                            contentDescription = null,
-                                            tint = if (e.isDone) extra.feedback else extra.note,
-                                            modifier = Modifier
-                                                .padding(top = 2.dp, end = 8.dp)
-                                                .size(22.dp)
-                                                .clickable { onToggleDone(e) }
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenContact(e.contactUuid) }
+                                    .padding(13.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                if (e.type == EntryType.ACTION) {
+                                    Icon(
+                                        imageVector = if (e.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (e.isDone) extra.feedback else extra.note,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp, end = 8.dp)
+                                            .size(22.dp)
+                                            .clickable { onToggleDone(e) }
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(item.contactName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                TypePill(e.type)
-                                            }
-                                            Text(PersianDate.formatShortDate(e.createdAt), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                            Text(item.contactName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            TypePill(e.type)
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = e.content,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                textDecoration = if (e.type == EntryType.ACTION && e.isDone) TextDecoration.LineThrough else TextDecoration.None
-                                            ),
-                                            color = if (e.type == EntryType.ACTION && e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (e.amount != null) SmallBadge(PersianDate.formatMoney(e.amount), extra.dealSoft, extra.deal)
-                                            if (e.mediaType == "audio") SmallBadge("ویس · ${MediaUtils.formatDuration(e.mediaDurationMs)}", extra.mediaSoft, extra.mediaOrange)
-                                            if (e.mediaType == "image") SmallBadge("تصویر", extra.noteSoft, extra.note)
-                                            if (e.sentViaSms) SmallBadge("✓ ${e.smsStatus.label}", extra.smsSoft, extra.sms)
-                                        }
+                                        Text(PersianDate.formatShortDate(e.createdAt), style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = e.content,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDecoration = if (e.type == EntryType.ACTION && e.isDone) TextDecoration.LineThrough else TextDecoration.None
+                                        ),
+                                        color = if (e.type == EntryType.ACTION && e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (e.amount != null) SmallBadge(PersianDate.formatMoney(e.amount), extra.dealSoft, extra.deal)
+                                        if (e.mediaType == "audio") SmallBadge("ویس · ${MediaUtils.formatDuration(e.mediaDurationMs)}", extra.mediaSoft, extra.mediaOrange)
+                                        if (e.mediaType == "image") SmallBadge("تصویر", extra.noteSoft, extra.note)
+                                        if (e.sentViaSms) SmallBadge("✓ ${e.smsStatus.label}", extra.smsSoft, extra.sms)
                                     }
                                 }
-                                if (idx < items.lastIndex) {
-                                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 16.dp))
-                                }
+                            }
+                            if (!isLast) {
+                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 16.dp))
                             }
                         }
                     }
