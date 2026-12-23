@@ -25,11 +25,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -605,15 +605,15 @@ fun TimelineScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(
-                        items = rows,
-                        key = { row ->
-                            when (row) {
-                                is TimelineRow.DateHeader -> "hdr_${row.label}"
-                                is TimelineRow.EntryItem -> "ent_${row.entry.uuid}"
+                        count = rows.size,
+                        key = { idx ->
+                            when (val r = rows[idx]) {
+                                is TimelineRow.DateHeader -> "hdr_${idx}_${r.label}"
+                                is TimelineRow.EntryItem -> "ent_${r.entry.uuid}"
                             }
                         }
-                    ) { row ->
-                        when (row) {
+                    ) { idx ->
+                        when (val row = rows[idx]) {
                             is TimelineRow.DateHeader -> {
                                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                                     Surface(color = extra.searchBg, shape = RoundedCornerShape(999.dp)) {
@@ -1310,6 +1310,7 @@ private fun AppleTimelineCard(
     val firstLine = lines.firstOrNull().orEmpty()
     val restLines = if (lines.size > 1) lines.drop(1).joinToString("\n") else ""
 
+    val stripeWidthDp = if (isAction) 5.dp else 3.5.dp
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1320,74 +1321,83 @@ private fun AppleTimelineCard(
         shadowElevation = if (isAction && !entry.isDone) 2.5.dp else 1.dp,
         color = extra.cardBg
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            // نوار رنگی برجسته عمودی در ابتدای کارت (سمت راست RTL) برای تفکیک بصری فوری هر نوع
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // نوار رنگی برجسته عمودی در ابتدای کارت (سمت راست RTL) بدون هیچ‌گونه IntrinsicSize
             Box(
                 modifier = Modifier
-                    .width(if (isAction) 5.dp else 3.5.dp)
-                    .fillMaxHeight()
-                    .background(accentStripeColor)
-            )
+                    .matchParentSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(stripeWidthDp)
+                        .fillMaxSize()
+                        .background(accentStripeColor)
+                )
+            }
 
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp)) {
-                // هدر کارت
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = stripeWidthDp + 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+            ) {
+                // هدر کارت با FlowRow (امن در برابر تمام اندازه‌ها و بدون خطای SubcomposeLayout)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        item { TypePill(entry.type) }
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        TypePill(entry.type)
                         if (isAction && entry.priority > 0) {
-                            item {
-                                val pr = ActionPriority.fromLevel(entry.priority)
-                                val pc = priorityColor(entry.priority)
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(pc.copy(alpha = 0.13f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Flag, contentDescription = null, tint = pc, modifier = Modifier.size(12.dp))
-                                    Text(pr.label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = pc)
-                                }
+                            val pr = ActionPriority.fromLevel(entry.priority)
+                            val pc = priorityColor(entry.priority)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(pc.copy(alpha = 0.13f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Rounded.Flag, contentDescription = null, tint = pc, modifier = Modifier.size(12.dp))
+                                Text(pr.label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = pc)
                             }
                         }
                         if (isAction && entry.repeatRule.isNotEmpty()) {
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(extra.dealSoft)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Repeat, contentDescription = null, tint = extra.deal, modifier = Modifier.size(12.dp))
-                                    Text(ActionRepeat.fromKey(entry.repeatRule).label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = extra.deal)
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(extra.dealSoft)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Rounded.Repeat, contentDescription = null, tint = extra.deal, modifier = Modifier.size(12.dp))
+                                Text(ActionRepeat.fromKey(entry.repeatRule).label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = extra.deal)
                             }
                         }
                         if (entry.type == EntryType.FEEDBACK) {
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (entry.isDone) extra.smsSoft else extra.feedbackSoft)
-                                        .iosPressScale(onClick = onToggleDone)
-                                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(if (entry.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.TrackChanges, contentDescription = null, tint = if (entry.isDone) extra.sms else extra.feedback, modifier = Modifier.size(12.dp))
-                                    Text(if (entry.isDone) "انجام شد" else "در حال انجام", fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (entry.isDone) extra.sms else extra.feedback)
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (entry.isDone) extra.smsSoft else extra.feedbackSoft)
+                                    .iosPressScale(onClick = onToggleDone)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(if (entry.isDone) Icons.Rounded.CheckCircle else Icons.Rounded.TrackChanges, contentDescription = null, tint = if (entry.isDone) extra.sms else extra.feedback, modifier = Modifier.size(12.dp))
+                                Text(if (entry.isDone) "انجام شد" else "در حال انجام", fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (entry.isDone) extra.sms else extra.feedback)
                             }
                         }
                         if (entry.sentViaSms && entry.smsStatus != SmsStatus.CANCELLED) {
-                            item { SmallBadge("✓ ${entry.smsStatus.label}", extra.smsSoft, extra.sms) }
+                            SmallBadge("✓ ${entry.smsStatus.label}", extra.smsSoft, extra.sms)
                         }
                     }
 

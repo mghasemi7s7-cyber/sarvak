@@ -84,6 +84,7 @@ import ir.sarvak.app.ui.theme.softFor
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -113,15 +114,24 @@ fun ContactAvatar(
             return@produceState
         }
         value = withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val uri = when {
                     photoUri.startsWith("content://") || photoUri.startsWith("file://") -> Uri.parse(photoUri)
                     else -> Uri.fromFile(java.io.File(photoUri))
                 }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(uri)?.use { stream ->
-                    android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    android.graphics.BitmapFactory.decodeStream(stream, null, bounds)
                 }
-            }.getOrNull()?.also { bmp ->
+                var sample = 1
+                while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    android.graphics.BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                }
+            } catch (_: Throwable) {
+                null
+            }?.also { bmp ->
                 contactPhotoCache.put(photoUri, bmp)
             }
         }
@@ -431,13 +441,18 @@ fun ContactEditorSheet(
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
     var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
 
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val saved = MediaUtils.saveCompressedImage(context, uri)
-            if (saved != null) {
-                avatarUri = saved.second.absolutePath
+            coroutineScope.launch(Dispatchers.IO) {
+                val saved = MediaUtils.saveCompressedImage(context, uri)
+                if (saved != null) {
+                    withContext(Dispatchers.Main) {
+                        avatarUri = saved.second.absolutePath
+                    }
+                }
             }
         }
     }
