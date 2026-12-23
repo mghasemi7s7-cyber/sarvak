@@ -27,6 +27,25 @@ jobs:
         with:
           gradle-version: '8.8'
 
+      - name: Configure permanent release signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SARVAK_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.SARVAK_STORE_PASS }}
+          KEY_ALIAS: ${{ secrets.SARVAK_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SARVAK_KEY_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing signing secrets! Refusing to build with an ephemeral debug keystore."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/sarvak-release.jks
+          cat > android/keystore.properties <<EOF
+          storeFile=$GITHUB_WORKSPACE/android/sarvak-release.jks
+          storePassword=$STORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+
       - name: Build release APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
@@ -34,7 +53,8 @@ jobs:
       - name: Rename APK and package backend zip
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk sarvak-release.apk
-          (cd backend && zip -r ../sarvak-host-backend.zip . -x "*.sqlite" "*.db" "config.php")
+          (cd backend && zip -r ../sarvak-host-backend.zip . -x "*.sqlite" "*.db" "config.php" "uploads/*")
+          rm -f android/sarvak-release.jks android/keystore.properties
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

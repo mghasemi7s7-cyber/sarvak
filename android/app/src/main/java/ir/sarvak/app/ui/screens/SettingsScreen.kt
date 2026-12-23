@@ -265,7 +265,7 @@ fun SettingsScreen(
         }
 
         AppleSettingsGroup {
-            Text("سروک نسخه ۲.۱.۰", style = MaterialTheme.typography.titleMedium)
+            Text("سروک نسخه ۲.۱.۱", style = MaterialTheme.typography.titleMedium)
             Text(
                 "طراحی منطبق با Apple Notes، تایم‌لاین خصوصی مخاطبان، ضبط ویس، پیوست عکس، ثبت کامل معامله، ایمپورت یادداشت‌های اپل و گوگل کیپ و همگام‌سازی با هاست اشتراکی ایران.",
                 style = MaterialTheme.typography.bodySmall,
