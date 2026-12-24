@@ -160,6 +160,7 @@ fun SarvakMain(
     var mathResultsMode by remember { mutableStateOf(repository.prefs.mathResultsMode) }
     var noteTextSize by remember { mutableStateOf(repository.prefs.noteTextSize) }
     var autoSaveNotes by remember { mutableStateOf(repository.prefs.autoSaveNotes) }
+    var customCategories by remember { mutableStateOf(repository.prefs.customContactCategories) }
     var hasPin by remember { mutableStateOf(repository.prefs.hasPin) }
     var biometricEnabled by remember { mutableStateOf(repository.prefs.biometricEnabled) }
     var timelineProgress by remember { mutableFloatStateOf(0f) }
@@ -689,6 +690,19 @@ fun SarvakMain(
                         MainTab.CONTACTS -> ContactsScreen(
                             summaries = summaries,
                             stats = stats,
+                            customCategories = customCategories,
+                            onCreateCustomCategory = { label, colorIdx ->
+                                val key = "custom_${System.currentTimeMillis()}"
+                                val updated = customCategories + ir.sarvak.app.data.model.CustomContactCategory(key, label, colorIdx)
+                                customCategories = updated
+                                repository.prefs.customContactCategories = updated
+                                key
+                            },
+                            onDeleteCustomCategory = { delKey ->
+                                val updated = customCategories.filterNot { it.key == delKey }
+                                customCategories = updated
+                                repository.prefs.customContactCategories = updated
+                            },
                             isSyncing = isSyncing,
                             isCloudConnected = isLoggedIn,
                             onOpenContact = { uuid ->
@@ -1078,6 +1092,7 @@ fun SarvakMain(
                 TimelineScreen(
                     contact = currentContact,
                     entries = timelineEntries,
+                    customCategories = customCategories,
                     pendingSmsConfirmEntry = pendingConfirmEntry,
                     isRecordingVoice = isRecordingVoice && !voiceTargetIsEditor,
                     recordingSeconds = recordingSeconds,
@@ -1092,6 +1107,10 @@ fun SarvakMain(
                     onEditContact = {
                         editingContact = currentContact
                         showContactSheet = true
+                    },
+                    onOpenNoteEditor = { noteEntry ->
+                        keyboard?.hide()
+                        openNoteEditor(noteEntry)
                     },
                     onAddEntry = { type, content, amount, dueAt, reminderAt, priority, repeatRule, subtasksJson, sendSms ->
                         if (reminderAt != null) ensureNotificationPermission()
@@ -1292,6 +1311,14 @@ fun SarvakMain(
         ContactEditorSheet(
             existing = editingContact,
             balance = editingBalance,
+            customCategories = customCategories,
+            onCreateCustomCategory = { label, colorIdx ->
+                val key = "custom_${System.currentTimeMillis()}"
+                val updated = customCategories + ir.sarvak.app.data.model.CustomContactCategory(key, label, colorIdx)
+                customCategories = updated
+                repository.prefs.customContactCategories = updated
+                key
+            },
             onDismiss = { showContactSheet = false },
             onSave = { name, phone, company, category, tags, summary, avatarUri ->
                 scope.launch {

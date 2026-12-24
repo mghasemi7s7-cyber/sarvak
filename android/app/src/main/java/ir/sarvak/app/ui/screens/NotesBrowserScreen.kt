@@ -40,9 +40,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -383,7 +386,7 @@ fun NotesBrowserScreen(
                                 }
                             } else {
                                 GlassCircleIconBtn(
-                                    icon = Icons.Rounded.ArrowBackIosNew,
+                                    icon = Icons.Rounded.ChevronRight,
                                     contentDescription = "پوشه‌ها",
                                     onClick = { showFoldersHub = true }
                                 )
@@ -879,14 +882,14 @@ private fun FoldersHubContent(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassCircleIconBtn(
-                        icon = Icons.Rounded.CreateNewFolder,
+                        icon = Icons.Outlined.CreateNewFolder,
                         contentDescription = "پوشه جدید",
-                        iconTint = yellow,
+                        iconTint = MaterialTheme.colorScheme.onSurface,
                         onClick = onNewFolder
                     )
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(999.dp),
-                        elevation = 6.dp,
+                        elevation = 5.dp,
                         modifier = Modifier
                             .height(40.dp)
                             .iosPressClickable(onClick = onToggleEditFolders)
@@ -895,9 +898,9 @@ private fun FoldersHubContent(
                             Text(
                                 text = if (editingFolders) "انجام شد" else "ویرایش",
                                 fontFamily = Vazirmatn,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = yellow
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (editingFolders) yellow else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -987,7 +990,7 @@ private fun FoldersHubContent(
                                         .padding(horizontal = 16.dp, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = col, modifier = Modifier.size(21.dp))
+                                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = col, modifier = Modifier.size(22.dp))
                                     Spacer(Modifier.width(12.dp))
                                     Text(f.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                     if (editingFolders && isCustom) {
@@ -1115,62 +1118,12 @@ private fun NotesCapsuleSearchBar(
     onQueryChange: (String) -> Unit,
     cursorColor: Color
 ) {
-    val extra = LocalSarvakColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(extra.searchBg)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = extra.mutedText,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = "جستجو",
-                        fontFamily = Vazirmatn,
-                        fontSize = 15.5.sp,
-                        color = extra.mutedText
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(cursorColor),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            if (query.isNotEmpty()) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "پاک کردن",
-                    tint = extra.mutedText,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onQueryChange("") }
-                )
-            }
-        }
-    }
+    AppleGlassSearchBar(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholder = "جستجو",
+        cursorColor = cursorColor
+    )
 }
 
 @Composable

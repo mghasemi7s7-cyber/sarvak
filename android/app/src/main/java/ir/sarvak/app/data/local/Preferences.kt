@@ -124,6 +124,35 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("auto_save_notes", true)
         set(value) = prefs.edit().putBoolean("auto_save_notes", value).apply()
 
+    var customContactCategories: List<ir.sarvak.app.data.model.CustomContactCategory>
+        get() {
+            val raw = prefs.getString("custom_contact_categories", null) ?: return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                buildList(arr.length()) {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val k = o.optString("key", "").trim()
+                        val l = o.optString("label", "").trim()
+                        if (k.isNotEmpty() && l.isNotEmpty()) {
+                            add(ir.sarvak.app.data.model.CustomContactCategory(k, l, o.optInt("color", 0)))
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        set(value) {
+            val arr = org.json.JSONArray()
+            for (c in value) {
+                arr.put(org.json.JSONObject().apply {
+                    put("key", c.key)
+                    put("label", c.label)
+                    put("color", c.colorIndex)
+                })
+            }
+            prefs.edit().putString("custom_contact_categories", arr.toString()).apply()
+        }
+
     var biometricEnabled: Boolean
         get() = prefs.getBoolean("biometric_enabled", true)
         set(value) = prefs.edit().putBoolean("biometric_enabled", value).apply()

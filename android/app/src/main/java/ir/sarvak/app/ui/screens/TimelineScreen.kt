@@ -180,12 +180,14 @@ private sealed class TimelineRow {
 fun TimelineScreen(
     contact: ContactEntity,
     entries: List<EntryEntity>,
+    customCategories: List<ir.sarvak.app.data.model.CustomContactCategory> = emptyList(),
     pendingSmsConfirmEntry: EntryEntity?,
     isRecordingVoice: Boolean,
     recordingSeconds: Int,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
     onEditContact: () -> Unit,
+    onOpenNoteEditor: (EntryEntity) -> Unit = {},
     onAddEntry: (
         type: EntryType,
         content: String,
@@ -367,11 +369,11 @@ fun TimelineScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (contact.category.isNotBlank()) {
-                                    val cat = ContactCategory.fromKey(contact.category)
-                                    val cCol = categoryColor(contact.category)
-                                    if (cat != ContactCategory.NONE) {
+                                    val lbl = ir.sarvak.app.ui.components.resolveCategoryLabel(contact.category, customCategories)
+                                    val cCol = ir.sarvak.app.ui.components.resolveCategoryColor(contact.category, customCategories)
+                                    if (lbl.isNotBlank()) {
                                         Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(cCol.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                            Text(cat.label, fontFamily = Vazirmatn, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = cCol)
+                                            Text(lbl, fontFamily = Vazirmatn, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = cCol)
                                         }
                                     }
                                 }
@@ -386,7 +388,7 @@ fun TimelineScreen(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(10.dp))
-                                Text("خصوصی · ارسال فقط با پیامک", fontFamily = Vazirmatn, fontSize = 10.5.sp, color = extra.mutedText, maxLines = 1)
+                                Text("خصوصی · پیامکی", fontFamily = Vazirmatn, fontSize = 10.5.sp, color = extra.mutedText, maxLines = 1)
                             }
                         }
                     }
@@ -581,6 +583,7 @@ fun TimelineScreen(
                                         },
                                         onEditDetails = {
                                             when (e.type) {
+                                                EntryType.NOTE -> onOpenNoteEditor(e)
                                                 EntryType.ACTION -> editingActionEntry = e
                                                 EntryType.OKR -> editingOkrEntry = e
                                                 else -> editingEntry = e
@@ -610,33 +613,28 @@ fun TimelineScreen(
                     .imePadding()
                     .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 380f))
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                     if (isRecordingVoice) {
                         VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
                     } else {
-                        // ردیف ۱: دکمه‌های رنگی آیکون‌دار که با لمس پنجره جمع‌وجور همان بخش را باز می‌کنند!
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                ComposerActionChip("یادداشت", Icons.Rounded.Description, Color(0xFFB8860B), extra.noteSoft) { showNoteDialog = true }
-                            }
-                            item {
-                                ComposerActionChip("اقدام", Icons.Rounded.Checklist, extra.action, extra.actionSoft) { showActionDialog = true }
-                            }
-                            item {
-                                ComposerActionChip("معامله", Icons.Rounded.Paid, extra.deal, extra.dealSoft) { showDealDialog = true }
-                            }
-                            item {
-                                ComposerActionChip("بازخورد", Icons.Rounded.RateReview, extra.feedback, extra.feedbackSoft) { showFeedbackDialog = true }
-                            }
-                            item {
-                                val okrCol = Color(0xFF5856D6)
-                                ComposerActionChip(
-                                    label = "OKR",
-                                    icon = Icons.Rounded.TrackChanges,
-                                    fg = if (isEmployee) Color.White else okrCol,
-                                    bg = if (isEmployee) okrCol else extra.softFor(EntryType.OKR)
-                                ) { showOkrDialog = true }
-                            }
+                        // ردیف ۱: همه ۵ دکمه رنگی آیکون‌دار بدون برش روی یک ردیف
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ComposerActionChip("یادداشت", Icons.Rounded.Description, Color(0xFFB8860B), extra.noteSoft, Modifier.weight(1f)) { showNoteDialog = true }
+                            ComposerActionChip("اقدام", Icons.Rounded.Checklist, extra.action, extra.actionSoft, Modifier.weight(0.95f)) { showActionDialog = true }
+                            ComposerActionChip("معامله", Icons.Rounded.Paid, extra.deal, extra.dealSoft, Modifier.weight(1f)) { showDealDialog = true }
+                            ComposerActionChip("بازخورد", Icons.Rounded.RateReview, extra.feedback, extra.feedbackSoft, Modifier.weight(1f)) { showFeedbackDialog = true }
+                            val okrCol = Color(0xFF5856D6)
+                            ComposerActionChip(
+                                label = "OKR",
+                                icon = Icons.Rounded.TrackChanges,
+                                fg = if (isEmployee) Color.White else okrCol,
+                                bg = if (isEmployee) okrCol else extra.softFor(EntryType.OKR),
+                                modifier = Modifier.weight(0.82f)
+                            ) { showOkrDialog = true }
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -687,6 +685,7 @@ fun TimelineScreen(
                 LiquidGlassSurface(shape = RoundedCornerShape(22.dp), elevation = 16.dp, modifier = Modifier.fillMaxWidth(0.78f)) {
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
                         when (target.type) {
+                            EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت (Apple Notes)", Icons.Rounded.Edit, Color(0xFFB8860B)) { contextEntry = null; onOpenNoteEditor(target) }
                             EntryType.ACTION -> TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, extra.action) { contextEntry = null; editingActionEntry = target }
                             EntryType.OKR -> TimelineContextRow("ویرایش OKR و درصد پیشرفت", Icons.Rounded.TrackChanges, Color(0xFF5856D6)) { contextEntry = null; editingOkrEntry = target }
                             else -> TimelineContextRow("ویرایش", Icons.Rounded.Edit) { contextEntry = null; editingEntry = target }
@@ -869,19 +868,20 @@ fun TimelineScreen(
 }
 
 @Composable
-private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: Color, onClick: () -> Unit) {
+private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .height(34.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .iosPressScale(pressedScale = 0.94f, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(label, fontFamily = Vazirmatn, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = fg)
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.5.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Clip)
     }
 }
 
@@ -979,7 +979,9 @@ private fun AppleTimelineCard(
     val stripeWidthDp = if (isAction || isOkr) 5.dp else 3.5.dp
 
     Surface(
-        modifier = Modifier.fillMaxWidth().iosPressClickable(baseColor = Color.Transparent, onLongClick = onOpenMenu, onClick = { if (isAction || isOkr) onEditDetails() }),
+        modifier = Modifier.fillMaxWidth().iosPressClickable(baseColor = Color.Transparent, onLongClick = onOpenMenu, onClick = {
+            if (isAction || isOkr || entry.type == EntryType.NOTE) onEditDetails()
+        }),
         shape = RoundedCornerShape(22.dp),
         shadowElevation = if ((isAction && !entry.isDone) || isOkr) 2.5.dp else 1.dp,
         color = extra.cardBg
@@ -1157,13 +1159,29 @@ private fun AppleTimelineCard(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(PersianDate.formatTime(entry.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (isAction || isOkr) {
+                        if (isAction || isOkr || entry.type == EntryType.NOTE) {
+                            val pillBg = when {
+                                isOkr -> extra.softFor(EntryType.OKR)
+                                isAction -> extra.actionSoft
+                                else -> extra.noteSoft
+                            }
+                            val pillFg = when {
+                                isOkr -> okrColor
+                                isAction -> extra.action
+                                else -> Color(0xFFB8860B)
+                            }
+                            val pillIcon = if (entry.type == EntryType.NOTE) Icons.Rounded.Edit else Icons.Rounded.Tune
+                            val pillLabel = when {
+                                isOkr -> "بروزرسانی"
+                                isAction -> "تنظیمات"
+                                else -> "ویرایش"
+                            }
                             Row(
-                                modifier = Modifier.height(30.dp).clip(RoundedCornerShape(999.dp)).background(if (isOkr) extra.softFor(EntryType.OKR) else extra.actionSoft).iosPressScale(pressedScale = 0.94f, onClick = onEditDetails).padding(horizontal = 10.dp),
+                                modifier = Modifier.height(30.dp).clip(RoundedCornerShape(999.dp)).background(pillBg).iosPressScale(pressedScale = 0.94f, onClick = onEditDetails).padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = if (isOkr) okrColor else extra.action, modifier = Modifier.size(13.dp))
-                                Text(if (isOkr) "بروزرسانی" else "تنظیمات", fontFamily = Vazirmatn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (isOkr) okrColor else extra.action)
+                                Icon(pillIcon, contentDescription = null, tint = pillFg, modifier = Modifier.size(13.dp))
+                                Text(pillLabel, fontFamily = Vazirmatn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = pillFg)
                             }
                         }
                         Row(

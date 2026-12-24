@@ -12,10 +12,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
@@ -62,7 +64,7 @@ data class SarvakExtraColors(
 
 // پالت دقیق Apple iOS 26 Liquid Glass (Light Mode)
 private val LightExtra = SarvakExtraColors(
-    note = Color(0xFFE4AF0A),
+    note = Color(0xFFE5AF0A),
     noteSoft = Color(0xFFFFF6DC),
     action = Color(0xFF007AFF),
     actionSoft = Color(0xFFE8F2FF),
@@ -75,15 +77,15 @@ private val LightExtra = SarvakExtraColors(
     mediaOrange = Color(0xFFFF9500),
     mediaSoft = Color(0x1FFF9500),
     red = Color(0xFFFF3B30),
-    hairline = Color(0x1F3C3C43), // rgba(60, 60, 67, 0.12)
+    hairline = Color(0x1A3C3C43), // rgba(60, 60, 67, 0.10)
     groupedBg = Color(0xFFF2F2F7),
     cardBg = Color(0xFFFFFFFF),
     editorBg = Color(0xFFFFFFFF),
-    bodyText = Color(0xFF2C2C2E),
-    searchBg = Color(0x1A767680), // rgba(118, 118, 128, 0.10)
+    bodyText = Color(0xFF3A3A3C),
+    searchBg = Color(0xFFFDFDFE),
     pressHighlight = Color(0x0D000000), // rgba(0, 0, 0, 0.05)
     mutedText = Color(0xFF8E8E93),
-    privacyBg = Color(0x1AE4AF0A)
+    privacyBg = Color(0x1AE5AF0A)
 )
 
 // پالت دقیق Apple Notes (iOS 26 Dark Mode)
@@ -148,18 +150,24 @@ private val DarkScheme = darkColorScheme(
     error = Color(0xFFFF453A)
 )
 
+private val IosPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+private val IosLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
 private val SarvakTypography = Typography(
-    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 37.sp),
-    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 34.sp),
-    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp),
-    titleSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 15.5.sp, lineHeight = 24.5.sp),
-    bodyMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp),
-    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 15.sp)
+    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.3).sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 34.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 29.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    titleSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.5.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    bodyMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 14.5.sp, lineHeight = 21.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    bodySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    labelLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, lineHeight = 18.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    labelSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 15.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle)
 )
 
 val AvatarPalette = listOf(

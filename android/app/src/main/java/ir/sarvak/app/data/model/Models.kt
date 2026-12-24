@@ -162,6 +162,12 @@ enum class ContactCategory(val key: String, val label: String) {
     }
 }
 
+data class CustomContactCategory(
+    val key: String,
+    val label: String,
+    val colorIndex: Int = 0
+)
+
 data class OkrKeyResult(
     val id: String = UUID.randomUUID().toString(),
     val title: String,

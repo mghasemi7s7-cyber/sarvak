@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -434,11 +435,71 @@ fun categoryColor(key: String?): Color = when (key) {
     else -> Color(0xFF8E8E93)
 }
 
+fun resolveCategoryLabel(key: String?, custom: List<ir.sarvak.app.data.model.CustomContactCategory>): String {
+    if (key.isNullOrBlank()) return ""
+    custom.firstOrNull { it.key == key }?.let { return it.label }
+    val built = ir.sarvak.app.data.model.ContactCategory.fromKey(key)
+    return if (built != ir.sarvak.app.data.model.ContactCategory.NONE) built.label else key
+}
+
+fun resolveCategoryColor(key: String?, custom: List<ir.sarvak.app.data.model.CustomContactCategory>): Color {
+    if (key.isNullOrBlank()) return Color(0xFF8E8E93)
+    custom.firstOrNull { it.key == key }?.let { return AvatarPalette[abs(it.colorIndex) % AvatarPalette.size] }
+    return categoryColor(key)
+}
+
+@Composable
+fun NewCategoryDialog(
+    onDismiss: () -> Unit,
+    onCreate: (label: String, colorIndex: Int) -> Unit
+) {
+    var label by remember { mutableStateOf("") }
+    var colorIdx by remember { mutableStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("دسته جدید مخاطبان", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text("نام دسته (مثلاً کارکنان، مشتریان ویژه)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AvatarPalette.take(7).forEachIndexed { idx, col ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
+                                .then(if (colorIdx == idx) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                .clickable { colorIdx = idx }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (label.isNotBlank()) onCreate(label.trim(), colorIdx) }, enabled = label.isNotBlank()) {
+                Text("ایجاد", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn) }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactEditorSheet(
     existing: ContactEntity?,
     balance: ir.sarvak.app.data.model.ContactBalance? = null,
+    customCategories: List<ir.sarvak.app.data.model.CustomContactCategory> = emptyList(),
+    onCreateCustomCategory: ((String, Int) -> String)? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, phone: String, company: String, category: String, tags: String, summary: String, avatarUri: String?) -> Unit,
     onDelete: (() -> Unit)? = null
@@ -453,6 +514,7 @@ fun ContactEditorSheet(
     var tags by remember { mutableStateOf(existing?.tags ?: "") }
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
     var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
+    var showNewCatDialog by remember { mutableStateOf(false) }
 
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -574,11 +636,12 @@ fun ContactEditorSheet(
                 }
             }
 
-            // انتخاب دسته‌بندی مخاطب (با گزینه «کارمند» برای OKR)
+            // انتخاب دسته‌بندی مخاطب (پیش‌فرض + دسته‌های سفارشی کاربر + گزینه «کارمند» برای OKR)
             Text("دسته‌بندی مخاطب", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ir.sarvak.app.data.model.ContactCategory.entries.size) { idx ->
-                    val cat = ir.sarvak.app.data.model.ContactCategory.entries[idx]
+                val builtIns = ir.sarvak.app.data.model.ContactCategory.entries
+                items(count = builtIns.size) { idx ->
+                    val cat = builtIns[idx]
                     val active = category == cat.key
                     val cCol = categoryColor(cat.key)
                     Box(
@@ -590,15 +653,51 @@ fun ContactEditorSheet(
                             .padding(horizontal = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = cat.label,
-                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color.White else extra.bodyText
-                        )
+                        Text(cat.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
                     }
                 }
+                items(count = customCategories.size) { idx ->
+                    val cc = customCategories[idx]
+                    val active = category == cc.key
+                    val cCol = AvatarPalette[abs(cc.colorIndex) % AvatarPalette.size]
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) cCol else extra.searchBg)
+                            .iosPressScale { category = cc.key }
+                            .padding(horizontal = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(cc.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
+                    }
+                }
+                if (onCreateCustomCategory != null) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(extra.actionSoft)
+                                .iosPressScale { showNewCatDialog = true }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("+ دسته جدید", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = extra.action)
+                        }
+                    }
+                }
+            }
+
+            if (showNewCatDialog && onCreateCustomCategory != null) {
+                NewCategoryDialog(
+                    onDismiss = { showNewCatDialog = false },
+                    onCreate = { lbl, colIdx ->
+                        val createdKey = onCreateCustomCategory(lbl, colIdx)
+                        category = createdKey
+                        showNewCatDialog = false
+                    }
+                )
             }
 
             OutlinedTextField(

@@ -46,23 +46,24 @@ fun LiquidGlassSurface(
         Brush.verticalGradient(
             colors = listOf(
                 Color.White.copy(alpha = (alphaLight + 0.06f).coerceAtMost(0.96f)),
-                Color.White.copy(alpha = alphaLight)
+                Color(0xFFFDFDFE).copy(alpha = alphaLight)
             )
         )
     }
 
-    val rimBrush = if (isDark) {
+    val outerStroke = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.22f),
                 Color.White.copy(alpha = 0.08f)
             )
         )
     } else {
+        // لبه ظریف و دقیق شبیه شیشه iOS 26 که روی پس‌زمینه سفید هم کاملاً تفکیک می‌شود
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.85f),
-                Color.White.copy(alpha = 0.70f)
+                Color(0x16000000),
+                Color(0x1F000000)
             )
         )
     }
@@ -72,18 +73,18 @@ fun LiquidGlassSurface(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.07f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.07f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.09f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f)
             )
             .clip(shape)
             .background(fillBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = shape),
+            .border(width = 0.75.dp, brush = outerStroke, shape = shape),
         content = content
     )
 }
 
 /**
- * پس‌زمینه لطیف با هاله‌های بسیار نرم تا جلوه شیشه‌ای Floating Bars و Cards دقیق‌تر دیده شود
+ * پس‌زمینه یکدست، آرام و مینیمال مشابه iOS 26 Grouped (#F2F2F7)
  */
 @Composable
 fun LiquidGlassBackdrop(content: @Composable BoxScope.() -> Unit) {
@@ -91,21 +92,17 @@ fun LiquidGlassBackdrop(content: @Composable BoxScope.() -> Unit) {
     val isDark = extra.groupedBg == Color(0xFF000000)
 
     val bgBrush = if (isDark) {
-        Brush.radialGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF282008),
-                Color(0xFF0E131D),
+                Color(0xFF000000),
                 Color(0xFF000000)
-            ),
-            center = Offset(200f, 180f),
-            radius = 1600f
+            )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFF6F2E8),
-                Color(0xFFF2F2F7),
-                Color(0xFFECF1F7)
+                Color(0xFFF4F4F7),
+                Color(0xFFF2F2F7)
             )
         )
     }
