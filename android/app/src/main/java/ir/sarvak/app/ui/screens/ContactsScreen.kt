@@ -239,20 +239,22 @@ fun ContactsScreen(
         val list = mutableListOf<FolderRowItem>()
         list.add(FolderRowItem(page = null, title = "همه مخاطبان", count = summaries.size, isCustom = false))
 
+        val customKeys = customCategories.map { it.key }.toSet()
         customCategories.forEach { cc ->
+            val isBuiltInOverride = ContactCategory.entries.any { it.key == cc.key && it.key.isNotEmpty() }
             list.add(
                 FolderRowItem(
-                    page = ContactSubPage.Category(cc.key, cc.label, isCustom = true),
+                    page = ContactSubPage.Category(cc.key, cc.label, isCustom = !isBuiltInOverride),
                     title = cc.label,
                     count = categoryCounts[cc.key] ?: 0,
-                    isCustom = true,
+                    isCustom = !isBuiltInOverride,
                     customKey = cc.key
                 )
             )
         }
 
         val builtInKeysToShow = ContactCategory.entries
-            .filter { it.key.isNotEmpty() }
+            .filter { it.key.isNotEmpty() && it.key !in customKeys }
             .filter { it.key == "employee" || it.key == "customer" || (categoryCounts[it.key] ?: 0) > 0 }
         builtInKeysToShow.forEach { cat ->
             val displayTitle = if (cat.key == "employee") "کارکنان" else cat.label
@@ -261,11 +263,21 @@ fun ContactsScreen(
                     page = ContactSubPage.Category(cat.key, displayTitle, isCustom = false),
                     title = displayTitle,
                     count = categoryCounts[cat.key] ?: 0,
-                    isCustom = false
+                    isCustom = false,
+                    customKey = cat.key
                 )
             )
         }
         list
+    }
+
+    fun openEditCategory(key: String, fallbackTitle: String) {
+        val existing = customCategories.firstOrNull { it.key == key }
+        editingCustomCategory = existing ?: CustomContactCategory(
+            key = key,
+            label = fallbackTitle,
+            colorIndex = 0
+        )
     }
 
     fun matchesQuery(s: ContactSummary, rawQ: String): Boolean {
@@ -522,10 +534,11 @@ fun ContactsScreen(
                                                         iconTint = yellow,
                                                         title = item.title,
                                                         count = item.count,
+                                                        showEdit = editingCategories && item.customKey != null,
                                                         showDelete = editingCategories && item.isCustom && item.customKey != null,
                                                         onEdit = {
                                                             item.customKey?.let { key ->
-                                                                editingCustomCategory = customCategories.firstOrNull { it.key == key }
+                                                                openEditCategory(key, item.title)
                                                             }
                                                         },
                                                         onDelete = {
@@ -533,8 +546,8 @@ fun ContactsScreen(
                                                         },
                                                         onLongClick = { peekCategory = item },
                                                         onClick = {
-                                                            if (editingCategories && item.isCustom && item.customKey != null) {
-                                                                editingCustomCategory = customCategories.firstOrNull { it.key == item.customKey }
+                                                            if (editingCategories && item.customKey != null) {
+                                                                openEditCategory(item.customKey, item.title)
                                                             } else if (!editingCategories) {
                                                                 pageQuery = ""
                                                                 activePage = item.page ?: ContactSubPage.All
@@ -691,32 +704,34 @@ fun ContactsScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (currentPage is ContactSubPage.Category && currentPage.isCustom) {
+                            if (currentPage is ContactSubPage.Category) {
                                 LiquidGlassSurface(
                                     shape = CircleShape,
                                     elevation = 5.dp,
                                     modifier = Modifier
                                         .size(40.dp)
                                         .iosPressScale {
-                                            editingCustomCategory = customCategories.firstOrNull { it.key == currentPage.key }
+                                            openEditCategory(currentPage.key, currentPage.title)
                                         }
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Outlined.Edit, contentDescription = "ویرایش دسته", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
                                     }
                                 }
-                                LiquidGlassSurface(
-                                    shape = CircleShape,
-                                    elevation = 5.dp,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .iosPressScale {
-                                            onDeleteCustomCategory(currentPage.key)
-                                            activePage = null
+                                if (currentPage.isCustom) {
+                                    LiquidGlassSurface(
+                                        shape = CircleShape,
+                                        elevation = 5.dp,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .iosPressScale {
+                                                onDeleteCustomCategory(currentPage.key)
+                                                activePage = null
+                                            }
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Outlined.Delete, contentDescription = "حذف دسته", tint = extra.red, modifier = Modifier.size(19.dp))
                                         }
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = "حذف دسته", tint = extra.red, modifier = Modifier.size(19.dp))
                                     }
                                 }
                             }
@@ -740,13 +755,41 @@ fun ContactsScreen(
                     }
 
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {
-                        Text(
-                            text = currentPage.title,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (currentPage is ContactSubPage.Category) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .iosPressScale(pressedScale = 0.96f) {
+                                        openEditCategory(currentPage.key, currentPage.title)
+                                    }
+                                    .padding(vertical = 2.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = currentPage.title,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "ویرایش نام دسته",
+                                    tint = extra.mutedText.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = currentPage.title,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = "${PersianDate.toPersianDigits(pageFiltered.size.toString())} ${currentPage.subtitleSuffix}",
                             fontFamily = Vazirmatn,
@@ -949,25 +992,27 @@ fun ContactsScreen(
                             pageQuery = ""
                             activePage = cat.page ?: ContactSubPage.All
                         }
-                        if (cat.isCustom && cat.customKey != null) {
+                        if (cat.customKey != null) {
                             ContactsMenuRow("ویرایش نام دسته", Icons.Outlined.Edit, monoInk) {
                                 peekCategory = null
-                                editingCustomCategory = customCategories.firstOrNull { it.key == cat.customKey }
+                                openEditCategory(cat.customKey, cat.title)
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .iosPressClickable {
-                                        peekCategory = null
-                                        onDeleteCustomCategory(cat.customKey)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
-                                Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                            if (cat.isCustom) {
+                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .iosPressClickable {
+                                            peekCategory = null
+                                            onDeleteCustomCategory(cat.customKey)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
+                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                                }
                             }
                         }
                     }
@@ -993,8 +1038,9 @@ fun ContactsScreen(
             onDismiss = { editingCustomCategory = null },
             onSave = { newLabel, newColor ->
                 onRenameCustomCategory(cc.key, newLabel, newColor)
-                if (activePage is ContactSubPage.Category && (activePage as ContactSubPage.Category).key == cc.key) {
-                    activePage = ContactSubPage.Category(cc.key, newLabel, isCustom = true)
+                val curr = activePage
+                if (curr is ContactSubPage.Category && curr.key == cc.key) {
+                    activePage = ContactSubPage.Category(cc.key, newLabel, isCustom = curr.isCustom)
                 }
                 editingCustomCategory = null
             }
@@ -1025,6 +1071,7 @@ private fun MinimalAppleFolderRow(
     iconTint: Color,
     title: String,
     count: Int?,
+    showEdit: Boolean = false,
     showDelete: Boolean = false,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
@@ -1057,25 +1104,29 @@ private fun MinimalAppleFolderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (showDelete) {
+        if (showEdit || showDelete) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onEdit),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "ویرایش", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                if (showEdit) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onEdit),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "ویرایش", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDelete),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
+                if (showDelete) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDelete),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
+                    }
                 }
             }
         } else {

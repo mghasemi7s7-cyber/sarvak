@@ -577,9 +577,10 @@ fun QuickCategoryPickerDialog(
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
                 val items = buildList {
                     add("" to "بدون دسته")
+                    val overriddenKeys = customCategories.map { it.key }.toSet()
                     customCategories.forEach { add(it.key to it.label) }
                     ir.sarvak.app.data.model.ContactCategory.entries
-                        .filter { it.key.isNotEmpty() }
+                        .filter { it.key.isNotEmpty() && it.key !in overriddenKeys }
                         .forEach { add(it.key to it.label) }
                 }
                 items.forEachIndexed { idx, (key, label) ->
@@ -630,6 +631,84 @@ fun QuickCategoryPickerDialog(
     }
 }
 
+fun galleryReadPermission(): String =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        android.Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        android.Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+fun openAppSettings(context: android.content.Context) {
+    runCatching {
+        val intent = Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }.onFailure {
+        android.widget.Toast.makeText(context, "تنظیمات برنامه باز نشد.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+fun PermissionSettingsDialog(
+    title: String,
+    message: String,
+    fallbackLabel: String? = null,
+    onFallback: (() -> Unit)? = null,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val yellow = extra.note
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(24.dp),
+            elevation = 20.dp,
+            alphaLight = 0.96f,
+            alphaDark = 0.92f,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                Text(
+                    text = title,
+                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                    fontSize = 13.5.sp,
+                    color = extra.mutedText
+                )
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onOpenSettings,
+                    colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = Color(0xFF1C1C1E)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("باز کردن تنظیمات", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.SemiBold)
+                }
+                if (fallbackLabel != null && onFallback != null) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = onFallback, modifier = Modifier.fillMaxWidth()) {
+                        Text(fallbackLabel, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, color = extra.action)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, color = extra.mutedText)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactEditorSheet(
@@ -652,11 +731,10 @@ fun ContactEditorSheet(
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
     var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
     var showNewCatDialog by remember { mutableStateOf(false) }
+    var showGalleryPermDialog by remember { mutableStateOf(false) }
 
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-    val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    val saveAvatarUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             coroutineScope.launch(Dispatchers.IO) {
                 val saved = MediaUtils.saveCompressedImage(context, uri)
@@ -666,6 +744,41 @@ fun ContactEditorSheet(
                     }
                 }
             }
+        }
+    }
+    val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri -> saveAvatarUri(uri) }
+    val avatarFallbackPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri -> saveAvatarUri(uri) }
+    val launchAvatarPickerSafe: () -> Unit = {
+        runCatching {
+            avatarPicker.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                )
+            )
+        }.onFailure {
+            runCatching { avatarFallbackPicker.launch("image/*") }
+                .onFailure {
+                    android.widget.Toast.makeText(context, "باز کردن گالری امکان‌پذیر نیست.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+        }
+    }
+    val avatarPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchAvatarPickerSafe()
+        else showGalleryPermDialog = true
+    }
+    val requestAvatarGallery: () -> Unit = {
+        val perm = galleryReadPermission()
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            launchAvatarPickerSafe()
+        } else {
+            runCatching { avatarPermLauncher.launch(perm) }
+                .onFailure { launchAvatarPickerSafe() }
         }
     }
 
@@ -707,11 +820,7 @@ fun ContactEditorSheet(
             ) {
                 Box(
                     modifier = Modifier.iosPressScale(pressedScale = 0.94f) {
-                        avatarPicker.launch(
-                            androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
-                            )
-                        )
+                        requestAvatarGallery()
                     }
                 ) {
                     ContactAvatar(
@@ -723,15 +832,7 @@ fun ContactEditorSheet(
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
-                        onClick = {
-                            avatarPicker.launch(
-                                androidx.activity.result.PickVisualMediaRequest(
-                                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
-                            )
-                        }
-                    ) {
+                    TextButton(onClick = { requestAvatarGallery() }) {
                         Text(if (avatarUri.isNullOrBlank()) "افزودن عکس" else "تغییر عکس", color = extra.action)
                     }
                     if (!avatarUri.isNullOrBlank()) {
@@ -776,7 +877,8 @@ fun ContactEditorSheet(
             // انتخاب دسته‌بندی مخاطب (پیش‌فرض + دسته‌های سفارشی کاربر + گزینه «کارمند» برای OKR)
             Text("دسته‌بندی مخاطب", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val builtIns = ir.sarvak.app.data.model.ContactCategory.entries
+                val overriddenKeys = customCategories.map { it.key }.toSet()
+                val builtIns = ir.sarvak.app.data.model.ContactCategory.entries.filter { it.key !in overriddenKeys }
                 items(count = builtIns.size) { idx ->
                     val cat = builtIns[idx]
                     val active = category == cat.key
@@ -824,6 +926,23 @@ fun ContactEditorSheet(
                         }
                     }
                 }
+            }
+
+            if (showGalleryPermDialog) {
+                PermissionSettingsDialog(
+                    title = "دسترسی به گالری",
+                    message = "برای انتخاب عکس مخاطب، اجازه دسترسی به گالری را از تنظیمات گوشی فعال کنید یا از پنجره انتخاب سیستم استفاده کنید.",
+                    fallbackLabel = "انتخاب با پنجره سیستم",
+                    onFallback = {
+                        showGalleryPermDialog = false
+                        launchAvatarPickerSafe()
+                    },
+                    onOpenSettings = {
+                        showGalleryPermDialog = false
+                        openAppSettings(context)
+                    },
+                    onDismiss = { showGalleryPermDialog = false }
+                )
             }
 
             if (showNewCatDialog && onCreateCustomCategory != null) {

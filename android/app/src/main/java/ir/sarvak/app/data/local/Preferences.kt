@@ -248,6 +248,13 @@ class Preferences(context: Context) {
             .apply()
     }
 
+    fun wasPermissionRequested(permission: String): Boolean =
+        prefs.getBoolean("perm_req_$permission", false)
+
+    fun markPermissionRequested(permission: String) {
+        prefs.edit().putBoolean("perm_req_$permission", true).apply()
+    }
+
     fun userProfile(): UserProfile = when (cloudProvider) {
         CloudProvider.SUPABASE -> UserProfile(0L, supabaseUserName, supabaseUserEmail)
         CloudProvider.PHP_HOST -> UserProfile(userId, userName, userEmail)

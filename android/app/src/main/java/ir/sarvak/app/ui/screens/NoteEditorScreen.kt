@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -476,6 +479,39 @@ fun NoteEditorScreen(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
+    fun changeBlockIndent(delta: Int) {
+        val idx = focusedBlockIndex()
+        val cur = blocks.getOrNull(idx) ?: return
+        if (cur.type == RichBlockType.TABLE) return
+        val nextIndent = (cur.indent + delta).coerceIn(0, 4)
+        if (nextIndent == cur.indent) return
+        pushUndoSnapshot(blocks)
+        val updated = blocks.toMutableList()
+        updated[idx] = cur.copy(indent = nextIndent)
+        blocks = updated
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        saveTick++
+    }
+
+    fun setBlockHighlightColor(colorIdx: Int) {
+        val idx = focusedBlockIndex()
+        val cur = blocks.getOrNull(idx) ?: return
+        if (cur.type == RichBlockType.TABLE) return
+        pushUndoSnapshot(blocks)
+        val updated = blocks.toMutableList()
+        val sel = selectionMap[cur.id] ?: TextRange(cur.text.length)
+        val withColor = cur.copy(highlightColorIndex = colorIdx.coerceIn(0, 5))
+        updated[idx] = if (sel.start != sel.end && !RichDocumentEngine.isStyleActiveAt(cur, InlineStyleKind.HIGHLIGHT, sel)) {
+            RichDocumentEngine.toggleStyleOnRange(withColor, InlineStyleKind.HIGHLIGHT, sel)
+        } else withColor
+        blocks = updated
+        if (sel.start == sel.end && InlineStyleKind.HIGHLIGHT !in activeTypingStyles) {
+            activeTypingStyles = activeTypingStyles + InlineStyleKind.HIGHLIGHT
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        saveTick++
+    }
+
     fun acceptMathResult(idx: Int, resultFormatted: String) {
         val block = blocks.getOrNull(idx) ?: return
         pushUndoSnapshot(blocks)
@@ -743,10 +779,12 @@ fun NoteEditorScreen(
                         )
                     }
 
-                    val visualTransformation = remember(block.id, block.text, block.spans, accentYellow, highlightBg) {
+                    val blockHlColor = HighlightPalette.getOrElse(block.highlightColorIndex) { accentYellow }
+                    val blockHighlightBg = blockHlColor.copy(alpha = if (isDark) 0.34f else 0.28f)
+                    val visualTransformation = remember(block.id, block.text, block.spans, block.highlightColorIndex, accentYellow, blockHighlightBg) {
                         VisualTransformation {
                             TransformedText(
-                                text = RichDocumentEngine.buildStyledAnnotatedString(block, accentYellow, highlightBg),
+                                text = RichDocumentEngine.buildStyledAnnotatedString(block, accentYellow, blockHighlightBg),
                                 offsetMapping = OffsetMapping.Identity
                             )
                         }
@@ -782,7 +820,11 @@ fun NoteEditorScreen(
                         else -> 4.dp
                     }
 
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = topPad, bottom = bottomPad)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = (block.indent.coerceIn(0, 4) * 20).dp, top = topPad, bottom = bottomPad)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Top
@@ -1291,90 +1333,88 @@ fun NoteEditorScreen(
                                         }
                                     }
                                 }
+                            } else if (showStyleBar) {
+                                val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
+                                val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
+                                val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
+                                val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
+                                val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
+                                IosFormatSheetPanel(
+                                    activeType = focusedBlock?.type ?: RichBlockType.BODY,
+                                    boldActive = bActive,
+                                    italicActive = iActive,
+                                    underlineActive = uActive,
+                                    strikeActive = sActive,
+                                    highlightActive = hActive,
+                                    highlightColorIndex = focusedBlock?.highlightColorIndex ?: 0,
+                                    accent = accentYellow,
+                                    isDark = isDark,
+                                    onSelectBlockType = { setBlockTypeForCurrent(it) },
+                                    onToggleInline = { toggleInlineStyle(it) },
+                                    onSelectHighlightColor = { setBlockHighlightColor(it) },
+                                    onToggleList = { insertOrToggleListBlock(it) },
+                                    onIndentChange = { changeBlockIndent(it) },
+                                    onClose = { showStyleBar = false }
+                                )
                             } else {
-                                Column(
+                                // نوار ابزار تک‌ردیفه جمع‌وجور (دقیقاً ترتیب و اندازه آیکون‌های مرجع 8t5jxl)
+                                LazyRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(
-                                            top = if (showStyleBar) 8.dp else 0.dp,
-                                            bottom = if (showStyleBar) 4.dp else 0.dp
-                                        )
+                                        .height(52.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
-                                    // ردیف اول (بازشونده): کپسول کشویی سبک متن داخل همان کارت شیشه‌ای (LTR دقیق!)
-                                    AnimatedVisibility(
-                                        visible = showStyleBar,
-                                        enter = expandVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) + fadeIn(tween(150)),
-                                        exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
-                                    ) {
-                                        val activeType = focusedBlock?.type ?: RichBlockType.BODY
-                                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) {
-                                            SlidingStyleSegmentedBar(
-                                                activeType = activeType,
-                                                isDark = isDark,
-                                                onSelect = { setBlockTypeForCurrent(it) }
-                                            )
+                                    item {
+                                        ToolbarTextGlyphBtn(
+                                            text = "Aa",
+                                            active = false,
+                                            accent = accentYellow,
+                                            isDark = isDark,
+                                            fontSizeSp = 16.5f,
+                                            fontWeight = FontWeight.Medium,
+                                            onClick = {
+                                                showStyleBar = true
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        )
+                                    }
+                                    item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                    item { ToolbarIconBtn(Icons.Outlined.TableChart, false, accentYellow, isDark) { insertTableBlock() } }
+                                    item { ToolbarIconBtn(Icons.Outlined.AttachFile, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
+                                    item {
+                                        val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("B", bActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Bold) {
+                                            toggleInlineStyle(InlineStyleKind.BOLD)
                                         }
                                     }
-
-                                    // ردیف دوم: دقیقاً ترتیب و اندازه آیکون‌های مرجع 8t5jxl (بدون معکوس شدن در RTL)
-                                    LazyRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(52.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        contentPadding = PaddingValues(horizontal = 10.dp)
-                                    ) {
-                                        item {
-                                            ToolbarTextGlyphBtn(
-                                                text = "Aa",
-                                                active = showStyleBar,
-                                                accent = accentYellow,
-                                                isDark = isDark,
-                                                fontSizeSp = 16.5f,
-                                                fontWeight = FontWeight.Medium,
-                                                onClick = {
-                                                    showStyleBar = !showStyleBar
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                            )
+                                    item {
+                                        val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("I", iActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Medium, italic = true) {
+                                            toggleInlineStyle(InlineStyleKind.ITALIC)
                                         }
-                                        item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
-                                        item { ToolbarIconBtn(Icons.Outlined.TableChart, false, accentYellow, isDark) { insertTableBlock() } }
-                                        item { ToolbarIconBtn(Icons.Outlined.AttachFile, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
-                                        item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
-                                        item {
-                                            val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
-                                            ToolbarTextGlyphBtn("B", bActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Bold) {
-                                                toggleInlineStyle(InlineStyleKind.BOLD)
-                                            }
-                                        }
-                                        item {
-                                            val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
-                                            ToolbarTextGlyphBtn("I", iActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Medium, italic = true) {
-                                                toggleInlineStyle(InlineStyleKind.ITALIC)
-                                            }
-                                        }
-                                        item {
-                                            val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
-                                            ToolbarTextGlyphBtn("U", uActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, underline = true) {
-                                                toggleInlineStyle(InlineStyleKind.UNDERLINE)
-                                            }
-                                        }
-                                        item {
-                                            val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
-                                            ToolbarTextGlyphBtn("S", sActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, strikethrough = true) {
-                                                toggleInlineStyle(InlineStyleKind.STRIKE)
-                                            }
-                                        }
-                                        item {
-                                            val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
-                                            ToolbarIconBtn(Icons.Outlined.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
-                                        }
-                                        item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
-                                        item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
-                                        item { ToolbarIconBtn(Icons.Outlined.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                     }
+                                    item {
+                                        val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("U", uActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, underline = true) {
+                                            toggleInlineStyle(InlineStyleKind.UNDERLINE)
+                                        }
+                                    }
+                                    item {
+                                        val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("S", sActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, strikethrough = true) {
+                                            toggleInlineStyle(InlineStyleKind.STRIKE)
+                                        }
+                                    }
+                                    item {
+                                        val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Outlined.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
+                                    }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
+                                    item { ToolbarIconBtn(Icons.Outlined.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                 }
                             }
                         }
@@ -1392,7 +1432,7 @@ fun NoteEditorScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = if (isEditingMode) (if (showStyleBar) 124.dp else 76.dp) else 72.dp)
+                .padding(bottom = if (isEditingMode) (if (showStyleBar) 236.dp else 76.dp) else 72.dp)
                 .width(250.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -1502,6 +1542,355 @@ fun NoteEditorScreen(
 /**
  * کپسول انتخاب سبک متن (عنوان / تیتر / زیرتیتر / متن) با اندیکاتور لغزنده واقعی (Spring Layout Slide)
  */
+private val HighlightPalette = listOf(
+    Color(0xFFE4AF0A), // Apple Gold Yellow
+    Color(0xFFC742EC), // Apple Notes Purple/Magenta
+    Color(0xFFFF375F), // Pink
+    Color(0xFF0A84FF), // Blue
+    Color(0xFF30D158), // Green
+    Color(0xFFFF9F0A)  // Orange
+)
+
+/**
+ * پنل Format شبیه دقیق iOS 26 Apple Notes (مطابق مرجع vengj2.png):
+ * - هدر قالب‌بندی + دکمه ضربدر دایره‌ای
+ * - ردیف سبک متن: عنوان | تیتر | زیرتیتر | متن (فعال: کپسول زرد اپل با متن سفید)
+ * - ردیف استایل‌ها: [ B | I | U | S ] + [ هایلایتر | نقطه رنگ ● ] + انتخابگر ۶ رنگ
+ * - ردیف فهرست و تورفتگی: [ نقطه‌ای | چک‌لیست | شماره‌دار ] + [ کاهش/افزایش تورفتگی ] + [ نقل‌قول ]
+ */
+@Composable
+private fun IosFormatSheetPanel(
+    activeType: RichBlockType,
+    boldActive: Boolean,
+    italicActive: Boolean,
+    underlineActive: Boolean,
+    strikeActive: Boolean,
+    highlightActive: Boolean,
+    highlightColorIndex: Int,
+    accent: Color,
+    isDark: Boolean,
+    onSelectBlockType: (RichBlockType) -> Unit,
+    onToggleInline: (InlineStyleKind) -> Unit,
+    onSelectHighlightColor: (Int) -> Unit,
+    onToggleList: (RichBlockType) -> Unit,
+    onIndentChange: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    val capsuleBg = if (isDark) Color(0xFF3A3A3C) else Color(0xFFEFEFF4)
+    val ink = if (isDark) Color.White else Color(0xFF1C1C1E)
+    var showColorRow by remember { mutableStateOf(false) }
+    val activeDotColor = HighlightPalette.getOrElse(highlightColorIndex) { accent }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // هدر: عنوان Format و دکمه × دایره‌ای
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "قالب‌بندی",
+                fontFamily = Vazirmatn,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = ink,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(capsuleBg)
+                    .iosPressScale(pressedScale = 0.90f, onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = ink, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        // ردیف ۱: Title | Heading | Subheading | Body (قابل اسکرول، فعال = کپسول زرد با متن سفید)
+        val styles = remember {
+            listOf(
+                RichBlockType.TITLE to "عنوان",
+                RichBlockType.HEADING to "تیتر",
+                RichBlockType.SUBHEADING to "زیرتیتر",
+                RichBlockType.BODY to "متن"
+            )
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(styles.size) { idx ->
+                val (type, label) = styles[idx]
+                val selected = activeType == type
+                val fontSp = when (type) {
+                    RichBlockType.TITLE -> 17.5f
+                    RichBlockType.HEADING -> 16f
+                    RichBlockType.SUBHEADING -> 14.5f
+                    else -> 14f
+                }
+                val fw = when (type) {
+                    RichBlockType.TITLE, RichBlockType.HEADING -> FontWeight.Bold
+                    RichBlockType.SUBHEADING -> FontWeight.SemiBold
+                    else -> FontWeight.Medium
+                }
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) accent else Color.Transparent)
+                        .iosPressScale(pressedScale = 0.94f) { onSelectBlockType(type) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = Vazirmatn,
+                        fontSize = fontSp.sp,
+                        fontWeight = fw,
+                        color = if (selected) Color.White else ink
+                    )
+                }
+            }
+        }
+
+        // ردیف ۲: [ B | I | U | S ] + [ Highlighter | Color Dot ● ]
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // گروه اول: B | I | U | S
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(capsuleBg),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FormatGlyphCell("B", boldActive, accent, ink, FontWeight.Bold, Modifier.weight(1f)) {
+                    onToggleInline(InlineStyleKind.BOLD)
+                }
+                FormatGlyphCell("I", italicActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), italic = true) {
+                    onToggleInline(InlineStyleKind.ITALIC)
+                }
+                FormatGlyphCell("U", underlineActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), underline = true) {
+                    onToggleInline(InlineStyleKind.UNDERLINE)
+                }
+                FormatGlyphCell("S", strikeActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), strike = true) {
+                    onToggleInline(InlineStyleKind.STRIKE)
+                }
+            }
+
+            // گروه دوم: هایلایتر + دایره رنگ ●
+            Row(
+                modifier = Modifier
+                    .width(104.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(capsuleBg),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (highlightActive) accent else Color.Transparent)
+                        .iosPressScale(pressedScale = 0.92f) { onToggleInline(InlineStyleKind.HIGHLIGHT) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Highlight,
+                        contentDescription = "هایلایت",
+                        tint = if (highlightActive) Color.White else ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .iosPressScale(pressedScale = 0.90f) { showColorRow = !showColorRow },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(activeDotColor)
+                    )
+                }
+            }
+        }
+
+        // پالت ۶ رنگ هایلایتر (بازشونده با لمس دایره رنگ)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showColorRow,
+            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) + fadeIn(tween(130)),
+            exit = shrinkVertically(tween(110)) + fadeOut(tween(90))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(capsuleBg)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                HighlightPalette.forEachIndexed { idx, col ->
+                    val chosen = idx == highlightColorIndex
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(col)
+                            .then(
+                                if (chosen) Modifier.border(2.dp, ink, CircleShape) else Modifier
+                            )
+                            .iosPressScale(pressedScale = 0.88f) {
+                                onSelectHighlightColor(idx)
+                                showColorRow = false
+                            }
+                    )
+                }
+            }
+        }
+
+        // ردیف ۳: [ Bulleted | Checklist | Numbered ] + [ Outdent | Indent ] + [ Quote ]
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1.45f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(capsuleBg),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FormatIconCell(Icons.AutoMirrored.Rounded.FormatListBulleted, activeType == RichBlockType.BULLET, accent, ink, "لیست نقطه‌ای", Modifier.weight(1f)) {
+                    onToggleList(RichBlockType.BULLET)
+                }
+                FormatIconCell(Icons.Rounded.Checklist, activeType == RichBlockType.CHECKLIST, accent, ink, "چک‌لیست", Modifier.weight(1f)) {
+                    onToggleList(RichBlockType.CHECKLIST)
+                }
+                FormatIconCell(Icons.Rounded.FormatListNumbered, activeType == RichBlockType.NUMBERED, accent, ink, "لیست شماره‌دار", Modifier.weight(1f)) {
+                    onToggleList(RichBlockType.NUMBERED)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(0.95f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(capsuleBg),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FormatIconCell(Icons.AutoMirrored.Rounded.FormatIndentDecrease, false, accent, ink, "کاهش تورفتگی", Modifier.weight(1f)) {
+                    onIndentChange(-1)
+                }
+                FormatIconCell(Icons.AutoMirrored.Rounded.FormatIndentIncrease, false, accent, ink, "افزایش تورفتگی", Modifier.weight(1f)) {
+                    onIndentChange(1)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(width = 50.dp, height = 44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (activeType == RichBlockType.QUOTE) accent else capsuleBg)
+                    .iosPressScale(pressedScale = 0.92f) { onToggleList(RichBlockType.QUOTE) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FormatQuote,
+                    contentDescription = "نقل‌قول",
+                    tint = if (activeType == RichBlockType.QUOTE) Color.White else ink,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormatGlyphCell(
+    text: String,
+    active: Boolean,
+    accent: Color,
+    ink: Color,
+    weight: FontWeight,
+    modifier: Modifier = Modifier,
+    italic: Boolean = false,
+    underline: Boolean = false,
+    strike: Boolean = false,
+    onClick: () -> Unit
+) {
+    val dec = when {
+        underline -> TextDecoration.Underline
+        strike -> TextDecoration.LineThrough
+        else -> TextDecoration.None
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (active) accent else Color.Transparent)
+            .iosPressScale(pressedScale = 0.92f, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 18.sp,
+            fontWeight = weight,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            textDecoration = dec,
+            color = if (active) Color.White else ink
+        )
+    }
+}
+
+@Composable
+private fun FormatIconCell(
+    icon: ImageVector,
+    active: Boolean,
+    accent: Color,
+    ink: Color,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (active) accent else Color.Transparent)
+            .iosPressScale(pressedScale = 0.92f, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) Color.White else ink,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
 @Composable
 private fun SlidingStyleSegmentedBar(
     activeType: RichBlockType,

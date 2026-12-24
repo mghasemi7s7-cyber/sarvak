@@ -279,6 +279,20 @@ class SarvakRepository(private val context: Context) {
         }
     }
 
+    suspend fun addTagToEntries(uuids: Collection<String>, rawTag: String) = withContext(Dispatchers.IO) {
+        val cleanTag = rawTag.trim().removePrefix("#").trim()
+        if (cleanTag.isEmpty()) return@withContext
+        val now = System.currentTimeMillis()
+        for (u in uuids) {
+            val e = db.getEntryByUuid(u) ?: continue
+            val tags = e.tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (cleanTag !in tags) {
+                val merged = (tags + cleanTag).joinToString(",")
+                db.upsertEntry(e.copy(tagsCsv = merged, updatedAt = now, needsSync = true), markNeedsSync = true)
+            }
+        }
+    }
+
     suspend fun deleteEntries(uuids: Collection<String>) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         for (u in uuids) {

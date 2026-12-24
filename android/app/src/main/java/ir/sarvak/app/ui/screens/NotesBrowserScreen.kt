@@ -16,11 +16,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,8 +44,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -71,6 +76,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -119,6 +125,7 @@ import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NotePeekContextOverlay
 import ir.sarvak.app.ui.components.iosPressClickable
+import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.noteTintColor
 import ir.sarvak.app.ui.theme.AvatarPalette
 import ir.sarvak.app.ui.theme.LocalSarvakColors
@@ -132,6 +139,7 @@ import kotlin.math.abs
 
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
     ALL("all", "همه یادداشت‌ها", Icons.Rounded.Description),
+    SHARED("shared", "یادداشت‌های مخاطبان", Icons.Rounded.People),
     PINNED("pinned", "سنجاق‌شده", Icons.Rounded.PushPin),
     LOCKED("locked", "قفل‌شده", Icons.Rounded.Lock),
     ACTIONS("actions", "اقدامات", Icons.Rounded.Checklist),
@@ -141,7 +149,7 @@ private enum class SmartCategory(val key: String, val label: String, val icon: I
     TRASH("trash", "حذف‌شده‌های اخیر", Icons.Rounded.Delete)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NotesBrowserScreen(
     notes: List<NoteWithMeta>,
@@ -169,6 +177,7 @@ fun NotesBrowserScreen(
     onDeleteNote: (EntryEntity) -> Unit = {},
     onMoveNotesToFolder: (Collection<String>, String?) -> Unit = { _, _ -> },
     onBatchPin: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    onBatchTag: (Collection<String>, String) -> Unit = { _, _ -> },
     onBatchDelete: (Collection<String>) -> Unit = {},
     onRestoreNote: (EntryEntity) -> Unit,
     onDeleteForever: (EntryEntity) -> Unit,
@@ -179,7 +188,7 @@ fun NotesBrowserScreen(
     val isDark = extra.groupedBg == Color(0xFF000000)
     val yellow = extra.note
 
-    var showFoldersHub by remember { mutableStateOf(false) }
+    var showFoldersHub by remember { mutableStateOf(true) }
     var editingFolders by remember { mutableStateOf(false) }
     var renamingFolder by remember { mutableStateOf<FolderEntity?>(null) }
 
@@ -190,6 +199,7 @@ fun NotesBrowserScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showBatchTagDialog by remember { mutableStateOf(false) }
     val collapsedSections = remember { mutableStateMapOf<String, Boolean>() }
 
     // Long-Press Haptic Touch Peek & Pop
@@ -223,6 +233,7 @@ fun NotesBrowserScreen(
             if (!isTrash && selectedFolderUuid == null) {
                 val smartOk = when (selectedSmart) {
                     SmartCategory.ALL -> true
+                    SmartCategory.SHARED -> isLinkedToContact(e.contactUuid)
                     SmartCategory.PINNED -> e.isPinned
                     SmartCategory.LOCKED -> e.isLocked
                     SmartCategory.ACTIONS -> e.type == EntryType.ACTION
@@ -356,20 +367,6 @@ fun NotesBrowserScreen(
                                     modifier = Modifier
                                         .height(40.dp)
                                         .iosPressClickable {
-                                            selectMode = false
-                                            selectedUuids = emptySet()
-                                        }
-                                ) {
-                                    Box(modifier = Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                                        Text("انصراف", fontFamily = Vazirmatn, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = yellow)
-                                    }
-                                }
-                                LiquidGlassSurface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    elevation = 6.dp,
-                                    modifier = Modifier
-                                        .height(40.dp)
-                                        .iosPressClickable {
                                             selectedUuids = if (selectedUuids.size == filtered.size) emptySet()
                                             else filtered.map { it.entry.uuid }.toSet()
                                         }
@@ -383,6 +380,24 @@ fun NotesBrowserScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(yellow)
+                                        .iosPressScale(pressedScale = 0.90f) {
+                                            selectMode = false
+                                            selectedUuids = emptySet()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "انجام شد",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
                                 }
                             } else {
                                 GlassCircleIconBtn(
@@ -414,13 +429,43 @@ fun NotesBrowserScreen(
                         ) {
                             item(key = "header") {
                                 Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                                    Text(
-                                        text = headerTitle,
-                                        style = MaterialTheme.typography.displaySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    val openCustomFolder = if (!selectMode) {
+                                        selectedFolderUuid?.takeIf { !it.startsWith("folder-") }
+                                            ?.let { id -> folders.firstOrNull { it.uuid == id } }
+                                    } else null
+                                    if (openCustomFolder != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .iosPressScale(pressedScale = 0.96f) { renamingFolder = openCustomFolder }
+                                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = headerTitle,
+                                                style = MaterialTheme.typography.displaySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "ویرایش نام پوشه",
+                                                tint = extra.mutedText.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = if (selectMode) "${PersianDate.toPersianDigits(selectedUuids.size.toString())} انتخاب‌شده" else headerTitle,
+                                            style = MaterialTheme.typography.displaySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
                                         text = "${PersianDate.toPersianDigits(filtered.size.toString())} یادداشت",
                                         fontFamily = Vazirmatn,
@@ -632,38 +677,81 @@ fun NotesBrowserScreen(
             }
         }
 
-        // نوار اکشن دسته‌ای شناور بالای کشوی پایین (فقط در حالت انتخاب چندتایی)
+        // سه دکمه شیشه‌ای دایره‌ای شناور در حالت انتخاب چندتایی (مطابق دقیق تصویر qakjv7.png: پوشه | # برچسب | سطل زباله)
         AnimatedVisibility(
             visible = selectMode && !showFoldersHub,
-            enter = fadeIn(tween(160)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.94f),
-            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
+            enter = fadeIn(tween(160)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.90f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.90f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 86.dp)
+                .padding(start = 24.dp, end = 24.dp, bottom = 88.dp)
         ) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(999.dp),
-                elevation = 10.dp,
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+            val hasAny = selectedUuids.isNotEmpty()
+            val iconAlpha = if (hasAny) 1f else 0.35f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    elevation = 10.dp,
+                    alphaLight = 0.95f,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .iosPressScale(enabled = hasAny, pressedScale = 0.90f) {
+                            moveTargetUuids = selectedUuids.toList()
+                        }
                 ) {
-                    val hasAny = selectedUuids.isNotEmpty()
-                    BatchDockButton(Icons.Rounded.PushPin, "سنجاق", yellow, hasAny) {
-                        onBatchPin(selectedUuids, true)
-                        selectMode = false; selectedUuids = emptySet()
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Folder,
+                            contentDescription = "انتقال به پوشه",
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = iconAlpha),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                    BatchDockButton(Icons.AutoMirrored.Rounded.DriveFileMove, "انتقال", MaterialTheme.colorScheme.onSurface, hasAny) {
-                        moveTargetUuids = selectedUuids.toList()
+                }
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    elevation = 10.dp,
+                    alphaLight = 0.95f,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .iosPressScale(enabled = hasAny, pressedScale = 0.90f) {
+                            showBatchTagDialog = true
+                        }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tag,
+                            contentDescription = "افزودن برچسب",
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = iconAlpha),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
-                    BatchDockButton(Icons.Rounded.Delete, "حذف", extra.red, hasAny) {
-                        onBatchDelete(selectedUuids)
-                        selectMode = false; selectedUuids = emptySet()
+                }
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    elevation = 10.dp,
+                    alphaLight = 0.95f,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .iosPressScale(enabled = hasAny, pressedScale = 0.90f) {
+                            onBatchDelete(selectedUuids)
+                            selectMode = false
+                            selectedUuids = emptySet()
+                        }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "حذف دسته‌ای",
+                            tint = (if (hasAny) extra.red else MaterialTheme.colorScheme.onSurface).copy(alpha = iconAlpha),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -833,8 +921,67 @@ fun NotesBrowserScreen(
             dismissButton = { TextButton(onClick = { renamingFolder = null }) { Text("انصراف") } }
         )
     }
+
+    if (showBatchTagDialog) {
+        var newTag by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showBatchTagDialog = false },
+            title = { Text("افزودن برچسب (#)", fontFamily = Vazirmatn, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTag,
+                        onValueChange = { newTag = it },
+                        label = { Text("نام برچسب (مثلاً مهم، پروژه)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (allTags.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(allTags.take(10)) { t ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(extra.searchBg)
+                                        .iosPressClickable { newTag = t }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("#$t", fontFamily = Vazirmatn, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = newTag.trim().removePrefix("#").isNotBlank(),
+                    onClick = {
+                        val clean = newTag.trim().removePrefix("#").trim()
+                        if (clean.isNotEmpty()) {
+                            onBatchTag(selectedUuids, clean)
+                            showBatchTagDialog = false
+                            selectMode = false
+                            selectedUuids = emptySet()
+                        }
+                    }
+                ) { Text("افزودن", fontFamily = Vazirmatn) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchTagDialog = false }) { Text("انصراف", fontFamily = Vazirmatn) }
+            }
+        )
+    }
 }
 
+private fun isLinkedToContact(contactUuid: String): Boolean =
+    contactUuid.isNotBlank() &&
+        contactUuid != "standalone-notes" &&
+        contactUuid != "apple-notes-import" &&
+        contactUuid != "google-keep-import"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FoldersHubContent(
     notes: List<NoteWithMeta>,
@@ -861,6 +1008,8 @@ private fun FoldersHubContent(
 ) {
     val extra = LocalSarvakColors.current
     val yellow = extra.note
+    var tagsCollapsed by remember { mutableStateOf(false) }
+    val sharedCount = remember(notes) { notes.count { isLinkedToContact(it.entry.contactUuid) } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -916,28 +1065,97 @@ private fun FoldersHubContent(
             )
         }
 
-        // دسترسی سریع به بخش‌های سروک
+        // کارت دوتایی بالای پوشه‌ها مطابق دقیق تصویر مرجع 5oloqr.png (Quick Notes + Shared)
         item {
             Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    HubRow(Icons.Rounded.People, yellow, "مخاطبان", stats.contactsCount, onOpenContactsTab)
+                    BadgeHubRow(
+                        icon = Icons.Rounded.Description,
+                        badgeBg = yellow,
+                        label = "یادداشت‌های سریع",
+                        count = notes.size,
+                        onClick = { onSelectSmart(SmartCategory.ALL) }
+                    )
                     HubDivider()
-                    HubRow(Icons.Rounded.Checklist, yellow, "پیگیری‌ها", stats.openActionsCount, onOpenOverviewTab)
-                    HubDivider()
-                    HubRow(Icons.Rounded.CloudDownload, yellow, "ایمپورت اپل و گوگل کیپ", null, onOpenImport)
-                    HubDivider()
-                    HubRow(Icons.Rounded.Settings, yellow, "تنظیمات", null, onOpenSettingsTab)
+                    BadgeHubRow(
+                        icon = Icons.Rounded.People,
+                        badgeBg = Color(0xFF007AFF),
+                        label = "یادداشت‌های مخاطبان",
+                        count = sharedCount,
+                        onClick = { onSelectSmart(SmartCategory.SHARED) }
+                    )
                 }
             }
         }
 
-        // دسته‌های هوشمند
+        // بخش باز/بسته‌شونده همه پوشه‌ها (دقیقاً مطابق Apple Notes Folders و صفحه مخاطبان)
         item {
+            CollapsibleSectionHeader(
+                title = "همه پوشه‌ها",
+                collapsed = collapsedFolders,
+                onToggle = onToggleFoldersCollapse
+            )
+        }
+        item {
+            AnimatedVisibility(
+                visible = !collapsedFolders,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
+                exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
+            ) {
+                Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        HubRow(
+                            icon = Icons.Outlined.Folder,
+                            iconTint = yellow,
+                            label = "همه یادداشت‌ها",
+                            count = notes.size,
+                            onClick = { onSelectSmart(SmartCategory.ALL) }
+                        )
+                        if (folders.isNotEmpty()) HubDivider()
+                        folders.forEachIndexed { idx, f ->
+                            val cnt = notes.count { it.entry.folderUuid == f.uuid }
+                            val isCustom = !f.uuid.startsWith("folder-")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .iosPressClickable(
+                                        onLongClick = if (isCustom) ({ onRenameFolderClick(f) }) else null
+                                    ) {
+                                        if (editingFolders && isCustom) onRenameFolderClick(f)
+                                        else onSelectFolder(f.uuid)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Outlined.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(f.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                if (editingFolders && isCustom) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(19.dp).clickable { onRenameFolderClick(f) })
+                                    Spacer(Modifier.width(12.dp))
+                                    Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp).clickable { onDeleteFolderClick(f) })
+                                } else {
+                                    Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            if (idx < folders.lastIndex) HubDivider()
+                        }
+                    }
+                }
+            }
+        }
+
+        // دسته‌های هوشمند (سنجاق‌شده، قفل‌شده، اقدامات، معاملات، عکس و ویس، پیامک، سطل زباله)
+        item {
+            val smartRows = SmartCategory.entries.filter { it != SmartCategory.ALL && it != SmartCategory.SHARED }
             Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    SmartCategory.entries.forEachIndexed { idx, cat ->
+                    smartRows.forEachIndexed { idx, cat ->
                         val cnt = when (cat) {
                             SmartCategory.ALL -> notes.size
+                            SmartCategory.SHARED -> sharedCount
                             SmartCategory.PINNED -> notes.count { it.entry.isPinned }
                             SmartCategory.LOCKED -> stats.lockedCount
                             SmartCategory.ACTIONS -> stats.openActionsCount
@@ -953,59 +1171,70 @@ private fun FoldersHubContent(
                             count = cnt,
                             onClick = { onSelectSmart(cat) }
                         )
-                        if (idx < SmartCategory.entries.lastIndex) HubDivider()
+                        if (idx < smartRows.lastIndex) HubDivider()
                     }
                 }
             }
         }
 
-        // بخش باز/بسته‌شونده همه پوشه‌ها
-        if (folders.isNotEmpty()) {
+        // بخش باز/بسته‌شونده برچسب‌ها (FlowRow داخل کارت سفید ۲۱dp مطابق دقیق تصویر 5oloqr.png)
+        if (allTags.isNotEmpty()) {
             item {
                 CollapsibleSectionHeader(
-                    title = "همه پوشه‌ها",
-                    collapsed = collapsedFolders,
-                    onToggle = onToggleFoldersCollapse
+                    title = "برچسب‌ها",
+                    collapsed = tagsCollapsed,
+                    onToggle = { tagsCollapsed = !tagsCollapsed }
                 )
             }
             item {
                 AnimatedVisibility(
-                    visible = !collapsedFolders,
+                    visible = !tagsCollapsed,
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
                     exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
                 ) {
-                    Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            folders.forEachIndexed { idx, f ->
-                                val cnt = notes.count { it.entry.folderUuid == f.uuid }
-                                val col = AvatarPalette[abs(f.colorIndex) % AvatarPalette.size]
-                                val isCustom = !f.uuid.startsWith("folder-")
-                                Row(
+                    Surface(
+                        color = extra.cardBg,
+                        shape = RoundedCornerShape(21.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = extra.searchBg,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .iosPressClickable { onSelectSmart(SmartCategory.ALL) }
+                            ) {
+                                Text(
+                                    text = "همه برچسب‌ها",
+                                    fontFamily = Vazirmatn,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                            allTags.forEach { tag ->
+                                Surface(
+                                    color = extra.searchBg,
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .iosPressClickable(
-                                            onLongClick = if (isCustom) ({ onRenameFolderClick(f) }) else null
-                                        ) {
-                                            if (editingFolders && isCustom) onRenameFolderClick(f)
-                                            else onSelectFolder(f.uuid)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .iosPressClickable { onSelectTag(tag) }
                                 ) {
-                                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(f.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                    if (editingFolders && isCustom) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(19.dp).clickable { onRenameFolderClick(f) })
-                                        Spacer(Modifier.width(12.dp))
-                                        Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp).clickable { onDeleteFolderClick(f) })
-                                    } else {
-                                        Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
-                                        Spacer(Modifier.width(6.dp))
-                                        Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
-                                    }
+                                    Text(
+                                        text = "#$tag",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
                                 }
-                                if (idx < folders.lastIndex) HubDivider()
                             }
                         }
                     }
@@ -1013,24 +1242,59 @@ private fun FoldersHubContent(
             }
         }
 
-        if (allTags.isNotEmpty()) {
-            item {
-                Text("برچسب‌ها", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(allTags) { tag ->
-                        Surface(
-                            color = extra.cardBg,
-                            shape = RoundedCornerShape(99.dp),
-                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).iosPressClickable { onSelectTag(tag) }
-                        ) {
-                            Text("#$tag", fontFamily = Vazirmatn, fontSize = 13.sp, color = yellow, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                        }
-                    }
-                }
+        // ابزار انتقال یادداشت‌ها
+        item {
+            Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+                HubRow(Icons.Rounded.CloudDownload, yellow, "ایمپورت اپل و گوگل کیپ", null, onOpenImport)
             }
         }
+    }
+}
+
+@Composable
+private fun BadgeHubRow(
+    icon: ImageVector,
+    badgeBg: Color,
+    label: String,
+    count: Int?,
+    onClick: () -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosPressClickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            fontFamily = Vazirmatn,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (count != null) {
+            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.ArrowForwardIos,
+            contentDescription = null,
+            tint = extra.mutedText.copy(alpha = 0.55f),
+            modifier = Modifier.size(13.dp)
+        )
     }
 }
 
@@ -1195,7 +1459,15 @@ private fun AppleNoteListRow(
         if (e.isLocked) (e.title.ifBlank { "یادداشت قفل‌شده" }) to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
-    val singleLinePreview = preview.replace("\n", " ").trim()
+    val singleLinePreview = remember(preview) {
+        val cleaned = preview.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+        val hasLetterOrDigit = cleaned.any { it.isLetterOrDigit() }
+        if (cleaned == "بدون متن اضافی" || !hasLetterOrDigit) "" else cleaned
+    }
+    val dateOrTime = remember(e.updatedAt) {
+        val short = PersianDate.formatShortDate(e.updatedAt)
+        if (short == "امروز") PersianDate.formatTime(e.updatedAt) else short
+    }
     val localPath = e.mediaLocalPath
     val bitmap = remember(localPath, e.mediaType, e.isLocked) {
         if (!e.isLocked && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
@@ -1203,34 +1475,58 @@ private fun AppleNoteListRow(
         } else null
     }
 
+    val isDark = extra.groupedBg == Color(0xFF000000)
+    val rowBg = when {
+        selectMode && selected -> if (isDark) Color(0xFF2C2C30) else Color(0xFFDCDCE2)
+        e.bgColor != 0 -> noteTintColor(e.bgColor).copy(alpha = 0.42f)
+        else -> Color.Transparent
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .iosPressClickable(
-                baseColor = if (e.bgColor != 0) noteTintColor(e.bgColor).copy(alpha = 0.42f) else Color.Transparent,
+                baseColor = rowBg,
                 onLongClick = onLongClick,
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (selectMode) {
-            Icon(
-                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (selected) extra.note else extra.mutedText.copy(alpha = 0.6f),
-                modifier = Modifier.size(22.dp)
-            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(extra.note),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, extra.mutedText.copy(alpha = 0.45f), CircleShape)
+                )
+            }
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (e.isLocked) Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
                 Text(
                     text = title,
                     fontFamily = Vazirmatn,
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1240,23 +1536,25 @@ private fun AppleNoteListRow(
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = extra.mutedText)) {
-                        append(PersianDate.formatTime(e.updatedAt))
-                        append("  ")
-                        append(singleLinePreview)
+                        append(dateOrTime)
+                        if (singleLinePreview.isNotEmpty()) {
+                            append("  ")
+                            append(singleLinePreview)
+                        }
                     }
                 },
                 fontFamily = Vazirmatn,
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.8f), modifier = Modifier.size(12.5.dp))
                 Text(
                     text = note.folderName.ifBlank { "یادداشت‌ها" },
                     fontFamily = Vazirmatn,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     color = extra.mutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

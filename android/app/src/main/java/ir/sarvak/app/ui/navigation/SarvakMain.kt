@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -101,10 +102,13 @@ import ir.sarvak.app.ui.components.LiquidGlassBackdrop
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.NotesImportSheet
+import ir.sarvak.app.ui.components.PermissionSettingsDialog
 import ir.sarvak.app.ui.components.PinLockSheet
 import ir.sarvak.app.ui.components.PinSheetMode
 import ir.sarvak.app.ui.components.canUseBiometric
+import ir.sarvak.app.ui.components.galleryReadPermission
 import ir.sarvak.app.ui.components.launchBiometricPrompt
+import ir.sarvak.app.ui.components.openAppSettings
 import ir.sarvak.app.ui.screens.ContactsScreen
 import ir.sarvak.app.ui.screens.NoteEditorScreen
 import ir.sarvak.app.ui.screens.NotesBrowserScreen
@@ -183,6 +187,7 @@ fun SarvakMain(
     var editingContact by remember { mutableStateOf<ContactEntity?>(null) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showCloudSheet by remember { mutableStateOf(false) }
+    var permDialogKind by remember { mutableStateOf<String?>(null) } // "mic" | "gallery" | "camera"
 
     // وضعیت قفل یادداشت‌ها
     var showPinSheet by remember { mutableStateOf(false) }
@@ -352,10 +357,20 @@ fun SarvakMain(
         } else contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
     }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun isPermanentlyDenied(permission: String): Boolean {
+        val act = context as? android.app.Activity ?: return false
+        return repository.prefs.wasPermissionRequested(permission) &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+    }
+
+    fun savePickedImage(uri: android.net.Uri?) {
+        if (uri == null) return
         scope.launch {
-            val saved = MediaUtils.saveCompressedImage(context, uri) ?: return@launch
+            val saved = withContext(Dispatchers.IO) { MediaUtils.saveCompressedImage(context, uri) }
+            if (saved == null) {
+                Toast.makeText(context, "ذخیره تصویر ناموفق بود.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             val (mUuid, file) = saved
             val edNote = activeNote
             if (cameraTargetIsEditor && edNote != null) {
@@ -380,6 +395,53 @@ fun SarvakMain(
         }
     }
 
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        savePickedImage(uri)
+    }
+
+    val galleryFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        savePickedImage(uri)
+    }
+
+    fun launchGalleryPickerNow() {
+        runCatching {
+            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }.onFailure {
+            runCatching {
+                galleryFallbackLauncher.launch("image/*")
+            }.onFailure {
+                Toast.makeText(context, "باز کردن گالری در این دستگاه امکان‌پذیر نیست.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val galleryPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchGalleryPickerNow()
+        } else {
+            val perm = galleryReadPermission()
+            if (isPermanentlyDenied(perm)) {
+                permDialogKind = "gallery"
+            } else {
+                Toast.makeText(context, "برای انتخاب عکس، اجازه دسترسی به گالری را تایید کنید.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun requestGallery(forEditor: Boolean) {
+        cameraTargetIsEditor = forEditor
+        val perm = galleryReadPermission()
+        when {
+            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED -> launchGalleryPickerNow()
+            isPermanentlyDenied(perm) -> permDialogKind = "gallery"
+            else -> {
+                repository.prefs.markPermissionRequested(perm)
+                runCatching { galleryPermLauncher.launch(perm) }
+                    .onFailure { launchGalleryPickerNow() }
+            }
+        }
+    }
+
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = pendingCameraUri
         val tempFile = pendingCameraFile
@@ -390,8 +452,8 @@ fun SarvakMain(
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val saved = MediaUtils.saveCompressedImage(context, uri)
-            tempFile?.delete()
+            val saved = withContext(Dispatchers.IO) { MediaUtils.saveCompressedImage(context, uri) }
+            withContext(Dispatchers.IO) { tempFile?.delete() }
             if (saved != null) {
                 val (mUuid, file) = saved
                 val edNote = activeNote
@@ -414,21 +476,33 @@ fun SarvakMain(
     }
 
     fun launchCameraNow() {
-        val (uri, file) = MediaUtils.createCameraOutputUri(context)
-        pendingCameraUri = uri
-        pendingCameraFile = file
-        cameraLauncher.launch(uri)
+        runCatching {
+            val (uri, file) = MediaUtils.createCameraOutputUri(context)
+            pendingCameraUri = uri
+            pendingCameraFile = file
+            cameraLauncher.launch(uri)
+        }.onFailure {
+            Toast.makeText(context, "باز کردن دوربین امکان‌پذیر نیست.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCameraNow()
-        else Toast.makeText(context, "مجوز دوربین لازم است.", Toast.LENGTH_SHORT).show()
+        else if (isPermanentlyDenied(Manifest.permission.CAMERA)) permDialogKind = "camera"
+        else Toast.makeText(context, "برای گرفتن عکس، مجوز دوربین را تایید کنید.", Toast.LENGTH_SHORT).show()
     }
 
     fun requestCamera(forEditor: Boolean) {
         cameraTargetIsEditor = forEditor
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCameraNow()
-        else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        when {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> launchCameraNow()
+            isPermanentlyDenied(Manifest.permission.CAMERA) -> permDialogKind = "camera"
+            else -> {
+                repository.prefs.markPermissionRequested(Manifest.permission.CAMERA)
+                runCatching { cameraPermLauncher.launch(Manifest.permission.CAMERA) }
+                    .onFailure { permDialogKind = "camera" }
+            }
+        }
     }
 
     fun launchVoiceStartAsync() {
@@ -438,21 +512,32 @@ fun SarvakMain(
                 isRecordingVoice = true
             } else {
                 isRecordingVoice = false
-                Toast.makeText(context, "شروع ضبط صدا ناموفق بود. لطفاً مجوز میکروفون را بررسی کنید.", Toast.LENGTH_SHORT).show()
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    permDialogKind = "mic"
+                } else {
+                    Toast.makeText(context, "شروع ضبط صدا ناموفق بود. لطفاً مجوز میکروفون را بررسی کنید.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
 
     val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchVoiceStartAsync()
-        else Toast.makeText(context, "مجوز میکروفون لازم است.", Toast.LENGTH_SHORT).show()
+        else if (isPermanentlyDenied(Manifest.permission.RECORD_AUDIO)) permDialogKind = "mic"
+        else Toast.makeText(context, "برای ضبط صدا، مجوز میکروفون را تایید کنید.", Toast.LENGTH_SHORT).show()
     }
 
     fun startVoice(forEditor: Boolean) {
         voiceTargetIsEditor = forEditor
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            launchVoiceStartAsync()
-        } else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        when {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> launchVoiceStartAsync()
+            isPermanentlyDenied(Manifest.permission.RECORD_AUDIO) -> permDialogKind = "mic"
+            else -> {
+                repository.prefs.markPermissionRequested(Manifest.permission.RECORD_AUDIO)
+                runCatching { micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                    .onFailure { permDialogKind = "mic" }
+            }
+        }
     }
 
     fun stopVoiceSave() {
@@ -687,6 +772,13 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
+                            onBatchTag = { uuids, tag ->
+                                scope.launch {
+                                    repository.addTagToEntries(uuids, tag)
+                                    reloadAll()
+                                    Toast.makeText(context, "برچسب «#$tag» اضافه شد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onBatchDelete = { uuids ->
                                 scope.launch {
                                     repository.deleteEntries(uuids)
@@ -727,8 +819,13 @@ fun SarvakMain(
                                 key
                             },
                             onRenameCustomCategory = { key, newLabel, newColorIdx ->
-                                val updated = customCategories.map {
-                                    if (it.key == key) it.copy(label = newLabel, colorIndex = newColorIdx) else it
+                                val exists = customCategories.any { it.key == key }
+                                val updated = if (exists) {
+                                    customCategories.map {
+                                        if (it.key == key) it.copy(label = newLabel, colorIndex = newColorIdx) else it
+                                    }
+                                } else {
+                                    customCategories + ir.sarvak.app.data.model.CustomContactCategory(key, newLabel, newColorIdx)
                                 }
                                 customCategories = updated
                                 repository.prefs.customContactCategories = updated
@@ -1249,10 +1346,7 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
-                    onPickGallery = {
-                        cameraTargetIsEditor = false
-                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
+                    onPickGallery = { requestGallery(forEditor = false) },
                     onCaptureCamera = { requestCamera(forEditor = false) },
                     onStartVoiceRecord = { startVoice(forEditor = false) },
                     onStopVoiceAndSave = { stopVoiceSave() },
@@ -1335,10 +1429,7 @@ fun SarvakMain(
                         val text = listOf(target.title, target.content).filter { it.isNotBlank() }.joinToString("\n")
                         PhoneUtils.openSmsComposer(context, activeNotePhone, text)
                     },
-                    onPickGallery = {
-                        cameraTargetIsEditor = true
-                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
+                    onPickGallery = { requestGallery(forEditor = true) },
                     onCaptureCamera = { requestCamera(forEditor = true) },
                     onStartVoiceRecord = { startVoice(forEditor = true) },
                     onStopVoiceAndSave = { stopVoiceSave() },
@@ -1481,6 +1572,28 @@ fun SarvakMain(
                 currentTab = MainTab.SETTINGS
             },
             onDismiss = { showCloudSheet = false }
+        )
+    }
+
+    permDialogKind?.let { kind ->
+        val (title, msg) = when (kind) {
+            "mic" -> "دسترسی به میکروفون" to "برای ضبط پیام صوتی، لطفاً اجازه دسترسی به میکروفون را از تنظیمات برنامه فعال کنید."
+            "camera" -> "دسترسی به دوربین" to "برای گرفتن عکس و پیوست به یادداشت، لطفاً اجازه دسترسی به دوربین را از تنظیمات برنامه فعال کنید."
+            else -> "دسترسی به گالری" to "برای انتخاب عکس از گالری، لطفاً اجازه دسترسی به تصاویر را از تنظیمات برنامه فعال کنید یا از پنجره انتخاب سیستم استفاده کنید."
+        }
+        PermissionSettingsDialog(
+            title = title,
+            message = msg,
+            fallbackLabel = if (kind == "gallery") "انتخاب با پنجره سیستم" else null,
+            onFallback = if (kind == "gallery") ({
+                permDialogKind = null
+                launchGalleryPickerNow()
+            }) else null,
+            onOpenSettings = {
+                permDialogKind = null
+                openAppSettings(context)
+            },
+            onDismiss = { permDialogKind = null }
         )
     }
 }

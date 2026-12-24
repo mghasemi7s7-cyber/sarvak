@@ -60,7 +60,9 @@ data class RichBlock(
     val text: String = "",
     val checked: Boolean = false,
     val spans: List<InlineSpan> = emptyList(),
-    val rows: List<List<String>> = emptyList()
+    val rows: List<List<String>> = emptyList(),
+    val indent: Int = 0,
+    val highlightColorIndex: Int = 0
 )
 
 data class RichDocument(
@@ -449,6 +451,12 @@ object RichDocumentEngine {
                 if (b.type == RichBlockType.CHECKLIST && b.checked) {
                     obj.put("checked", true)
                 }
+                if (b.indent > 0) {
+                    obj.put("indent", b.indent.coerceIn(0, 4))
+                }
+                if (b.highlightColorIndex > 0) {
+                    obj.put("hlc", b.highlightColorIndex.coerceIn(0, 5))
+                }
                 if (b.spans.isNotEmpty()) {
                     val sArr = JSONArray()
                     for (sp in b.spans) {
@@ -508,6 +516,8 @@ object RichDocumentEngine {
                 } else {
                     val text = o.optString("text", "")
                     val checked = o.optBoolean("checked", false)
+                    val indent = o.optInt("indent", 0).coerceIn(0, 4)
+                    val hlc = o.optInt("hlc", 0).coerceIn(0, 5)
                     val sArr = o.optJSONArray("spans")
                     val spans = mutableListOf<InlineSpan>()
                     if (sArr != null) {
@@ -523,7 +533,9 @@ object RichDocumentEngine {
                             type = type,
                             text = text,
                             checked = checked,
-                            spans = normalizeSpans(spans, text.length)
+                            spans = normalizeSpans(spans, text.length),
+                            indent = indent,
+                            highlightColorIndex = hlc
                         )
                     )
                 }
