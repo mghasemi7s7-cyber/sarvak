@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -138,15 +139,15 @@ import java.io.File
 import kotlin.math.abs
 
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
-    ALL("all", "همه یادداشت‌ها", Icons.Rounded.Description),
-    SHARED("shared", "یادداشت‌های مخاطبان", Icons.Rounded.People),
+    ALL("all", "همه یادداشت‌ها", NotesGlyphs.Note),
+    SHARED("shared", "یادداشت‌های مخاطبان", NotesGlyphs.People),
     PINNED("pinned", "سنجاق‌شده", Icons.Rounded.PushPin),
-    LOCKED("locked", "قفل‌شده", Icons.Rounded.Lock),
-    ACTIONS("actions", "اقدامات", Icons.Rounded.Checklist),
+    LOCKED("locked", "قفل‌شده", NotesGlyphs.Lock),
+    ACTIONS("actions", "اقدامات", NotesGlyphs.CheckList),
     DEALS("deals", "معاملات", Icons.Rounded.Paid),
     MEDIA("media", "عکس و ویس", Icons.Rounded.Photo),
     SMS("sms", "پیامک", Icons.Rounded.Sms),
-    TRASH("trash", "حذف‌شده‌های اخیر", Icons.Rounded.Delete)
+    TRASH("trash", "حذف‌شده‌های اخیر", NotesGlyphs.Trash)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -298,13 +299,14 @@ fun NotesBrowserScreen(
             AnimatedContent(
                 targetState = showFoldersHub,
                 transitionSpec = {
-                    if (targetState) {
-                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { it / 3 } + fadeIn(tween(180))) togetherWith
-                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { -it / 4 } + fadeOut(tween(140)))
+                    // RTL: the list enters from the left. Keep the parent visible beneath it.
+                    (if (targetState) {
+                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeIn(tween(160), initialAlpha = 0.78f)) togetherWith
+                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { -it } + fadeOut(tween(210), targetAlpha = 0.7f))
                     } else {
-                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { -it / 3 } + fadeIn(tween(180))) togetherWith
-                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeOut(tween(140)))
-                    }
+                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { -it } + fadeIn(tween(160), initialAlpha = 0.7f)) togetherWith
+                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeOut(tween(210), targetAlpha = 0.78f))
+                    }).apply { targetContentZIndex = if (targetState) -1f else 1f }
                 },
                 label = "notesHubToggle"
             ) { inHub ->
@@ -365,7 +367,7 @@ fun NotesBrowserScreen(
                                     shape = RoundedCornerShape(999.dp),
                                     elevation = 6.dp,
                                     modifier = Modifier
-                                        .height(40.dp)
+                                        .height(44.dp)
                                         .iosPressClickable {
                                             selectedUuids = if (selectedUuids.size == filtered.size) emptySet()
                                             else filtered.map { it.entry.uuid }.toSet()
@@ -375,7 +377,7 @@ fun NotesBrowserScreen(
                                         Text(
                                             if (selectedUuids.size == filtered.size) "لغو همه" else "انتخاب همه",
                                             fontFamily = Vazirmatn,
-                                            fontSize = 14.5.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -401,7 +403,7 @@ fun NotesBrowserScreen(
                                 }
                             } else {
                                 GlassCircleIconBtn(
-                                    icon = Icons.Rounded.ChevronRight,
+                                    icon = NotesGlyphs.Right,
                                     contentDescription = "پوشه‌ها",
                                     onClick = { showFoldersHub = true }
                                 )
@@ -414,7 +416,7 @@ fun NotesBrowserScreen(
                                         onClick = onOpenCloudSheet
                                     )
                                     GlassCircleIconBtn(
-                                        icon = Icons.Rounded.MoreHoriz,
+                                        icon = NotesGlyphs.More,
                                         contentDescription = "گزینه‌ها",
                                         onClick = { showMoreMenu = true }
                                     )
@@ -451,7 +453,7 @@ fun NotesBrowserScreen(
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
                                             Icon(
-                                                imageVector = Icons.Rounded.Edit,
+                                                imageVector = NotesGlyphs.Compose,
                                                 contentDescription = "ویرایش نام پوشه",
                                                 tint = extra.mutedText.copy(alpha = 0.65f),
                                                 modifier = Modifier.size(18.dp)
@@ -707,7 +709,7 @@ fun NotesBrowserScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Outlined.Folder,
+                            imageVector = NotesGlyphs.Folder,
                             contentDescription = "انتقال به پوشه",
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = iconAlpha),
                             modifier = Modifier.size(22.dp)
@@ -747,7 +749,7 @@ fun NotesBrowserScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Outlined.Delete,
+                            imageVector = NotesGlyphs.Trash,
                             contentDescription = "حذف دسته‌ای",
                             tint = (if (hasAny) extra.red else MaterialTheme.colorScheme.onSurface).copy(alpha = iconAlpha),
                             modifier = Modifier.size(22.dp)
@@ -777,7 +779,7 @@ fun NotesBrowserScreen(
                 Text(
                     "مرتب‌سازی بر اساس",
                     fontFamily = Vazirmatn,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = extra.mutedText,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
@@ -791,7 +793,7 @@ fun NotesBrowserScreen(
                 Text(
                     "حالت نمایش",
                     fontFamily = Vazirmatn,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = extra.mutedText,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
@@ -802,7 +804,7 @@ fun NotesBrowserScreen(
                     ) { showMoreMenu = false; onViewModeChange(vm) }
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                BrowserPopoverRow("پوشه جدید", Icons.Outlined.CreateNewFolder) {
+                BrowserPopoverRow("پوشه جدید", NotesGlyphs.NewFolder) {
                     showMoreMenu = false; showNewFolderDialog = true
                 }
                 BrowserPopoverRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload) {
@@ -870,7 +872,7 @@ fun NotesBrowserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = yellow)
+                        Icon(NotesGlyphs.Folder, contentDescription = null, tint = yellow)
                         Text(f.name, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -947,7 +949,7 @@ fun NotesBrowserScreen(
                                         .iosPressClickable { newTag = t }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("#$t", fontFamily = Vazirmatn, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("#$t", fontFamily = Vazirmatn, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -1031,7 +1033,7 @@ private fun FoldersHubContent(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassCircleIconBtn(
-                        icon = Icons.Outlined.CreateNewFolder,
+                        icon = NotesGlyphs.NewFolder,
                         contentDescription = "پوشه جدید",
                         iconTint = MaterialTheme.colorScheme.onSurface,
                         onClick = onNewFolder
@@ -1040,7 +1042,7 @@ private fun FoldersHubContent(
                         shape = RoundedCornerShape(999.dp),
                         elevation = 5.dp,
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(44.dp)
                             .iosPressClickable(onClick = onToggleEditFolders)
                     ) {
                         Box(modifier = Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
@@ -1067,10 +1069,10 @@ private fun FoldersHubContent(
 
         // کارت دوتایی بالای پوشه‌ها مطابق دقیق تصویر مرجع 5oloqr.png (Quick Notes + Shared)
         item {
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
                     BadgeHubRow(
-                        icon = Icons.Rounded.Description,
+                        icon = NotesGlyphs.Note,
                         badgeBg = yellow,
                         label = "یادداشت‌های سریع",
                         count = notes.size,
@@ -1078,7 +1080,7 @@ private fun FoldersHubContent(
                     )
                     HubDivider()
                     BadgeHubRow(
-                        icon = Icons.Rounded.People,
+                        icon = NotesGlyphs.People,
                         badgeBg = Color(0xFF007AFF),
                         label = "یادداشت‌های مخاطبان",
                         count = sharedCount,
@@ -1102,10 +1104,10 @@ private fun FoldersHubContent(
                 enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
                 exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
             ) {
-                Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column {
                         HubRow(
-                            icon = Icons.Outlined.Folder,
+                            icon = NotesGlyphs.Folder,
                             iconTint = yellow,
                             label = "همه یادداشت‌ها",
                             count = notes.size,
@@ -1124,18 +1126,18 @@ private fun FoldersHubContent(
                                         if (editingFolders && isCustom) onRenameFolderClick(f)
                                         else onSelectFolder(f.uuid)
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Outlined.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
+                                Icon(NotesGlyphs.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
                                 Spacer(Modifier.width(12.dp))
-                                Text(f.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Text(f.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 if (editingFolders && isCustom) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(19.dp).clickable { onRenameFolderClick(f) })
+                                    Icon(NotesGlyphs.Compose, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(48.dp).clickable { onRenameFolderClick(f) }.padding(14.dp))
                                     Spacer(Modifier.width(12.dp))
-                                    Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp).clickable { onDeleteFolderClick(f) })
+                                    Icon(NotesGlyphs.Trash, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(48.dp).clickable { onDeleteFolderClick(f) }.padding(14.dp))
                                 } else {
-                                    Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
+                                    Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
                                 }
@@ -1150,7 +1152,7 @@ private fun FoldersHubContent(
         // دسته‌های هوشمند (سنجاق‌شده، قفل‌شده، اقدامات، معاملات، عکس و ویس، پیامک، سطل زباله)
         item {
             val smartRows = SmartCategory.entries.filter { it != SmartCategory.ALL && it != SmartCategory.SHARED }
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
                     smartRows.forEachIndexed { idx, cat ->
                         val cnt = when (cat) {
@@ -1194,7 +1196,7 @@ private fun FoldersHubContent(
                 ) {
                     Surface(
                         color = extra.cardBg,
-                        shape = RoundedCornerShape(21.dp),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         FlowRow(
@@ -1212,7 +1214,7 @@ private fun FoldersHubContent(
                                 Text(
                                     text = "همه برچسب‌ها",
                                     fontFamily = Vazirmatn,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -1229,7 +1231,7 @@ private fun FoldersHubContent(
                                     Text(
                                         text = "#$tag",
                                         fontFamily = Vazirmatn,
-                                        fontSize = 13.5.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -1244,7 +1246,7 @@ private fun FoldersHubContent(
 
         // ابزار انتقال یادداشت‌ها
         item {
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 HubRow(Icons.Rounded.CloudDownload, yellow, "ایمپورت اپل و گوگل کیپ", null, onOpenImport)
             }
         }
@@ -1280,13 +1282,13 @@ private fun BadgeHubRow(
         Text(
             text = label,
             fontFamily = Vazirmatn,
-            fontSize = 15.5.sp,
+            fontSize = 17.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
         if (count != null) {
-            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
+            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
             Spacer(Modifier.width(6.dp))
         }
         Icon(
@@ -1311,21 +1313,21 @@ private fun HubRow(
         modifier = Modifier
             .fillMaxWidth()
             .iosPressClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             fontFamily = Vazirmatn,
-            fontSize = 15.5.sp,
+            fontSize = 17.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
         if (count != null) {
-            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.mutedText)
+            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
             Spacer(Modifier.width(6.dp))
         }
         Icon(
@@ -1340,7 +1342,7 @@ private fun HubRow(
 @Composable
 private fun HubDivider() {
     val extra = LocalSarvakColors.current
-    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 49.dp))
+    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 50.dp))
 }
 
 @Composable
@@ -1522,11 +1524,11 @@ private fun AppleNoteListRow(
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (e.isLocked) Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+                if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
                 Text(
                     text = title,
                     fontFamily = Vazirmatn,
-                    fontSize = 15.5.sp,
+                    fontSize = 17.sp, lineHeight = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1544,7 +1546,7 @@ private fun AppleNoteListRow(
                     }
                 },
                 fontFamily = Vazirmatn,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
@@ -1620,17 +1622,17 @@ private fun CompactNoteItemRow(
                 modifier = Modifier.size(20.dp)
             )
         }
-        if (e.isLocked) Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+        if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
         Text(
             text = title,
             fontFamily = Vazirmatn,
-            fontSize = 15.5.sp,
+            fontSize = 17.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Text(PersianDate.formatShortDate(e.updatedAt), fontSize = 12.5.sp, color = extra.mutedText)
+        Text(PersianDate.formatShortDate(e.updatedAt), fontSize = 13.sp, color = extra.mutedText)
         if (isTrash) {
             Icon(Icons.Rounded.Restore, contentDescription = "بازیابی", tint = extra.feedback, modifier = Modifier.size(18.dp).clickable(onClick = onRestore))
             Icon(Icons.Rounded.DeleteForever, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(18.dp).clickable(onClick = onDeleteForever))
@@ -1689,7 +1691,7 @@ private fun GalleryNoteTile(
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    Text(title, fontFamily = Vazirmatn, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, fontFamily = Vazirmatn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     preview.replace("\n", " "),
@@ -1702,14 +1704,14 @@ private fun GalleryNoteTile(
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(PersianDate.formatShortDate(e.updatedAt), fontSize = 11.5.sp, color = extra.mutedText)
+                Text(PersianDate.formatShortDate(e.updatedAt), fontSize = 12.sp, color = extra.mutedText)
                 if (isTrash) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Restore, contentDescription = null, tint = extra.feedback, modifier = Modifier.size(16.dp).clickable(onClick = onRestore))
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = extra.red, modifier = Modifier.size(16.dp).clickable(onClick = onDeleteForever))
                     }
                 } else if (e.isLocked) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(13.dp))
+                    Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -1763,7 +1765,7 @@ private fun BrowserPopoverTextRow(label: String, bold: Boolean, onClick: () -> U
         Text(
             text = label,
             fontFamily = Vazirmatn,
-            fontSize = 13.5.sp,
+            fontSize = 15.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             color = if (bold) extra.note else MaterialTheme.colorScheme.onSurface
         )

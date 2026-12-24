@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -590,7 +591,7 @@ fun NoteEditorScreen(
                 Text(
                     text = PersianDate.formatDateTime(entry.updatedAt),
                     fontFamily = Vazirmatn,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = extra.mutedText,
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
@@ -638,7 +639,7 @@ fun NoteEditorScreen(
                     }
                     if (entry.isLocked) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = accentYellow, modifier = Modifier.size(13.dp))
+                            Icon(NotesGlyphs.Lock, contentDescription = null, tint = accentYellow, modifier = Modifier.size(13.dp))
                             Text("قفل‌شده", style = MaterialTheme.typography.labelSmall, color = accentYellow)
                         }
                     }
@@ -723,9 +724,9 @@ fun NoteEditorScreen(
                         RichBlockType.TITLE -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Bold,
-                            fontSize = (26f * scale).sp,
-                            lineHeight = (34f * scale).sp,
-                            letterSpacing = (-0.25).sp,
+                            fontSize = (28f * scale).sp,
+                            lineHeight = (36f * scale).sp,
+                            letterSpacing = 0.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -735,8 +736,8 @@ fun NoteEditorScreen(
                         RichBlockType.HEADING -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Bold,
-                            fontSize = (21f * scale).sp,
-                            lineHeight = (29f * scale).sp,
+                            fontSize = (22f * scale).sp,
+                            lineHeight = (30f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -747,7 +748,7 @@ fun NoteEditorScreen(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = (18f * scale).sp,
-                            lineHeight = (26f * scale).sp,
+                            lineHeight = (28f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -757,8 +758,8 @@ fun NoteEditorScreen(
                         RichBlockType.QUOTE -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontStyle = FontStyle.Italic,
-                            fontSize = (16f * scale).sp,
-                            lineHeight = (25.5f * scale).sp,
+                            fontSize = (17f * scale).sp,
+                            lineHeight = (26f * scale).sp,
                             color = extra.mutedText,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -768,8 +769,8 @@ fun NoteEditorScreen(
                         else -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Normal,
-                            fontSize = (16f * scale).sp,
-                            lineHeight = (25.5f * scale).sp,
+                            fontSize = (17f * scale).sp,
+                            lineHeight = (26f * scale).sp,
                             color = if (block.type == RichBlockType.CHECKLIST && block.checked) extra.mutedText else extra.bodyText,
                             textDecoration = if (block.type == RichBlockType.CHECKLIST && block.checked) TextDecoration.LineThrough else TextDecoration.None,
                             textDirection = paragraphDir,
@@ -1007,7 +1008,7 @@ fun NoteEditorScreen(
                                     Text(
                                         text = "درج نتیجه: ${mathSuggestion.resultFormatted}",
                                         fontFamily = Vazirmatn,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = accentYellow,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -1061,7 +1062,7 @@ fun NoteEditorScreen(
                     onBack(cur)
                 }) {
                     Icon(
-                        imageVector = Icons.Rounded.ChevronLeft,
+                        imageVector = NotesGlyphs.Left,
                         contentDescription = "بازگشت",
                         tint = monoInk,
                         modifier = Modifier.size(25.dp)
@@ -1075,8 +1076,8 @@ fun NoteEditorScreen(
                     // Undo فقط وقتی تاریخچه ویرایش وجود دارد با انیمیشن فنری ظاهر می‌شود
                     AnimatedVisibility(
                         visible = isEditingMode && undoStack.isNotEmpty(),
-                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
-                        exit = scaleOut(tween(120), targetScale = 0.6f) + fadeOut(tween(110))
+                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.84f) + fadeIn(tween(150)),
+                        exit = scaleOut(tween(120), targetScale = 0.88f) + fadeOut(tween(110))
                     ) {
                         EditorGlassCircle(onClick = { performUndo() }) {
                             Icon(
@@ -1110,7 +1111,7 @@ fun NoteEditorScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.IosShare,
+                                    imageVector = NotesGlyphs.Share,
                                     contentDescription = "اشتراک‌گذاری",
                                     tint = monoInk,
                                     modifier = Modifier.size(19.dp)
@@ -1124,7 +1125,7 @@ fun NoteEditorScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    imageVector = NotesGlyphs.More,
                                     contentDescription = "بیشتر",
                                     tint = monoInk,
                                     modifier = Modifier.size(21.dp)
@@ -1136,8 +1137,8 @@ fun NoteEditorScreen(
                     // دکمه طلایی دایره‌ای ✓ (44dp دقیقاً مشابه مرجع)
                     AnimatedVisibility(
                         visible = isEditingMode,
-                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
-                        exit = scaleOut(tween(130), targetScale = 0.6f) + fadeOut(tween(110))
+                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.84f) + fadeIn(tween(150)),
+                        exit = scaleOut(tween(130), targetScale = 0.88f) + fadeOut(tween(110))
                     ) {
                         Box(
                             modifier = Modifier
@@ -1194,7 +1195,7 @@ fun NoteEditorScreen(
                 }
                 PopoverMenuRow(
                     if (entry.isLocked) "باز کردن قفل" else "قفل یادداشت",
-                    if (entry.isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                    if (entry.isLocked) Icons.Outlined.LockOpen else NotesGlyphs.Lock,
                     tint = monoInk
                 ) {
                     showMenu = false
@@ -1204,7 +1205,7 @@ fun NoteEditorScreen(
                 }
                 PopoverMenuRow(
                     if (folderName != null) "پوشه: $folderName" else "انتقال به پوشه",
-                    Icons.Outlined.Folder,
+                    NotesGlyphs.Folder,
                     tint = monoInk
                 ) { showMenu = false; showFolderSheet = true }
                 PopoverMenuRow("رنگ پس‌زمینه", Icons.Outlined.Highlight, tint = monoInk) { showMenu = false; showColorSheet = true }
@@ -1220,7 +1221,7 @@ fun NoteEditorScreen(
                     PhoneUtils.copyToClipboard(context, RichDocumentEngine.toShareableText(RichDocument(blocks)))
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                PopoverMenuRow("حذف یادداشت", Icons.Outlined.Delete, tint = extra.red, textColor = extra.red) {
+                PopoverMenuRow("حذف یادداشت", NotesGlyphs.Trash, tint = extra.red, textColor = extra.red) {
                     showMenu = false; onDelete(entry)
                 }
             }
@@ -1267,7 +1268,7 @@ fun NoteEditorScreen(
                                         .iosPressClickable { insertOrToggleListBlock(RichBlockType.CHECKLIST) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Checklist, contentDescription = "چک‌لیست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                                    Icon(NotesGlyphs.CheckList, contentDescription = "چک‌لیست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                                 }
                                 Box(
                                     modifier = Modifier
@@ -1276,7 +1277,7 @@ fun NoteEditorScreen(
                                         .iosPressClickable { showAttachSheet = true },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Outlined.AttachFile, contentDescription = "پیوست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                                    Icon(NotesGlyphs.Clip, contentDescription = "پیوست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                                 }
                             }
                         }
@@ -1293,7 +1294,7 @@ fun NoteEditorScreen(
                                 }
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.EditNote, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(26.dp))
+                                Icon(NotesGlyphs.Compose, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(26.dp))
                             }
                         }
                     }
@@ -1380,9 +1381,9 @@ fun NoteEditorScreen(
                                             }
                                         )
                                     }
-                                    item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                    item { ToolbarIconBtn(NotesGlyphs.CheckList, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
                                     item { ToolbarIconBtn(Icons.Outlined.TableChart, false, accentYellow, isDark) { insertTableBlock() } }
-                                    item { ToolbarIconBtn(Icons.Outlined.AttachFile, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
+                                    item { ToolbarIconBtn(NotesGlyphs.Clip, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
                                     item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
                                     item {
                                         val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
@@ -1473,7 +1474,7 @@ fun NoteEditorScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = accentYellow)
+                        Icon(NotesGlyphs.Folder, contentDescription = null, tint = accentYellow)
                         Text(f.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
@@ -1784,7 +1785,7 @@ private fun IosFormatSheetPanel(
                 FormatIconCell(Icons.AutoMirrored.Rounded.FormatListBulleted, activeType == RichBlockType.BULLET, accent, ink, "لیست نقطه‌ای", Modifier.weight(1f)) {
                     onToggleList(RichBlockType.BULLET)
                 }
-                FormatIconCell(Icons.Rounded.Checklist, activeType == RichBlockType.CHECKLIST, accent, ink, "چک‌لیست", Modifier.weight(1f)) {
+                FormatIconCell(NotesGlyphs.CheckList, activeType == RichBlockType.CHECKLIST, accent, ink, "چک‌لیست", Modifier.weight(1f)) {
                     onToggleList(RichBlockType.CHECKLIST)
                 }
                 FormatIconCell(Icons.Rounded.FormatListNumbered, activeType == RichBlockType.NUMBERED, accent, ink, "لیست شماره‌دار", Modifier.weight(1f)) {
@@ -1992,7 +1993,7 @@ private fun PopoverMenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, fontFamily = Vazirmatn, fontSize = 14.5.sp, color = textColor)
+        Text(label, fontFamily = Vazirmatn, fontSize = 15.sp, color = textColor)
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
@@ -2122,7 +2123,7 @@ private fun GlassAttachMenuRow(icon: ImageVector, label: String, onClick: () -> 
         Text(
             text = label,
             fontFamily = Vazirmatn,
-            fontSize = 15.5.sp,
+            fontSize = 17.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurface
         )

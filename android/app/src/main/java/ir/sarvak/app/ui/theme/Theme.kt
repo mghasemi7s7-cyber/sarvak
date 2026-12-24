@@ -77,14 +77,14 @@ private val LightExtra = SarvakExtraColors(
     mediaOrange = Color(0xFFFF9500),
     mediaSoft = Color(0x1FFF9500),
     red = Color(0xFFFF3B30),
-    hairline = Color(0x1A3C3C43), // rgba(60, 60, 67, 0.10)
+    hairline = Color(0x303C3C43),
     groupedBg = Color(0xFFF2F2F7),
     cardBg = Color(0xFFFFFFFF),
     editorBg = Color(0xFFFFFFFF),
     bodyText = Color(0xFF3A3A3C),
     searchBg = Color(0xFFFDFDFE),
     pressHighlight = Color(0x0D000000), // rgba(0, 0, 0, 0.05)
-    mutedText = Color(0xFF8E8E93),
+    mutedText = Color(0xFF696970),
     privacyBg = Color(0x1AE5AF0A)
 )
 
@@ -110,7 +110,7 @@ private val DarkExtra = SarvakExtraColors(
     bodyText = Color(0xFFEBEBF5),
     searchBg = Color(0xFF2C2C2E),
     pressHighlight = Color(0xFF2C2C2E),
-    mutedText = Color(0xFF8E8E93),
+    mutedText = Color(0xFFA8A8B0),
     privacyBg = Color(0x24FFD60A)
 )
 
@@ -128,7 +128,7 @@ private val LightScheme = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF1C1C1E),
     surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFF8E8E93),
+    onSurfaceVariant = Color(0xFFA8A8B0),
     outline = Color(0xFFC6C6C8),
     error = Color(0xFFFF3B30)
 )
@@ -157,16 +157,16 @@ private val IosLineHeightStyle = LineHeightStyle(
 )
 
 private val SarvakTypography = Typography(
-    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.3).sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 34.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 29.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    displaySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = 0.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    headlineSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    titleLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 30.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    titleMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 24.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
     titleSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.5.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    bodyMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 14.5.sp, lineHeight = 21.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    bodyLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 26.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    bodyMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
     bodySmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    labelLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, lineHeight = 18.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
-    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    labelLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
+    labelMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle),
     labelSmall = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 15.sp, platformStyle = IosPlatformStyle, lineHeightStyle = IosLineHeightStyle)
 )
 

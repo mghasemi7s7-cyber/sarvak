@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -362,7 +363,7 @@ fun ContactsScreen(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 1.8.dp, color = yellow)
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Outlined.MoreHoriz,
+                                        imageVector = NotesGlyphs.More,
                                         contentDescription = "گزینه‌ها",
                                         tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
@@ -385,7 +386,7 @@ fun ContactsScreen(
                             ) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Outlined.CreateNewFolder,
+                                        imageVector = NotesGlyphs.NewFolder,
                                         contentDescription = "دسته جدید",
                                         tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
@@ -445,7 +446,7 @@ fun ContactsScreen(
                                         Text(
                                             text = "متصل به فضای ابری",
                                             fontFamily = Vazirmatn,
-                                            fontSize = 12.5.sp,
+                                            fontSize = 13.sp,
                                             color = extra.mutedText,
                                             modifier = Modifier.padding(top = 2.dp)
                                         )
@@ -530,7 +531,7 @@ fun ContactsScreen(
                                             Column {
                                                 folderItems.forEachIndexed { idx, item ->
                                                     MinimalAppleFolderRow(
-                                                        icon = Icons.Outlined.Folder,
+                                                        icon = NotesGlyphs.Folder,
                                                         iconTint = yellow,
                                                         title = item.title,
                                                         count = item.count,
@@ -695,7 +696,7 @@ fun ContactsScreen(
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
+                                    imageVector = NotesGlyphs.Right,
                                     contentDescription = "بازگشت",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(24.dp)
@@ -715,7 +716,7 @@ fun ContactsScreen(
                                         }
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Outlined.Edit, contentDescription = "ویرایش دسته", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                                        Icon(NotesGlyphs.Compose, contentDescription = "ویرایش دسته", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
                                     }
                                 }
                                 if (currentPage.isCustom) {
@@ -730,7 +731,7 @@ fun ContactsScreen(
                                             }
                                     ) {
                                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Outlined.Delete, contentDescription = "حذف دسته", tint = extra.red, modifier = Modifier.size(19.dp))
+                                            Icon(NotesGlyphs.Trash, contentDescription = "حذف دسته", tint = extra.red, modifier = Modifier.size(19.dp))
                                         }
                                     }
                                 }
@@ -775,7 +776,7 @@ fun ContactsScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Icon(
-                                    imageVector = Icons.Outlined.Edit,
+                                    imageVector = NotesGlyphs.Compose,
                                     contentDescription = "ویرایش نام دسته",
                                     tint = extra.mutedText.copy(alpha = 0.65f),
                                     modifier = Modifier.size(18.dp)
@@ -871,7 +872,7 @@ fun ContactsScreen(
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                ContactsMenuRow("مخاطب جدید", Icons.Outlined.People, monoInk) { showMoreMenu = false; onAddContact() }
+                ContactsMenuRow("مخاطب جدید", NotesGlyphs.People, monoInk) { showMoreMenu = false; onAddContact() }
                 ContactsMenuRow("دسته جدید", Icons.Outlined.Add, monoInk) { showMoreMenu = false; showNewCategoryDialog = true }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                 ContactsMenuRow(
@@ -922,11 +923,11 @@ fun ContactsScreen(
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                        ContactsMenuRow("باز کردن صفحه مخاطب", Icons.Outlined.People, monoInk) {
+                        ContactsMenuRow("باز کردن صفحه مخاطب", NotesGlyphs.People, monoInk) {
                             peekContact = null
                             onOpenContact(target.contact.uuid)
                         }
-                        ContactsMenuRow("انتقال به دسته...", Icons.Outlined.Folder, monoInk) {
+                        ContactsMenuRow("انتقال به دسته...", NotesGlyphs.Folder, monoInk) {
                             peekContact = null
                             moveContactTarget = target
                         }
@@ -950,8 +951,8 @@ fun ContactsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
-                            Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                            Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
+                            Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
                         }
                     }
                 }
@@ -987,13 +988,13 @@ fun ContactsScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                        ContactsMenuRow("باز کردن دسته", Icons.Outlined.Folder, monoInk) {
+                        ContactsMenuRow("باز کردن دسته", NotesGlyphs.Folder, monoInk) {
                             peekCategory = null
                             pageQuery = ""
                             activePage = cat.page ?: ContactSubPage.All
                         }
                         if (cat.customKey != null) {
-                            ContactsMenuRow("ویرایش نام دسته", Icons.Outlined.Edit, monoInk) {
+                            ContactsMenuRow("ویرایش نام دسته", NotesGlyphs.Compose, monoInk) {
                                 peekCategory = null
                                 openEditCategory(cat.customKey, cat.title)
                             }
@@ -1010,8 +1011,8 @@ fun ContactsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
-                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                                    Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
+                                    Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
                                 }
                             }
                         }
@@ -1114,7 +1115,7 @@ private fun MinimalAppleFolderRow(
                             .clickable(onClick = onEdit),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "ویرایش", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                        Icon(NotesGlyphs.Compose, contentDescription = "ویرایش", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
                     }
                 }
                 if (showDelete) {
@@ -1125,7 +1126,7 @@ private fun MinimalAppleFolderRow(
                             .clickable(onClick = onDelete),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
+                        Icon(NotesGlyphs.Trash, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
                     }
                 }
             }
@@ -1237,7 +1238,7 @@ private fun ContactsEmptyCard(message: String) {
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
     ) {
-        Text(message, fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, modifier = Modifier.padding(24.dp))
+        Text(message, fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText, modifier = Modifier.padding(24.dp))
     }
 }
 
@@ -1251,7 +1252,7 @@ private fun ContactsMenuRow(label: String, icon: ImageVector, tint: Color, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, fontFamily = Vazirmatn, fontSize = 14.5.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, fontFamily = Vazirmatn, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
@@ -1302,7 +1303,7 @@ private fun LazyGroupedContactRow(
                         contentAlignment = if (isPinSwipe) Alignment.CenterStart else Alignment.CenterEnd
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(if (isPinSwipe) Icons.Rounded.PushPin else Icons.Rounded.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(if (isPinSwipe) Icons.Rounded.PushPin else NotesGlyphs.Trash, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Text(if (isPinSwipe) (if (summary.contact.isPinned) "لغو سنجاق" else "سنجاق") else "حذف", fontFamily = Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
@@ -1355,20 +1356,20 @@ private fun AppleContactListRow(
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(c.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (last != null) Text(PersianDate.formatShortDate(last.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    preview, fontFamily = Vazirmatn, fontSize = 13.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    preview, fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall.copy(textDirection = if (previewLooksLikePhone) TextDirection.Ltr else TextDirection.Rtl),
                     modifier = Modifier.weight(1f)
                 )
                 if (c.category.isNotBlank()) {
                     val lbl = resolveCategoryLabel(c.category, customCategories)
                     if (lbl.isNotBlank()) {
-                        Text(lbl, fontFamily = Vazirmatn, fontSize = 11.5.sp, color = extra.mutedText)
+                        Text(lbl, fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                     }
                 }
             }
@@ -1396,7 +1397,7 @@ private fun AppleGalleryCard(summary: ContactSummary, onClick: () -> Unit, modif
                     if (c.isPinned) Icon(Icons.Rounded.PushPin, contentDescription = null, tint = extra.note, modifier = Modifier.size(15.dp))
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(preview, fontFamily = Vazirmatn, fontSize = 13.5.sp, lineHeight = 20.sp, color = extra.bodyText, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(preview, fontFamily = Vazirmatn, fontSize = 15.sp, lineHeight = 22.sp, color = extra.bodyText, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(6.dp))
