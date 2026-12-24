@@ -1239,8 +1239,8 @@ fun NoteEditorScreen(
             AnimatedContent(
                 targetState = isEditingMode,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.92f)) togetherWith
-                        (fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.94f))
+                    (fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.92f, stiffness = 520f), initialScale = 0.97f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f))) togetherWith
+                        (fadeOut(tween(130)) + scaleOut(tween(120), targetScale = 0.98f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)))
                 },
                 label = "editorBottomDockMorph"
             ) { editing ->

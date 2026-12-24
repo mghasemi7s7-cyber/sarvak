@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1115,6 +1116,7 @@ fun SarvakMain(
             ) {
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(999.dp),
+                    alphaLight = 0.99f, alphaDark = 0.98f,
                     elevation = 12.dp,
                     modifier = Modifier.weight(1f).height(60.dp)
                 ) {
@@ -1126,14 +1128,14 @@ fun SarvakMain(
                             .padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
                         val tabWidth = maxWidth / tabs.size
-                        val indicatorX by animateDpAsState(
+                        val indicatorX = animateDpAsState(
                             targetValue = tabWidth * selectedIdx,
                             animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
                             label = "bottomTabPillSlide"
                         )
                         Box(
                             modifier = Modifier
-                                .offset(x = indicatorX)
+                                .offset { androidx.compose.ui.unit.IntOffset(indicatorX.value.roundToPx(), 0) }
                                 .width(tabWidth)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(999.dp))
@@ -1145,6 +1147,10 @@ fun SarvakMain(
                         ) {
                             tabs.forEach { tab ->
                                 val selected = currentTab == tab
+                                val tabInk by animateColorAsState(
+                                    targetValue = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                    animationSpec = tween(170), label = "tabInk"
+                                )
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1168,7 +1174,7 @@ fun SarvakMain(
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = tab.label,
-                                        tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        tint = tabInk,
                                         modifier = Modifier.size(21.dp)
                                     )
                                     Spacer(Modifier.height(2.dp))
@@ -1176,7 +1182,7 @@ fun SarvakMain(
                                         text = tab.label,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        color = tabInk,
                                         maxLines = 1
                                     )
                                 }
@@ -1188,6 +1194,7 @@ fun SarvakMain(
                 // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
                 LiquidGlassSurface(
                     shape = CircleShape,
+                    alphaLight = 0.99f, alphaDark = 0.98f,
                     elevation = 12.dp,
                     modifier = Modifier
                         .size(52.dp)

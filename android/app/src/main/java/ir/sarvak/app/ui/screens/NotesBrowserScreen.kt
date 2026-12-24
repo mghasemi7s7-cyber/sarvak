@@ -298,16 +298,7 @@ fun NotesBrowserScreen(
         ) {
             AnimatedContent(
                 targetState = showFoldersHub,
-                transitionSpec = {
-                    // RTL: the list enters from the left. Keep the parent visible beneath it.
-                    (if (targetState) {
-                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeIn(tween(160), initialAlpha = 0.78f)) togetherWith
-                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { -it } + fadeOut(tween(210), targetAlpha = 0.7f))
-                    } else {
-                        (slideInHorizontally(IosMotion.PushSpringIntOffset) { -it } + fadeIn(tween(160), initialAlpha = 0.7f)) togetherWith
-                            (slideOutHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeOut(tween(210), targetAlpha = 0.78f))
-                    }).apply { targetContentZIndex = if (targetState) -1f else 1f }
-                },
+                transitionSpec = { notesPush(back = targetState) },
                 label = "notesHubToggle"
             ) { inHub ->
                 if (inHub) {
@@ -373,7 +364,7 @@ fun NotesBrowserScreen(
                                             else filtered.map { it.entry.uuid }.toSet()
                                         }
                                 ) {
-                                    Box(modifier = Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = Modifier.height(44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                                         Text(
                                             if (selectedUuids.size == filtered.size) "لغو همه" else "انتخاب همه",
                                             fontFamily = Vazirmatn,
@@ -1045,7 +1036,7 @@ private fun FoldersHubContent(
                             .height(44.dp)
                             .iosPressClickable(onClick = onToggleEditFolders)
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.height(44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = if (editingFolders) "انجام شد" else "ویرایش",
                                 fontFamily = Vazirmatn,
