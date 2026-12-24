@@ -2,12 +2,11 @@ name: Build Sarvak APK
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [ build/apk-612-6bc4ccf ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -53,7 +52,6 @@ jobs:
       - name: Rename APK and package backend zip
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk sarvak-release.apk
-          (cd backend && zip -r ../sarvak-host-backend.zip . -x "*.sqlite" "*.db" "config.php" "uploads/*")
           rm -f android/sarvak-release.jks android/keystore.properties
 
       - name: Upload build artifacts
@@ -62,12 +60,5 @@ jobs:
           name: sarvak-build
           path: |
             sarvak-release.apk
-            sarvak-host-backend.zip
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            sarvak-release.apk
-            sarvak-host-backend.zip
+
