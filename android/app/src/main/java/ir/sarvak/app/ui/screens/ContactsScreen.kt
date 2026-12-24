@@ -118,6 +118,7 @@ import ir.sarvak.app.ui.components.NewCategoryDialog
 import ir.sarvak.app.ui.components.QuickCategoryPickerDialog
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
+import ir.sarvak.app.ui.components.collapseTitle
 import ir.sarvak.app.ui.components.resolveCategoryColor
 import ir.sarvak.app.ui.components.resolveCategoryLabel
 import ir.sarvak.app.ui.theme.LocalSarvakColors
@@ -432,7 +433,7 @@ fun ContactsScreen(
                         ) {
                             // تیتر بزرگ و تمیز سروک
                             item(key = "large_title") {
-                                Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                                Column(modifier = Modifier.collapseTitle(hubListState).padding(horizontal = 4.dp, vertical = 4.dp)) {
                                     Text(
                                         text = "سروک",
                                         style = MaterialTheme.typography.displaySmall,

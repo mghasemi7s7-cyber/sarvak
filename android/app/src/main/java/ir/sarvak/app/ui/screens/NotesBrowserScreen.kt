@@ -127,6 +127,7 @@ import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NotePeekContextOverlay
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
+import ir.sarvak.app.ui.components.collapseTitle
 import ir.sarvak.app.ui.components.noteTintColor
 import ir.sarvak.app.ui.theme.AvatarPalette
 import ir.sarvak.app.ui.theme.LocalSarvakColors
@@ -415,13 +416,15 @@ fun NotesBrowserScreen(
                             }
                         }
 
+                        val noteListState = androidx.compose.foundation.lazy.rememberLazyListState()
                         LazyColumn(
+                            state = noteListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             item(key = "header") {
-                                Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                                Column(modifier = Modifier.collapseTitle(noteListState).padding(horizontal = 4.dp, vertical = 2.dp)) {
                                     val openCustomFolder = if (!selectMode) {
                                         selectedFolderUuid?.takeIf { !it.startsWith("folder-") }
                                             ?.let { id -> folders.firstOrNull { it.uuid == id } }
@@ -1004,7 +1007,9 @@ private fun FoldersHubContent(
     var tagsCollapsed by remember { mutableStateOf(false) }
     val sharedCount = remember(notes) { notes.count { isLinkedToContact(it.entry.contactUuid) } }
 
+    val folderListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
+        state = folderListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1054,7 +1059,7 @@ private fun FoldersHubContent(
             Text(
                 "پوشه‌ها",
                 style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                modifier = Modifier.collapseTitle(folderListState, index = 1).padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
 

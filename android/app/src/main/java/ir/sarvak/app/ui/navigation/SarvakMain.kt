@@ -25,7 +25,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -289,11 +292,14 @@ fun SarvakMain(
         }
     }
 
-    fun openNoteEditor(entry: EntryEntity) {
+    var editorOrigin by remember { mutableStateOf<TransformOrigin?>(null) }
+    val lastTouch = remember { mutableStateOf<Pair<Long, TransformOrigin>?>(null) }
+    fun openNoteEditor(entry: EntryEntity, origin: TransformOrigin? = null) {
         val doOpen = {
             scope.launch {
                 val c = repository.getContact(entry.contactUuid)
                 activeNotePhone = c?.phone ?: ""
+                editorOrigin = origin
                 lastDisplayedNote = entry
                 activeNote = entry
             }
@@ -320,6 +326,7 @@ fun SarvakMain(
                 needsSync = true
             )
             activeNotePhone = ""
+            editorOrigin = null
             lastDisplayedNote = newEntry
             activeNote = newEntry
         }
@@ -651,7 +658,19 @@ fun SarvakMain(
     val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
 
     LiquidGlassBackdrop {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().pointerInput(currentTab, isShowingNoteEditor) {
+            lastTouch.value = null
+            if (currentTab == MainTab.NOTES && !isShowingNoteEditor) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false,
+                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    lastTouch.value = down.uptimeMillis to TransformOrigin(
+                        (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                        (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    )
+                }
+            }
+        }) {
             // محتوای اصلی ۴ تب با پارالاکس واقعی iOS (-28% translationX + scrim 0.08)
             Box(
                 modifier = Modifier
@@ -694,7 +713,13 @@ fun SarvakMain(
                                 sortOrder = it
                                 repository.prefs.notesSortOrder = it
                             },
-                            onOpenNote = { openNoteEditor(it) },
+                            onOpenNote = { note ->
+                                val touch = lastTouch.value
+                                lastTouch.value = null
+                                openNoteEditor(note, touch?.takeIf {
+                                    android.os.SystemClock.uptimeMillis() - it.first in 0L..550L
+                                }?.second)
+                            },
                             onNewNote = { fUuid -> createNewStandaloneNote(fUuid) },
                             onCreateFolder = { name, color ->
                                 scope.launch {
@@ -1183,10 +1208,7 @@ fun SarvakMain(
                                         .weight(1f)
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
+                                    .iosPressScale(pressedScale = 0.95f) {
                                             if (currentTab != tab) {
                                                 keyboard?.hide()
                                                 currentTab = tab
@@ -1392,6 +1414,7 @@ fun SarvakMain(
             // لایه ویرایشگر تمام‌صفحه Apple Notes با پارالاکس واقعی و Swipe-Back تعاملی 1:1
             CupertinoParallaxOverlay(
                 visible = isShowingNoteEditor,
+                launchOrigin = editorOrigin,
                 onDismissed = { closeNoteEditor() },
                 onProgressChange = { editorProgress = it }
             ) { requestClose ->

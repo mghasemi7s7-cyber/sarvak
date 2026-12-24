@@ -107,7 +107,7 @@ fun Modifier.iosPressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        animationSpec = if (pressed) tween(75) else spring(dampingRatio = 0.68f, stiffness = 660f),
         label = "iosPressScale"
     )
     this
@@ -138,6 +138,7 @@ fun CupertinoParallaxOverlay(
     onDismissed: () -> Unit,
     modifier: Modifier = Modifier,
     edgeSwipeWidthDp: Float = 28f,
+    launchOrigin: TransformOrigin? = null,
     onProgressChange: (Float) -> Unit = {},
     content: @Composable BoxScope.(requestClose: () -> Unit) -> Unit
 ) {
@@ -150,10 +151,13 @@ fun CupertinoParallaxOverlay(
     // 0f = باز (کاملاً روی صفحه)، 1f = کاملاً خارج از صفحه (سمت چپ در RTL یا راست در LTR)
     val slideProgress = remember { Animatable(if (visible) 0f else 1f) }
 
+    var entering by remember { mutableStateOf(visible) }
     LaunchedEffect(visible) {
+        entering = visible
         if (visible) {
             keepMounted = true
             slideProgress.animateTo(0f, IosMotion.PushSpringFloat)
+            entering = false
         } else if (keepMounted) {
             slideProgress.animateTo(1f, IosMotion.PushSpringFloat)
             keepMounted = false
@@ -220,12 +224,23 @@ fun CupertinoParallaxOverlay(
                 )
             }
             .graphicsLayer {
-                translationX = slideProgress.value * widthPx
+                val origin = launchOrigin
+                if (entering && origin != null) {
+                    val remaining = slideProgress.value.coerceIn(0f, 1f)
+                    transformOrigin = origin
+                    scaleX = 1f - 0.72f * remaining
+                    scaleY = scaleX
+                    alpha = (1f - remaining * remaining).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape((32f * remaining).dp)
+                    clip = remaining > 0.001f
+                } else {
+                    translationX = slideProgress.value * widthPx
+                }
             }
             .drawWithContent {
                 drawContent()
                 // سایه بسیار نرم لبه ورودی (مطابق دقیق iOS UINavigationController)
-                if (slideProgress.value > 0.005f && slideProgress.value < 0.995f) {
+                if ((!entering || launchOrigin == null) && slideProgress.value > 0.005f && slideProgress.value < 0.995f) {
                     drawRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(Color.Black.copy(alpha = 0.08f), Color.Transparent),
@@ -299,5 +314,21 @@ fun IosGlassPopoverMenu(
         ) {
             content()
         }
+    }
+}
+
+/** Follow the scroll position directly, including when a fling reverses. */
+fun Modifier.collapseTitle(state: androidx.compose.foundation.lazy.LazyListState, index: Int = 0): Modifier = composed {
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    this.graphicsLayer {
+        val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val fraction = if (item == null) 0f else
+            (-item.offset.toFloat() / item.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+        transformOrigin = TransformOrigin(
+            if (direction == androidx.compose.ui.unit.LayoutDirection.Rtl) 1f else 0f, 1f
+        )
+        scaleX = 1f - 0.22f * fraction
+        scaleY = scaleX
+        alpha = 1f - fraction * fraction
     }
 }
