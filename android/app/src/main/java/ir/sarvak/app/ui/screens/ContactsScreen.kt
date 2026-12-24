@@ -92,6 +92,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -204,6 +205,7 @@ fun ContactsScreen(
     onImportPhoneContacts: () -> Unit,
     onOpenAppleImport: () -> Unit,
     onOpenCloudSheet: () -> Unit = {},
+    navigationEnabled: Boolean = true,
     onSyncNow: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
@@ -227,7 +229,7 @@ fun ContactsScreen(
     val hubListState = remember(savedScrollStates) { savedScrollStates.getOrPut("__hub__") { LazyListState() } }
 
     if (activePage != null) {
-        BackHandler {
+        BackHandler(enabled = navigationEnabled) {
             activePage = null
             pageQuery = ""
         }
@@ -329,6 +331,7 @@ fun ContactsScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         AnimatedContent(
+            modifier = Modifier.clipToBounds(),
             targetState = activePage,
             transitionSpec = { notesPush(back = targetState == null) },
             label = "contactsSubNav"
@@ -338,7 +341,7 @@ fun ContactsScreen(
                 // صفحه اصلی فوق‌مینیمال مشابه Apple Notes iOS 26 (Folders View)
                 // تمرکز ۱۰۰٪ روی پوشه‌های دسته‌بندی مخاطبین
                 // ===============================================================
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
                     // نوار شناور بالا: فقط دکمه‌های تمیز و شیشه‌ای مشابه مرجع
                     Row(
                         modifier = Modifier
@@ -673,7 +676,7 @@ fun ContactsScreen(
                     is ContactSubPage.Category -> resolveCategoryColor(currentPage.key, customCategories)
                     else -> yellow
                 }
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

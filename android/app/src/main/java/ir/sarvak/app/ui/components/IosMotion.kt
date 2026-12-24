@@ -12,6 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -138,35 +143,36 @@ fun CupertinoParallaxOverlay(
     onDismissed: () -> Unit,
     modifier: Modifier = Modifier,
     edgeSwipeWidthDp: Float = 28f,
-    launchOrigin: TransformOrigin? = null,
     onProgressChange: (Float) -> Unit = {},
     content: @Composable BoxScope.(requestClose: () -> Unit) -> Unit
 ) {
     val density = LocalDensity.current
     val edgeWidthPx = with(density) { edgeSwipeWidthDp.dp.toPx() }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val direction = if (rtl) -1f else 1f
+    val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismissed)
     val scope = rememberCoroutineScope()
-
-    var widthPx by remember { mutableFloatStateOf(1080f) }
+    var widthPx by remember { mutableFloatStateOf(1f) }
     var keepMounted by remember { mutableStateOf(visible) }
-    // 0f = باز (کاملاً روی صفحه)، 1f = کاملاً خارج از صفحه (سمت چپ در RTL یا راست در LTR)
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
     val slideProgress = remember { Animatable(if (visible) 0f else 1f) }
+    val travel = tween<Float>(285, easing = IosMotion.CupertinoEasing)
 
-    var entering by remember { mutableStateOf(visible) }
     LaunchedEffect(visible) {
-        entering = visible
         if (visible) {
             keepMounted = true
-            slideProgress.animateTo(0f, IosMotion.PushSpringFloat)
-            entering = false
+            dragFraction = null
+            slideProgress.animateTo(0f, travel)
         } else if (keepMounted) {
-            slideProgress.animateTo(1f, IosMotion.PushSpringFloat)
+            dragFraction?.let { slideProgress.snapTo(it) }
+            dragFraction = null
+            slideProgress.animateTo(1f, travel)
             keepMounted = false
         }
     }
 
-    LaunchedEffect(slideProgress.value) {
-        onProgressChange(1f - slideProgress.value)
-    }
+    val progress = (dragFraction ?: slideProgress.value).coerceIn(0f, 1f)
+    LaunchedEffect(progress) { onProgressChange(1f - progress) }
 
     if (!keepMounted && !visible) return
 
@@ -174,90 +180,43 @@ fun CupertinoParallaxOverlay(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { if (it.width > 0) widthPx = it.width.toFloat() }
-            .pointerInput(Unit) {
-                var tracking = false
-                var dragSign = 1f
-                detectHorizontalDragGestures(
-                    onDragStart = { startOffset ->
-                        when {
-                            startOffset.x <= edgeWidthPx -> {
-                                tracking = true
-                                dragSign = 1f // چپ -> راست
-                            }
-                            startOffset.x >= (widthPx - edgeWidthPx) -> {
-                                tracking = true
-                                dragSign = -1f // راست -> چپ (طبیعی برای RTL فارسی)
-                            }
-                            else -> tracking = false
+            .pointerInput(visible, rtl, edgeWidthPx) {
+                if (!visible) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val atEdge = if (rtl) down.position.x >= widthPx - edgeWidthPx
+                        else down.position.x <= edgeWidthPx
+                    if (!atEdge || slideProgress.value > 0.02f) return@awaitEachGesture
+                    var distance = 0f
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                        if (over * direction > 0f) {
+                            change.consume()
+                            distance = over * direction
                         }
-                    },
-                    onDragEnd = {
-                        if (tracking) {
-                            tracking = false
-                            if (slideProgress.value > 0.30f) {
-                                scope.launch {
-                                    slideProgress.animateTo(1f, IosMotion.PushSpringFloat)
-                                    keepMounted = false
-                                    onDismissed()
-                                }
-                            } else {
-                                scope.launch {
-                                    slideProgress.animateTo(0f, IosMotion.PushSpringFloat)
-                                }
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        if (tracking) {
-                            tracking = false
-                            scope.launch { slideProgress.animateTo(0f, IosMotion.PushSpringFloat) }
-                        }
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        if (tracking) {
-                            val delta = (dragAmount * dragSign) / widthPx
-                            scope.launch {
-                                slideProgress.snapTo((slideProgress.value + delta).coerceIn(0f, 1f))
-                            }
+                    } ?: return@awaitEachGesture
+                    dragFraction = (distance / widthPx).coerceIn(0f, 1f)
+                    val ended = horizontalDrag(drag.id) { change ->
+                        distance = (distance + change.positionChange().x * direction).coerceIn(0f, widthPx)
+                        dragFraction = distance / widthPx
+                        change.consume()
+                    }
+                    val fraction = dragFraction ?: 0f
+                    if (ended && fraction > 0.30f) {
+                        dismiss()
+                    } else {
+                        scope.launch {
+                            slideProgress.snapTo(fraction)
+                            dragFraction = null
+                            slideProgress.animateTo(0f, travel)
                         }
                     }
-                )
+                }
             }
             .graphicsLayer {
-                val origin = launchOrigin
-                if (entering && origin != null) {
-                    val remaining = slideProgress.value.coerceIn(0f, 1f)
-                    transformOrigin = origin
-                    scaleX = 1f - 0.72f * remaining
-                    scaleY = scaleX
-                    alpha = (1f - remaining * remaining).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape((32f * remaining).dp)
-                    clip = remaining > 0.001f
-                } else {
-                    translationX = slideProgress.value * widthPx
-                }
-            }
-            .drawWithContent {
-                drawContent()
-                // سایه بسیار نرم لبه ورودی (مطابق دقیق iOS UINavigationController)
-                if ((!entering || launchOrigin == null) && slideProgress.value > 0.005f && slideProgress.value < 0.995f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.08f), Color.Transparent),
-                            startX = 0f,
-                            endX = 24.dp.toPx()
-                        )
-                    )
-                }
+                translationX = (dragFraction ?: slideProgress.value).coerceIn(0f, 1f) * widthPx * direction
             }
     ) {
-        content {
-            scope.launch {
-                slideProgress.animateTo(1f, IosMotion.PushSpringFloat)
-                keepMounted = false
-                onDismissed()
-            }
-        }
+        content { if (visible) dismiss() }
     }
 }
 

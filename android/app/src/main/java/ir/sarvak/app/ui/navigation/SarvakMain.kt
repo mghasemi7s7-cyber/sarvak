@@ -156,6 +156,7 @@ fun SarvakMain(
     val extra = LocalSarvakColors.current
 
     var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
+    var notesSelectionMode by remember { mutableStateOf(false) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -292,14 +293,11 @@ fun SarvakMain(
         }
     }
 
-    var editorOrigin by remember { mutableStateOf<TransformOrigin?>(null) }
-    val lastTouch = remember { mutableStateOf<Pair<Long, TransformOrigin>?>(null) }
-    fun openNoteEditor(entry: EntryEntity, origin: TransformOrigin? = null) {
+    fun openNoteEditor(entry: EntryEntity) {
         val doOpen = {
             scope.launch {
                 val c = repository.getContact(entry.contactUuid)
                 activeNotePhone = c?.phone ?: ""
-                editorOrigin = origin
                 lastDisplayedNote = entry
                 activeNote = entry
             }
@@ -326,7 +324,6 @@ fun SarvakMain(
                 needsSync = true
             )
             activeNotePhone = ""
-            editorOrigin = null
             lastDisplayedNote = newEntry
             activeNote = newEntry
         }
@@ -657,43 +654,21 @@ fun SarvakMain(
 
     val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
 
+    val rtlNavigation = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     LiquidGlassBackdrop {
-        Box(modifier = Modifier.fillMaxSize().pointerInput(currentTab, isShowingNoteEditor) {
-            lastTouch.value = null
-            if (currentTab == MainTab.NOTES && !isShowingNoteEditor) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false,
-                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    lastTouch.value = down.uptimeMillis to TransformOrigin(
-                        (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                        (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    )
-                }
-            }
-        }) {
+        Box(modifier = Modifier.fillMaxSize()) {
             // محتوای اصلی ۴ تب با پارالاکس واقعی iOS (-28% translationX + scrim 0.08)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = -0.28f * size.width * maxOverlayProgress
+                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * maxOverlayProgress
                     }
                     .statusBarsPadding()
             ) {
-                val rtlTabs = androidx.compose.ui.platform.LocalLayoutDirection.current ==
-                    androidx.compose.ui.unit.LayoutDirection.Rtl
                 AnimatedContent(
                     targetState = currentTab,
-                    transitionSpec = {
-                        val direction = if ((targetState.ordinal > initialState.ordinal) == rtlTabs) -1 else 1
-                        val enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) {
-                            direction * it / 22
-                        } + fadeIn(tween(180, delayMillis = 35))
-                        val exit = slideOutHorizontally(tween(155)) {
-                            -direction * it / 32
-                        } + fadeOut(tween(115))
-                        enter togetherWith exit
-                    },
+                    transitionSpec = { fadeIn(tween(130, delayMillis = 85)) togetherWith fadeOut(tween(95)) },
                     label = "mainTabs"
                 ) { tab ->
                     when (tab) {
@@ -713,13 +688,9 @@ fun SarvakMain(
                                 sortOrder = it
                                 repository.prefs.notesSortOrder = it
                             },
-                            onOpenNote = { note ->
-                                val touch = lastTouch.value
-                                lastTouch.value = null
-                                openNoteEditor(note, touch?.takeIf {
-                                    android.os.SystemClock.uptimeMillis() - it.first in 0L..550L
-                                }?.second)
-                            },
+                            onOpenNote = { openNoteEditor(it) },
+                            navigationEnabled = currentTab == MainTab.NOTES && !isShowingNoteEditor && !isShowingTimeline,
+                            onSelectionModeChange = { notesSelectionMode = it },
                             onNewNote = { fUuid -> createNewStandaloneNote(fUuid) },
                             onCreateFolder = { name, color ->
                                 scope.launch {
@@ -727,9 +698,9 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onRenameFolder = { uuid, newName ->
+                            onEditFolder = { uuid, newName, colorIndex ->
                                 scope.launch {
-                                    repository.renameFolder(uuid, newName)
+                                    repository.renameFolder(uuid, newName, colorIndex)
                                     reloadAll()
                                 }
                             },
@@ -846,6 +817,7 @@ fun SarvakMain(
                         )
 
                         MainTab.CONTACTS -> ContactsScreen(
+                            navigationEnabled = currentTab == MainTab.CONTACTS && !isShowingTimeline && !isShowingNoteEditor,
                             summaries = summaries,
                             stats = stats,
                             customCategories = customCategories,
@@ -1141,7 +1113,8 @@ fun SarvakMain(
             }
 
             // Keep scrolling text clear of the floating controls and gesture inset.
-            val dockBase = MaterialTheme.colorScheme.background
+            if (!(currentTab == MainTab.NOTES && notesSelectionMode)) {
+            val dockBase = extra.groupedBg
             Box(
                 Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -1265,6 +1238,8 @@ fun SarvakMain(
                         )
                     }
                 }
+            }
+
             }
 
             // لایه سایه ملایم پارالاکس روی صفحه زیرین (rgba(0,0,0,0.08))
@@ -1414,7 +1389,6 @@ fun SarvakMain(
             // لایه ویرایشگر تمام‌صفحه Apple Notes با پارالاکس واقعی و Swipe-Back تعاملی 1:1
             CupertinoParallaxOverlay(
                 visible = isShowingNoteEditor,
-                launchOrigin = editorOrigin,
                 onDismissed = { closeNoteEditor() },
                 onProgressChange = { editorProgress = it }
             ) { requestClose ->

@@ -23,11 +23,9 @@ import androidx.compose.ui.window.PopupProperties
 
 // Keep the detail above its parent in both directions. Physical offsets are RTL.
 internal fun notesPush(back: Boolean): ContentTransform {
-    val travel = spring<IntOffset>(dampingRatio = 0.94f, stiffness = 430f)
-    val enter = slideInHorizontally(travel) { if (back) it / 4 else -it } +
-        fadeIn(tween(160), initialAlpha = if (back) 0.82f else 0.96f)
-    val leave = slideOutHorizontally(travel) { if (back) -it else it / 4 } +
-        fadeOut(tween(200), targetAlpha = if (back) 0.96f else 0.82f)
+    val travel = tween<IntOffset>(durationMillis = 285, easing = FastOutSlowInEasing)
+    val enter = slideInHorizontally(travel) { if (back) it / 4 else -it }
+    val leave = slideOutHorizontally(travel) { if (back) -it else it / 4 }
     return (enter togetherWith leave).apply { targetContentZIndex = if (back) -1f else 1f }
 }
 

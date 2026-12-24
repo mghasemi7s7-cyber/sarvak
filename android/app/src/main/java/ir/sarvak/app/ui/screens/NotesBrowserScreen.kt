@@ -1,5 +1,9 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.clipToBounds
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -166,7 +170,9 @@ fun NotesBrowserScreen(
     onOpenNote: (EntryEntity) -> Unit,
     onNewNote: (folderUuid: String?) -> Unit,
     onCreateFolder: (name: String, colorIndex: Int) -> Unit,
-    onRenameFolder: (uuid: String, newName: String) -> Unit = { _, _ -> },
+    onEditFolder: (uuid: String, newName: String, colorIndex: Int) -> Unit = { _, _, _ -> },
+    navigationEnabled: Boolean = true,
+    onSelectionModeChange: (Boolean) -> Unit = {},
     onDeleteFolder: (uuid: String) -> Unit = {},
     onOpenImport: () -> Unit,
     onOpenCloudSheet: () -> Unit,
@@ -192,6 +198,7 @@ fun NotesBrowserScreen(
 
     var showFoldersHub by remember { mutableStateOf(true) }
     var editingFolders by remember { mutableStateOf(false) }
+    var deletingFolder by remember { mutableStateOf<FolderEntity?>(null) }
     var renamingFolder by remember { mutableStateOf<FolderEntity?>(null) }
 
     var query by remember { mutableStateOf("") }
@@ -211,6 +218,23 @@ fun NotesBrowserScreen(
     // Multi-Select Batch Mode
     var selectMode by remember { mutableStateOf(false) }
     var selectedUuids by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBatchDelete by remember { mutableStateOf(false) }
+
+    fun finishSelection() {
+        selectMode = false
+        selectedUuids = emptySet()
+    }
+    LaunchedEffect(selectMode) { onSelectionModeChange(selectMode) }
+    DisposableEffect(Unit) { onDispose { onSelectionModeChange(false) } }
+    BackHandler(enabled = navigationEnabled && (!showFoldersHub || editingFolders || showMoreMenu || peekNote != null)) {
+        when {
+            peekNote != null -> peekNote = null
+            showMoreMenu -> showMoreMenu = false
+            selectMode -> finishSelection()
+            !showFoldersHub -> { query = ""; showFoldersHub = true }
+            else -> editingFolders = false
+        }
+    }
 
     val allTags = remember(notes) {
         notes.flatMap { it.entry.tagsCsv.split(",") }
@@ -278,8 +302,11 @@ fun NotesBrowserScreen(
         }
     }
 
+    LaunchedEffect(filtered) {
+        selectedUuids = selectedUuids.intersect(filtered.map { it.entry.uuid }.toSet())
+    }
+
     val headerTitle = when {
-        showFoldersHub -> "پوشه‌ها"
         selectedFolderUuid != null -> folders.firstOrNull { it.uuid == selectedFolderUuid }?.name ?: "پوشه"
         selectedTag != null -> "#$selectedTag"
         selectedSmart == SmartCategory.ALL -> "یادداشت‌ها"
@@ -298,6 +325,7 @@ fun NotesBrowserScreen(
                 .then(if (peekNote != null) Modifier.blur(18.dp) else Modifier)
         ) {
             AnimatedContent(
+                modifier = Modifier.clipToBounds(),
                 targetState = showFoldersHub,
                 transitionSpec = { notesPush(back = targetState) },
                 label = "notesHubToggle"
@@ -315,11 +343,16 @@ fun NotesBrowserScreen(
                         onToggleFoldersCollapse = {
                             collapsedSections["all_folders"] = !(collapsedSections["all_folders"] == true)
                         },
-                        onToggleEditFolders = { editingFolders = !editingFolders },
+                        onToggleEditFolders = {
+                            editingFolders = !editingFolders
+                            if (editingFolders) collapsedSections["all_folders"] = false
+                        },
                         onRenameFolderClick = { renamingFolder = it },
-                        onDeleteFolderClick = { onDeleteFolder(it.uuid) },
+                        onDeleteFolderClick = { deletingFolder = it },
                         onSelectSmart = { cat ->
                             editingFolders = false
+                            query = ""
+                            finishSelection()
                             selectedFolderUuid = null
                             selectedTag = null
                             selectedSmart = cat
@@ -327,12 +360,16 @@ fun NotesBrowserScreen(
                         },
                         onSelectFolder = { fUuid ->
                             editingFolders = false
+                            query = ""
+                            finishSelection()
                             selectedTag = null
                             selectedFolderUuid = fUuid
                             showFoldersHub = false
                         },
                         onSelectTag = { tag ->
                             editingFolders = false
+                            query = ""
+                            finishSelection()
                             selectedFolderUuid = null
                             selectedTag = tag
                             showFoldersHub = false
@@ -345,7 +382,7 @@ fun NotesBrowserScreen(
                         onOpenSettingsTab = onOpenSettingsTab
                     )
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
                         // هدر شناور دقیقاً مطابق مشخصات Notes List
                         Row(
                             modifier = Modifier
@@ -397,10 +434,25 @@ fun NotesBrowserScreen(
                                 GlassCircleIconBtn(
                                     icon = NotesGlyphs.Right,
                                     contentDescription = "پوشه‌ها",
-                                    onClick = { showFoldersHub = true }
+                                    onClick = { query = ""; showFoldersHub = true }
                                 )
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (!isTrash && filtered.isNotEmpty()) {
+                                        LiquidGlassSurface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            elevation = 4.dp,
+                                            modifier = Modifier.height(44.dp).iosPressScale {
+                                                showMoreMenu = false
+                                                selectedUuids = emptySet()
+                                                selectMode = true
+                                            }
+                                        ) {
+                                            Box(Modifier.width(72.dp).height(44.dp), contentAlignment = Alignment.Center) {
+                                                Text("انتخاب", fontFamily = Vazirmatn, fontSize = 14.sp, color = yellow)
+                                            }
+                                        }
+                                    }
                                     GlassCircleIconBtn(
                                         icon = Icons.Rounded.Cloud,
                                         contentDescription = "همگام‌سازی ابری",
@@ -419,14 +471,14 @@ fun NotesBrowserScreen(
                         val noteListState = androidx.compose.foundation.lazy.rememberLazyListState()
                         LazyColumn(
                             state = noteListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (selectMode) 108.dp else 128.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             item(key = "header") {
                                 Column(modifier = Modifier.collapseTitle(noteListState).padding(horizontal = 4.dp, vertical = 2.dp)) {
                                     val openCustomFolder = if (!selectMode) {
-                                        selectedFolderUuid?.takeIf { !it.startsWith("folder-") }
+                                        selectedFolderUuid
                                             ?.let { id -> folders.firstOrNull { it.uuid == id } }
                                     } else null
                                     if (openCustomFolder != null) {
@@ -682,12 +734,15 @@ fun NotesBrowserScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, bottom = 88.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
         ) {
             val hasAny = selectedUuids.isNotEmpty()
             val iconAlpha = if (hasAny) 1f else 0.35f
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(extra.cardBg)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -736,9 +791,7 @@ fun NotesBrowserScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .iosPressScale(enabled = hasAny, pressedScale = 0.90f) {
-                            onBatchDelete(selectedUuids)
-                            selectMode = false
-                            selectedUuids = emptySet()
+                            confirmBatchDelete = true
                         }
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -846,6 +899,32 @@ fun NotesBrowserScreen(
         )
     }
 
+    if (confirmBatchDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBatchDelete = false },
+            title = { Text("حذف یادداشت‌ها") },
+            text = { Text("${PersianDate.toPersianDigits(selectedUuids.size.toString())} یادداشت به حذف‌شده‌های اخیر منتقل می‌شود.") },
+            confirmButton = {
+                TextButton(enabled = selectedUuids.isNotEmpty(), onClick = {
+                    onBatchDelete(selectedUuids)
+                    confirmBatchDelete = false
+                    finishSelection()
+                }) { Text("حذف", color = extra.red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBatchDelete = false }) { Text("انصراف") } }
+        )
+    }
+
+    deletingFolder?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { deletingFolder = null },
+            title = { Text("حذف پوشه") },
+            text = { Text("پوشهٔ «${folder.name}» حذف می‌شود. یادداشت‌های آن در همه یادداشت‌ها باقی می‌مانند.") },
+            confirmButton = { TextButton(onClick = { onDeleteFolder(folder.uuid); deletingFolder = null }) { Text("حذف", color = extra.red) } },
+            dismissButton = { TextButton(onClick = { deletingFolder = null }) { Text("انصراف") } }
+        )
+    }
+
     // شیت انتقال به پوشه (برای Peek و Batch Select)
     moveTargetUuids?.let { uuids ->
         ModalBottomSheet(onDismissRequest = { moveTargetUuids = null }) {
@@ -905,14 +984,27 @@ fun NotesBrowserScreen(
 
     renamingFolder?.let { f ->
         var newName by remember(f.uuid) { mutableStateOf(f.name) }
+        var newColor by remember(f.uuid) { mutableStateOf(f.colorIndex) }
         AlertDialog(
             onDismissRequest = { renamingFolder = null },
-            title = { Text("تغییر نام پوشه") },
+            title = { Text("ویرایش پوشه") },
             text = {
-                OutlinedTextField(value = newName, onValueChange = { newName = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("نام پوشه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("رنگ پوشه", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AvatarPalette.take(6).forEachIndexed { index, color ->
+                            Box(Modifier.size(30.dp).clip(CircleShape)
+                                .background(if (index == 0) yellow else color)
+                                .iosPressScale { newColor = index }, contentAlignment = Alignment.Center) {
+                                if (index == newColor) Icon(Icons.Rounded.Check, "رنگ انتخاب‌شده", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
-                Button(onClick = { if (newName.isNotBlank()) { onRenameFolder(f.uuid, newName.trim()); renamingFolder = null } }) { Text("ذخیره") }
+                Button(onClick = { if (newName.isNotBlank()) { onEditFolder(f.uuid, newName.trim(), newColor); renamingFolder = null } }) { Text("ذخیره") }
             },
             dismissButton = { TextButton(onClick = { renamingFolder = null }) { Text("انصراف") } }
         )
@@ -1010,7 +1102,7 @@ private fun FoldersHubContent(
     val folderListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
         state = folderListState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(extra.groupedBg),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1117,21 +1209,23 @@ private fun FoldersHubContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .iosPressClickable(
-                                        onLongClick = if (isCustom) ({ onRenameFolderClick(f) }) else null
+                                        onLongClick = { onRenameFolderClick(f) }
                                     ) {
-                                        if (editingFolders && isCustom) onRenameFolderClick(f)
+                                        if (editingFolders) onRenameFolderClick(f)
                                         else onSelectFolder(f.uuid)
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(NotesGlyphs.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
+                                Icon(NotesGlyphs.Folder, contentDescription = null, tint = if (f.colorIndex == 0) yellow else AvatarPalette.getOrElse(f.colorIndex) { yellow }, modifier = Modifier.size(22.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Text(f.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                if (editingFolders && isCustom) {
+                                if (editingFolders) {
                                     Icon(NotesGlyphs.Compose, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(48.dp).clickable { onRenameFolderClick(f) }.padding(14.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Icon(NotesGlyphs.Trash, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(48.dp).clickable { onDeleteFolderClick(f) }.padding(14.dp))
+                                    if (isCustom) {
+                                        Spacer(Modifier.width(12.dp))
+                                        Icon(NotesGlyphs.Trash, contentDescription = "حذف پوشه", tint = extra.red, modifier = Modifier.size(48.dp).clickable { onDeleteFolderClick(f) }.padding(14.dp))
+                                    }
                                 } else {
                                     Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
                                     Spacer(Modifier.width(6.dp))
