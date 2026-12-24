@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -277,14 +278,18 @@ fun IosGlassPopoverMenu(
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures { _, _ -> }
                     }
-                    .iosPressClickable(baseColor = Color.Transparent, onClick = onDismiss)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
             )
         }
         LiquidGlassSurface(
-            shape = RoundedCornerShape(18.dp),
-            elevation = 14.dp,
-            alphaLight = 0.90f,
-            alphaDark = 0.88f,
+            shape = RoundedCornerShape(26.dp),
+            elevation = 20.dp,
+            alphaLight = 0.94f,
+            alphaDark = 0.90f,
             modifier = modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale

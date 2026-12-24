@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,7 +39,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -45,9 +49,11 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -86,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,6 +205,10 @@ fun ContactsScreen(
     var foldersCollapsed by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showNewCategoryDialog by remember { mutableStateOf(false) }
+    var peekContact by remember { mutableStateOf<ContactSummary?>(null) }
+    var peekCategory by remember { mutableStateOf<FolderRowItem?>(null) }
+    val density = LocalDensity.current
+    val imeOpen = WindowInsets.ime.getBottom(density) > 0
 
     if (activePage != null) {
         BackHandler {
@@ -382,236 +393,248 @@ fun ContactsScreen(
                         }
                     }
 
-                    LazyColumn(
+                    // باکس زیر هدر ثابت تا نوار جستجو هرگز روی دکمه‌های ویرایش / پوشه جدید نیفتد
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 152.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                            .fillMaxWidth()
+                            .imePadding()
                     ) {
-                        // تیتر بزرگ و تمیز سروک
-                        item(key = "large_title") {
-                            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                                Text(
-                                    text = "سروک",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                if (isCloudConnected) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 2.dp,
+                                bottom = if (imeOpen) 74.dp else 152.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            // تیتر بزرگ و تمیز سروک
+                            item(key = "large_title") {
+                                Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
                                     Text(
-                                        text = "متصل به فضای ابری",
-                                        fontFamily = Vazirmatn,
-                                        fontSize = 12.5.sp,
-                                        color = extra.sms,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-
-                        if (hubQuery.isNotBlank()) {
-                            item(key = "search_hdr") {
-                                Text(
-                                    text = "نتایج جستجو (${PersianDate.toPersianDigits(hubSearchResults.size.toString())})",
-                                    fontFamily = Vazirmatn,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = extra.mutedText,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
-                                )
-                            }
-                            if (hubSearchResults.isEmpty()) {
-                                item(key = "search_empty") { ContactsEmptyCard("مخاطبی با این عبارت پیدا نشد.") }
-                            } else {
-                                items(
-                                    count = hubSearchResults.size,
-                                    key = { idx -> "sr_${hubSearchResults[idx].contact.uuid}" },
-                                    contentType = { "contact_row" }
-                                ) { idx ->
-                                    LazyGroupedContactRow(
-                                        hubSearchResults[idx],
-                                        customCategories,
-                                        idx == 0,
-                                        idx == hubSearchResults.lastIndex,
-                                        onOpenContact,
-                                        onTogglePinContact,
-                                        onDeleteContact
-                                    )
-                                }
-                            }
-                        } else {
-                            // هدر بخش باز/بسته‌شونده «همه دسته‌ها» دقیقاً مشابه All Folders
-                            item(key = "folders_hdr") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) { foldersCollapsed = !foldersCollapsed }
-                                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "همه دسته‌ها",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = "سروک",
+                                        style = MaterialTheme.typography.displaySmall,
                                         color = MaterialTheme.colorScheme.onBackground
                                     )
-                                    Icon(
-                                        imageVector = Icons.Rounded.ExpandMore,
-                                        contentDescription = null,
-                                        tint = extra.mutedText,
-                                        modifier = Modifier.size(21.dp).rotate(chevronRotation)
-                                    )
+                                    if (isCloudConnected) {
+                                        Text(
+                                            text = "متصل به فضای ابری",
+                                            fontFamily = Vazirmatn,
+                                            fontSize = 12.5.sp,
+                                            color = extra.mutedText,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(10.dp))
                             }
 
-                            // کارت گروه اول: پوشه‌های دسته‌بندی مخاطبین (یکدست سفید، بدون شلوغی!)
-                            item(key = "folders_card") {
-                                AnimatedVisibility(
-                                    visible = !foldersCollapsed,
-                                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(150)),
-                                    exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(110))
-                                ) {
+                            if (hubQuery.isNotBlank()) {
+                                item(key = "search_hdr") {
+                                    Text(
+                                        text = "نتایج جستجو (${PersianDate.toPersianDigits(hubSearchResults.size.toString())})",
+                                        fontFamily = Vazirmatn,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = extra.mutedText,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                    )
+                                }
+                                if (hubSearchResults.isEmpty()) {
+                                    item(key = "search_empty") { ContactsEmptyCard("مخاطبی با این عبارت پیدا نشد.") }
+                                } else {
+                                    items(
+                                        count = hubSearchResults.size,
+                                        key = { idx -> "sr_${hubSearchResults[idx].contact.uuid}" },
+                                        contentType = { "contact_row" }
+                                    ) { idx ->
+                                        LazyGroupedContactRow(
+                                            hubSearchResults[idx],
+                                            customCategories,
+                                            idx == 0,
+                                            idx == hubSearchResults.lastIndex,
+                                            onOpenContact,
+                                            onTogglePinContact,
+                                            onDeleteContact,
+                                            onLongClickContact = { peekContact = it }
+                                        )
+                                    }
+                                }
+                            } else {
+                                // هدر بخش باز/بسته‌شونده «همه دسته‌ها» دقیقاً مشابه All Folders
+                                item(key = "folders_hdr") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { foldersCollapsed = !foldersCollapsed }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "همه دسته‌ها",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ExpandMore,
+                                            contentDescription = null,
+                                            tint = extra.mutedText,
+                                            modifier = Modifier.size(21.dp).rotate(chevronRotation)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                }
+
+                                // کارت گروه اول: پوشه‌های دسته‌بندی مخاطبین (یکدست سفید، بدون شلوغی!)
+                                item(key = "folders_card") {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = !foldersCollapsed,
+                                        enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(150)),
+                                        exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(110))
+                                    ) {
+                                        Surface(
+                                            color = extra.cardBg,
+                                            shape = RoundedCornerShape(22.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column {
+                                                folderItems.forEachIndexed { idx, item ->
+                                                    MinimalAppleFolderRow(
+                                                        icon = Icons.Outlined.Folder,
+                                                        iconTint = yellow,
+                                                        title = item.title,
+                                                        count = item.count,
+                                                        showDelete = editingCategories && item.isCustom && item.customKey != null,
+                                                        onDelete = {
+                                                            item.customKey?.let { onDeleteCustomCategory(it) }
+                                                        },
+                                                        onLongClick = { peekCategory = item },
+                                                        onClick = {
+                                                            if (!editingCategories) {
+                                                                pageQuery = ""
+                                                                activePage = item.page ?: ContactSubPage.All
+                                                            }
+                                                        }
+                                                    )
+                                                    if (idx < folderItems.lastIndex) {
+                                                        HorizontalDivider(
+                                                            thickness = 0.5.dp,
+                                                            color = extra.hairline,
+                                                            modifier = Modifier.padding(start = 52.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(18.dp))
+                                }
+
+                                // کارت گروه دوم: فیلترهای هوشمند + ابزارهای اصلی (دقیقاً مشابه Pinned / Recently Deleted / Settings)
+                                item(key = "smart_card") {
                                     Surface(
                                         color = extra.cardBg,
                                         shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column {
-                                            folderItems.forEachIndexed { idx, item ->
-                                                MinimalAppleFolderRow(
-                                                    icon = Icons.Outlined.Folder,
-                                                    iconTint = yellow,
-                                                    title = item.title,
-                                                    count = item.count,
-                                                    showDelete = editingCategories && item.isCustom && item.customKey != null,
-                                                    onDelete = {
-                                                        item.customKey?.let { onDeleteCustomCategory(it) }
-                                                    },
-                                                    onClick = {
-                                                        if (!editingCategories) {
-                                                            pageQuery = ""
-                                                            activePage = item.page ?: ContactSubPage.All
-                                                        }
-                                                    }
-                                                )
-                                                if (idx < folderItems.lastIndex) {
-                                                    HorizontalDivider(
-                                                        thickness = 0.5.dp,
-                                                        color = extra.hairline,
-                                                        modifier = Modifier.padding(start = 52.dp)
-                                                    )
-                                                }
-                                            }
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.PushPin,
+                                                iconTint = yellow,
+                                                title = "سنجاق‌شده‌ها",
+                                                count = pinnedCount,
+                                                onClick = { pageQuery = ""; activePage = ContactSubPage.Pinned }
+                                            )
+                                            MinimalFolderDivider()
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.CheckCircle,
+                                                iconTint = yellow,
+                                                title = "اقدامات باز",
+                                                count = stats.openActionsCount,
+                                                onClick = { pageQuery = ""; activePage = ContactSubPage.OpenAction }
+                                            )
+                                            MinimalFolderDivider()
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.Paid,
+                                                iconTint = yellow,
+                                                title = "معاملات",
+                                                count = stats.dealsCount,
+                                                onClick = { pageQuery = ""; activePage = ContactSubPage.Deal }
+                                            )
+                                            MinimalFolderDivider()
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.Sms,
+                                                iconTint = yellow,
+                                                title = "پیامک‌دار",
+                                                count = stats.smsCount,
+                                                onClick = { pageQuery = ""; activePage = ContactSubPage.Sms }
+                                            )
+                                            MinimalFolderDivider()
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.PermMedia,
+                                                iconTint = yellow,
+                                                title = "عکس و ویس",
+                                                count = stats.mediaCount,
+                                                onClick = { pageQuery = ""; activePage = ContactSubPage.Media }
+                                            )
                                         }
                                     }
+                                    Spacer(Modifier.height(18.dp))
                                 }
-                                Spacer(Modifier.height(18.dp))
-                            }
 
-                            // کارت گروه دوم: فیلترهای هوشمند + ابزارهای اصلی (دقیقاً مشابه Pinned / Recently Deleted / Settings)
-                            item(key = "smart_card") {
-                                Surface(
-                                    color = extra.cardBg,
-                                    shape = RoundedCornerShape(22.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.PushPin,
-                                            iconTint = yellow,
-                                            title = "سنجاق‌شده‌ها",
-                                            count = pinnedCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Pinned }
-                                        )
-                                        MinimalFolderDivider()
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.CheckCircle,
-                                            iconTint = yellow,
-                                            title = "اقدامات باز",
-                                            count = stats.openActionsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.OpenAction }
-                                        )
-                                        MinimalFolderDivider()
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.Paid,
-                                            iconTint = yellow,
-                                            title = "معاملات",
-                                            count = stats.dealsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Deal }
-                                        )
-                                        MinimalFolderDivider()
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.Sms,
-                                            iconTint = yellow,
-                                            title = "پیامک‌دار",
-                                            count = stats.smsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Sms }
-                                        )
-                                        MinimalFolderDivider()
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.PermMedia,
-                                            iconTint = yellow,
-                                            title = "عکس و ویس",
-                                            count = stats.mediaCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Media }
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(18.dp))
-                            }
-
-                            // کارت گروه سوم: اقدامات سریع همگام‌سازی و ایمپورت
-                            item(key = "tools_card") {
-                                Surface(
-                                    color = extra.cardBg,
-                                    shape = RoundedCornerShape(22.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.Contacts,
-                                            iconTint = yellow,
-                                            title = "همگام‌سازی مخاطبین گوشی",
-                                            count = null,
-                                            onClick = onImportPhoneContacts
-                                        )
-                                        MinimalFolderDivider()
-                                        MinimalAppleFolderRow(
-                                            icon = Icons.Outlined.CloudDownload,
-                                            iconTint = yellow,
-                                            title = "ایمپورت اپل و گوگل کیپ",
-                                            count = null,
-                                            onClick = onOpenAppleImport
-                                        )
+                                // کارت گروه سوم: اقدامات سریع همگام‌سازی و ایمپورت
+                                item(key = "tools_card") {
+                                    Surface(
+                                        color = extra.cardBg,
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column {
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.Contacts,
+                                                iconTint = yellow,
+                                                title = "همگام‌سازی مخاطبین گوشی",
+                                                count = null,
+                                                onClick = onImportPhoneContacts
+                                            )
+                                            MinimalFolderDivider()
+                                            MinimalAppleFolderRow(
+                                                icon = Icons.Outlined.CloudDownload,
+                                                iconTint = yellow,
+                                                title = "ایمپورت اپل و گوگل کیپ",
+                                                count = null,
+                                                onClick = onOpenAppleImport
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // کپسول جستجوی شیشه‌ای سفید بالای نوار تب شناور (مشابه دقیق نوار جستجوی پایین در مرجع!)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 84.dp)
-                ) {
-                    AppleGlassSearchBar(
-                        query = hubQuery,
-                        onQueryChange = { hubQuery = it },
-                        placeholder = "جستجو",
-                        cursorColor = yellow
-                    )
+                        // کپسول جستجوی شیشه‌ای سفید: وقتی کیبورد بسته است بالای نوار تب (84dp) و وقتی کیبورد باز است دقیقاً 10dp بالای کیبورد می‌نشیند
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .then(if (imeOpen) Modifier else Modifier.navigationBarsPadding())
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = if (imeOpen) 10.dp else 84.dp)
+                        ) {
+                            AppleGlassSearchBar(
+                                query = hubQuery,
+                                onQueryChange = { hubQuery = it },
+                                placeholder = "جستجو",
+                                cursorColor = yellow
+                            )
+                        }
+                    }
                 }
             } else {
                 // ======================================================
@@ -747,7 +770,8 @@ fun ContactsScreen(
                                     idx == pageFiltered.lastIndex,
                                     onOpenContact,
                                     onTogglePinContact,
-                                    onDeleteContact
+                                    onDeleteContact,
+                                    onLongClickContact = { peekContact = it }
                                 )
                             }
                         }
@@ -756,7 +780,8 @@ fun ContactsScreen(
             }
         }
 
-        // منوی Popover شیشه‌ای متصل به دکمه ...
+        // منوی Popover شیشه‌ای متصل به دکمه ... (تک‌رنگ آرام مشابه روح طراحی اپل)
+        val monoInk = MaterialTheme.colorScheme.onSurface
         IosGlassPopoverMenu(
             expanded = showMoreMenu,
             transformOrigin = TransformOrigin(0.85f, 0f),
@@ -767,17 +792,142 @@ fun ContactsScreen(
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                ContactsMenuRow("مخاطب جدید", Icons.Rounded.People, yellow) { showMoreMenu = false; onAddContact() }
-                ContactsMenuRow("دسته جدید", Icons.Rounded.Add, extra.action) { showMoreMenu = false; showNewCategoryDialog = true }
+                ContactsMenuRow("مخاطب جدید", Icons.Outlined.People, monoInk) { showMoreMenu = false; onAddContact() }
+                ContactsMenuRow("دسته جدید", Icons.Outlined.Add, monoInk) { showMoreMenu = false; showNewCategoryDialog = true }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                 ContactsMenuRow(
                     if (isCloudConnected) "فضای ابری (متصل)" else "بکاپ / فضای ابری",
-                    Icons.Rounded.Cloud,
-                    if (isCloudConnected) extra.sms else extra.action
+                    Icons.Outlined.Cloud,
+                    monoInk
                 ) { showMoreMenu = false; onOpenCloudSheet() }
-                ContactsMenuRow("همگام‌سازی فوری", Icons.Rounded.Sync, extra.mutedText) { showMoreMenu = false; onSyncNow() }
-                ContactsMenuRow("مخاطبین گوشی", Icons.Rounded.Contacts, extra.action) { showMoreMenu = false; onImportPhoneContacts() }
-                ContactsMenuRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload, yellow) { showMoreMenu = false; onOpenAppleImport() }
+                ContactsMenuRow("همگام‌سازی فوری", Icons.Outlined.Sync, monoInk) { showMoreMenu = false; onSyncNow() }
+                ContactsMenuRow("مخاطبین گوشی", Icons.Outlined.Contacts, monoInk) { showMoreMenu = false; onImportPhoneContacts() }
+                ContactsMenuRow("ایمپورت اپل / گوگل کیپ", Icons.Outlined.CloudDownload, monoInk) { showMoreMenu = false; onOpenAppleImport() }
+            }
+        }
+
+        // منوی لمس طولانی شیشه‌ای برای مخاطبان (دقیقاً مشابه شیشه و سایه مرجع iOS 26)
+        peekContact?.let { target ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.18f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { peekContact = null },
+                contentAlignment = Alignment.Center
+            ) {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(26.dp),
+                    elevation = 20.dp,
+                    alphaLight = 0.95f,
+                    alphaDark = 0.90f,
+                    modifier = Modifier.width(256.dp)
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ContactAvatar(name = target.contact.name, colorIndex = target.contact.avatarColor, size = 34.dp, photoUri = target.contact.avatarUri)
+                            Text(
+                                text = target.contact.name,
+                                fontFamily = Vazirmatn,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = monoInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
+                        ContactsMenuRow("باز کردن صفحه مخاطب", Icons.Outlined.People, monoInk) {
+                            peekContact = null
+                            onOpenContact(target.contact.uuid)
+                        }
+                        ContactsMenuRow(
+                            if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب",
+                            Icons.Outlined.PushPin,
+                            monoInk
+                        ) {
+                            peekContact = null
+                            onTogglePinContact(target.contact.uuid)
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .iosPressClickable {
+                                    peekContact = null
+                                    onDeleteContact(target.contact.uuid)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
+                            Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // منوی لمس طولانی شیشه‌ای برای پوشه‌های دسته‌بندی
+        peekCategory?.let { cat ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.18f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { peekCategory = null },
+                contentAlignment = Alignment.Center
+            ) {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(26.dp),
+                    elevation = 20.dp,
+                    alphaLight = 0.95f,
+                    alphaDark = 0.90f,
+                    modifier = Modifier.width(244.dp)
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        Text(
+                            text = cat.title,
+                            fontFamily = Vazirmatn,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = monoInk,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
+                        ContactsMenuRow("باز کردن دسته", Icons.Outlined.Folder, monoInk) {
+                            peekCategory = null
+                            pageQuery = ""
+                            activePage = cat.page ?: ContactSubPage.All
+                        }
+                        if (cat.isCustom && cat.customKey != null) {
+                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .iosPressClickable {
+                                        peekCategory = null
+                                        onDeleteCustomCategory(cat.customKey)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.red)
+                                Icon(Icons.Outlined.Delete, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -801,6 +951,7 @@ private fun MinimalAppleFolderRow(
     count: Int?,
     showDelete: Boolean = false,
     onDelete: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
@@ -808,7 +959,7 @@ private fun MinimalAppleFolderRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .iosPressClickable(onClick = onClick)
+            .iosPressClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -978,7 +1129,8 @@ private fun LazyGroupedContactRow(
     isLast: Boolean,
     onOpenContact: (String) -> Unit,
     onTogglePin: (String) -> Unit,
-    onDeleteContact: (String) -> Unit
+    onDeleteContact: (String) -> Unit,
+    onLongClickContact: ((ContactSummary) -> Unit)? = null
 ) {
     val extra = LocalSarvakColors.current
     val currentUuid by rememberUpdatedState(summary.contact.uuid)
@@ -1018,7 +1170,12 @@ private fun LazyGroupedContactRow(
                 }
             }
         ) {
-            AppleContactListRow(summary, customCategories) { onOpenContact(currentUuid) }
+            AppleContactListRow(
+                summary = summary,
+                customCategories = customCategories,
+                onLongClick = onLongClickContact?.let { cb -> { cb(summary) } },
+                onClick = { onOpenContact(currentUuid) }
+            )
         }
         if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 72.dp, end = 16.dp))
     }
@@ -1035,7 +1192,12 @@ private fun friendlyPreview(last: EntryEntity?, company: String, phone: String):
 }
 
 @Composable
-private fun AppleContactListRow(summary: ContactSummary, customCategories: List<CustomContactCategory>, onClick: () -> Unit) {
+private fun AppleContactListRow(
+    summary: ContactSummary,
+    customCategories: List<CustomContactCategory>,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
     val extra = LocalSarvakColors.current
     val c = summary.contact
     val last = summary.lastEntry
@@ -1046,7 +1208,7 @@ private fun AppleContactListRow(summary: ContactSummary, customCategories: List<
         modifier = Modifier
             .fillMaxWidth()
             .background(extra.cardBg)
-            .iosPressClickable(onClick = onClick)
+            .iosPressClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

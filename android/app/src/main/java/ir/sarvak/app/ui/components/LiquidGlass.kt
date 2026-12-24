@@ -59,11 +59,11 @@ fun LiquidGlassSurface(
             )
         )
     } else {
-        // لبه ظریف و دقیق شبیه شیشه iOS 26 که روی پس‌زمینه سفید هم کاملاً تفکیک می‌شود
+        // حاشیه بسیار محو و ظریف مشابه شیشه واقعی iOS 26 (تصاویر مرجع NoteKit)
         Brush.verticalGradient(
             colors = listOf(
-                Color(0x16000000),
-                Color(0x1F000000)
+                Color(0x0F000000),
+                Color(0x16000000)
             )
         )
     }
@@ -73,12 +73,12 @@ fun LiquidGlassSurface(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.09f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.11f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.14f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.11f)
             )
             .clip(shape)
             .background(fillBrush)
-            .border(width = 0.75.dp, brush = outerStroke, shape = shape),
+            .border(width = 0.6.dp, brush = outerStroke, shape = shape),
         content = content
     )
 }

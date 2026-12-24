@@ -714,10 +714,10 @@ fun NotesBrowserScreen(
                     ) { showMoreMenu = false; onViewModeChange(vm) }
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                BrowserPopoverRow("پوشه جدید", Icons.Rounded.CreateNewFolder, tint = yellow) {
+                BrowserPopoverRow("پوشه جدید", Icons.Outlined.CreateNewFolder) {
                     showMoreMenu = false; showNewFolderDialog = true
                 }
-                BrowserPopoverRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload, tint = yellow) {
+                BrowserPopoverRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload) {
                     showMoreMenu = false; onOpenImport()
                 }
                 BrowserPopoverRow("تنظیمات", Icons.Rounded.Settings) {

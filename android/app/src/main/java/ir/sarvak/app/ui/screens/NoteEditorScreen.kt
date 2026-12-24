@@ -51,12 +51,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Highlight
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -91,6 +106,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,6 +144,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
@@ -143,6 +160,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -980,155 +998,159 @@ fun NoteEditorScreen(
             )
         }
 
-        // نوار بالای شناور (مطابق دقیق مرجع NoteKit / Apple Notes iOS 26)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            EditorGlassCircle(onClick = {
-                val cur = buildCurrentEntry()
-                onSave(cur)
-                onBack(cur)
-            }) {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = "بازگشت",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(25.dp)
-                )
-            }
-
+        // نوار بالای شناور — قفل‌شده روی چیدمان دقیق LTR مطابق مرجع 8t5jxl (بدون جابه‌جایی راست‌به‌چپ)
+        val monoInk = MaterialTheme.colorScheme.onSurface
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Undo فقط وقتی تاریخچه ویرایش وجود دارد با انیمیشن فنری ظاهر می‌شود
-                AnimatedVisibility(
-                    visible = isEditingMode && undoStack.isNotEmpty(),
-                    enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
-                    exit = scaleOut(tween(120), targetScale = 0.6f) + fadeOut(tween(110))
-                ) {
-                    EditorGlassCircle(onClick = { performUndo() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Undo,
-                            contentDescription = "واگرد",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                EditorGlassCircle(onClick = {
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onBack(cur)
+                }) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = "بازگشت",
+                        tint = monoInk,
+                        modifier = Modifier.size(25.dp)
+                    )
                 }
 
-                // کپسول [اشتراک‌گذاری | ...]
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    elevation = 6.dp,
-                    modifier = Modifier.height(44.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                    // Undo فقط وقتی تاریخچه ویرایش وجود دارد با انیمیشن فنری ظاهر می‌شود
+                    AnimatedVisibility(
+                        visible = isEditingMode && undoStack.isNotEmpty(),
+                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
+                        exit = scaleOut(tween(120), targetScale = 0.6f) + fadeOut(tween(110))
+                    ) {
+                        EditorGlassCircle(onClick = { performUndo() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "واگرد",
+                                tint = monoInk,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // کپسول [اشتراک‌گذاری | ...]
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(999.dp),
+                        elevation = 8.dp,
+                        alphaLight = 0.94f,
+                        modifier = Modifier.height(44.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .iosPressClickable {
+                                        val txt = RichDocumentEngine.toShareableText(RichDocument(blocks))
+                                        if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.IosShare,
+                                    contentDescription = "اشتراک‌گذاری",
+                                    tint = monoInk,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .iosPressClickable { showMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "بیشتر",
+                                    tint = monoInk,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // دکمه طلایی دایره‌ای ✓ (44dp دقیقاً مشابه مرجع)
+                    AnimatedVisibility(
+                        visible = isEditingMode,
+                        enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
+                        exit = scaleOut(tween(130), targetScale = 0.6f) + fadeOut(tween(110))
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(44.dp)
+                                .shadow(8.dp, CircleShape, spotColor = accentYellow.copy(alpha = 0.42f), ambientColor = accentYellow.copy(alpha = 0.20f))
                                 .clip(CircleShape)
-                                .iosPressClickable {
-                                    val txt = RichDocumentEngine.toShareableText(RichDocument(blocks))
-                                    if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
+                                .background(accentYellow)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSave(buildCurrentEntry())
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    showStyleBar = false
+                                    explicitEditing = false
                                 },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.IosShare,
-                                contentDescription = "اشتراک‌گذاری",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "تأیید و ذخیره",
+                                tint = if (isDark) Color.Black else Color.White,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .iosPressClickable { showMenu = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "بیشتر",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    }
-                }
-
-                // دکمه طلایی دایره‌ای ✓ (44dp دقیقاً مشابه NoteKit / Apple Notes)
-                AnimatedVisibility(
-                    visible = isEditingMode,
-                    enter = scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.6f) + fadeIn(tween(150)),
-                    exit = scaleOut(tween(130), targetScale = 0.6f) + fadeOut(tween(110))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .shadow(7.dp, CircleShape, spotColor = accentYellow.copy(alpha = 0.45f), ambientColor = accentYellow.copy(alpha = 0.25f))
-                            .clip(CircleShape)
-                            .background(accentYellow)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSave(buildCurrentEntry())
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                                showStyleBar = false
-                                explicitEditing = false
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "تأیید و ذخیره",
-                            tint = if (isDark) Color.Black else Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
                 }
             }
         }
 
-        // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ...
+        // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ... (تک‌رنگ آرام مطابق روح اپل)
         IosGlassPopoverMenu(
             expanded = showMenu,
             transformOrigin = TransformOrigin(0.15f, 0f),
             onDismiss = { showMenu = false },
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(top = 60.dp, end = 16.dp)
+                .padding(top = 60.dp, start = 16.dp)
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 if (redoStack.isNotEmpty()) {
-                    PopoverMenuRow("ازنو (Redo)", Icons.AutoMirrored.Rounded.Redo) { showMenu = false; performRedo() }
+                    PopoverMenuRow("ازنو (Redo)", Icons.AutoMirrored.Rounded.Redo, tint = monoInk) { showMenu = false; performRedo() }
                 }
                 PopoverMenuRow(
                     if (isPinned) "برداشتن سنجاق" else "سنجاق یادداشت",
-                    Icons.Rounded.PushPin,
-                    tint = accentYellow
+                    Icons.Outlined.PushPin,
+                    tint = monoInk
                 ) {
                     showMenu = false; isPinned = !isPinned; onSave(buildCurrentEntry())
                 }
                 PopoverMenuRow(
                     if (entry.isLocked) "باز کردن قفل" else "قفل یادداشت",
-                    if (entry.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    tint = accentYellow
+                    if (entry.isLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                    tint = monoInk
                 ) {
                     showMenu = false
                     val cur = buildCurrentEntry()
@@ -1137,23 +1159,23 @@ fun NoteEditorScreen(
                 }
                 PopoverMenuRow(
                     if (folderName != null) "پوشه: $folderName" else "انتقال به پوشه",
-                    Icons.Rounded.Folder,
-                    tint = accentYellow
+                    Icons.Outlined.Folder,
+                    tint = monoInk
                 ) { showMenu = false; showFolderSheet = true }
-                PopoverMenuRow("رنگ پس‌زمینه", Icons.Rounded.Highlight, tint = accentYellow) { showMenu = false; showColorSheet = true }
-                PopoverMenuRow("نوع ورودی: ${type.label}", Icons.Rounded.Tag, tint = extra.action) { showMenu = false; showTypeSheet = true }
-                PopoverMenuRow("ارسال با پیامک", Icons.Rounded.Sms, tint = extra.sms) {
+                PopoverMenuRow("رنگ پس‌زمینه", Icons.Outlined.Highlight, tint = monoInk) { showMenu = false; showColorSheet = true }
+                PopoverMenuRow("نوع ورودی: ${type.label}", Icons.Outlined.Tag, tint = monoInk) { showMenu = false; showTypeSheet = true }
+                PopoverMenuRow("ارسال با پیامک", Icons.Outlined.Sms, tint = monoInk) {
                     showMenu = false
                     val cur = buildCurrentEntry()
                     onSave(cur)
                     onSendSms(cur)
                 }
-                PopoverMenuRow("کپی متن", Icons.Rounded.ContentCopy) {
+                PopoverMenuRow("کپی متن", Icons.Outlined.ContentCopy, tint = monoInk) {
                     showMenu = false
                     PhoneUtils.copyToClipboard(context, RichDocumentEngine.toShareableText(RichDocument(blocks)))
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                PopoverMenuRow("حذف یادداشت", Icons.Rounded.Delete, tint = extra.red, textColor = extra.red) {
+                PopoverMenuRow("حذف یادداشت", Icons.Outlined.Delete, tint = extra.red, textColor = extra.red) {
                     showMenu = false; onDelete(entry)
                 }
             }
@@ -1229,124 +1251,125 @@ fun NoteEditorScreen(
                         }
                     }
                 } else {
-                    // Active Editing Mode: کپسول شناور شیشه‌ای دقیقاً مشابه NoteKit / Apple Notes iOS 26
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // ردیف بازشونده Aa به‌شکل یک کپسول شیشه‌ای مستقل شناور بالای نوار ابزار
-                        AnimatedVisibility(
-                            visible = showStyleBar && !isRecordingVoice,
-                            enter = expandVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) + fadeIn(tween(150)),
-                            exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
-                        ) {
-                            LiquidGlassSurface(
-                                shape = RoundedCornerShape(999.dp),
-                                elevation = 8.dp,
-                                alphaLight = 0.92f,
-                                alphaDark = 0.88f,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                val activeType = focusedBlock?.type ?: RichBlockType.BODY
-                                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
-                                    SlidingStyleSegmentedBar(
-                                        activeType = activeType,
-                                        isDark = isDark,
-                                        onSelect = { setBlockTypeForCurrent(it) }
-                                    )
-                                }
-                            }
-                        }
-
+                    // Active Editing Mode: کارت شیشه‌ای یکپارچه قفل‌شده روی LTR (مطابق دقیق مرجع 8t5jxl)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(999.dp),
-                            elevation = 9.dp,
-                            alphaLight = 0.90f,
-                            alphaDark = 0.86f,
+                            shape = RoundedCornerShape(if (showStyleBar && !isRecordingVoice) 28.dp else 999.dp),
+                            elevation = 12.dp,
+                            alphaLight = 0.94f,
+                            alphaDark = 0.88f,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 400f))
                         ) {
                             if (isRecordingVoice) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
-                                    Text(
-                                        "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
-                                        color = extra.red,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Button(
-                                        onClick = onStopVoiceAndSave,
-                                        colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
-                                        shape = RoundedCornerShape(20.dp)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("ثبت ویس")
+                                        TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
+                                        Text(
+                                            "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
+                                            color = extra.red,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Button(
+                                            onClick = onStopVoiceAndSave,
+                                            colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
+                                            shape = RoundedCornerShape(20.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("ثبت ویس")
+                                        }
                                     }
                                 }
                             } else {
-                                LazyRow(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(54.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    contentPadding = PaddingValues(horizontal = 8.dp)
-                                ) {
-                                    item {
-                                        ToolbarTextGlyphBtn(
-                                            text = "Aa",
-                                            active = showStyleBar,
-                                            accent = accentYellow,
-                                            isDark = isDark,
-                                            fontSizeSp = 16.5f,
-                                            fontWeight = FontWeight.SemiBold,
-                                            onClick = {
-                                                showStyleBar = !showStyleBar
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
+                                        .padding(
+                                            top = if (showStyleBar) 8.dp else 0.dp,
+                                            bottom = if (showStyleBar) 4.dp else 0.dp
                                         )
-                                    }
-                                    item {
-                                        val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
-                                        ToolbarTextGlyphBtn("B", bActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Bold) {
-                                            toggleInlineStyle(InlineStyleKind.BOLD)
+                                ) {
+                                    // ردیف اول (بازشونده): کپسول کشویی سبک متن داخل همان کارت شیشه‌ای (LTR دقیق!)
+                                    AnimatedVisibility(
+                                        visible = showStyleBar,
+                                        enter = expandVertically(spring(dampingRatio = 0.84f, stiffness = 400f)) + fadeIn(tween(150)),
+                                        exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
+                                    ) {
+                                        val activeType = focusedBlock?.type ?: RichBlockType.BODY
+                                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) {
+                                            SlidingStyleSegmentedBar(
+                                                activeType = activeType,
+                                                isDark = isDark,
+                                                onSelect = { setBlockTypeForCurrent(it) }
+                                            )
                                         }
                                     }
-                                    item {
-                                        val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
-                                        ToolbarTextGlyphBtn("I", iActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Medium, italic = true) {
-                                            toggleInlineStyle(InlineStyleKind.ITALIC)
+
+                                    // ردیف دوم: دقیقاً ترتیب و اندازه آیکون‌های مرجع 8t5jxl (بدون معکوس شدن در RTL)
+                                    LazyRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(52.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        contentPadding = PaddingValues(horizontal = 10.dp)
+                                    ) {
+                                        item {
+                                            ToolbarTextGlyphBtn(
+                                                text = "Aa",
+                                                active = showStyleBar,
+                                                accent = accentYellow,
+                                                isDark = isDark,
+                                                fontSizeSp = 16.5f,
+                                                fontWeight = FontWeight.Medium,
+                                                onClick = {
+                                                    showStyleBar = !showStyleBar
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            )
                                         }
-                                    }
-                                    item {
-                                        val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
-                                        ToolbarTextGlyphBtn("U", uActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, underline = true) {
-                                            toggleInlineStyle(InlineStyleKind.UNDERLINE)
+                                        item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                        item { ToolbarIconBtn(Icons.Outlined.TableChart, false, accentYellow, isDark) { insertTableBlock() } }
+                                        item { ToolbarIconBtn(Icons.Outlined.AttachFile, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
+                                        item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
+                                        item {
+                                            val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
+                                            ToolbarTextGlyphBtn("B", bActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Bold) {
+                                                toggleInlineStyle(InlineStyleKind.BOLD)
+                                            }
                                         }
-                                    }
-                                    item {
-                                        val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
-                                        ToolbarTextGlyphBtn("S", sActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, strikethrough = true) {
-                                            toggleInlineStyle(InlineStyleKind.STRIKE)
+                                        item {
+                                            val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
+                                            ToolbarTextGlyphBtn("I", iActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Medium, italic = true) {
+                                                toggleInlineStyle(InlineStyleKind.ITALIC)
+                                            }
                                         }
+                                        item {
+                                            val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
+                                            ToolbarTextGlyphBtn("U", uActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, underline = true) {
+                                                toggleInlineStyle(InlineStyleKind.UNDERLINE)
+                                            }
+                                        }
+                                        item {
+                                            val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
+                                            ToolbarTextGlyphBtn("S", sActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, strikethrough = true) {
+                                                toggleInlineStyle(InlineStyleKind.STRIKE)
+                                            }
+                                        }
+                                        item {
+                                            val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
+                                            ToolbarIconBtn(Icons.Outlined.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
+                                        }
+                                        item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
+                                        item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
+                                        item { ToolbarIconBtn(Icons.Outlined.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                     }
-                                    item {
-                                        val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
-                                        ToolbarIconBtn(Icons.Rounded.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
-                                    }
-                                    item { ToolbarIconBtn(Icons.Rounded.Checklist, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
-                                    item { ToolbarIconBtn(Icons.Rounded.GridOn, false, accentYellow, isDark) { insertTableBlock() } }
-                                    item { ToolbarIconBtn(Icons.Rounded.AttachFile, false, accentYellow, isDark) { showAttachSheet = true } }
-                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
-                                    item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
-                                    item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
-                                    item { ToolbarIconBtn(Icons.Rounded.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                 }
                             }
                         }
@@ -1354,18 +1377,34 @@ fun NoteEditorScreen(
                 }
             }
         }
-    }
 
-    if (showAttachSheet) {
-        ModalBottomSheet(onDismissRequest = { showAttachSheet = false }) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text("افزودن پیوست", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
-                AttachRow(Icons.Rounded.PhotoLibrary, "انتخاب عکس از گالری", accentYellow) { showAttachSheet = false; onPickGallery() }
-                AttachRow(Icons.Rounded.CameraAlt, "عکاسی با دوربین", extra.action) { showAttachSheet = false; onCaptureCamera() }
-                AttachRow(Icons.Rounded.Mic, "ضبط یادداشت صوتی", extra.red) { showAttachSheet = false; onStartVoiceRecord() }
+        // منوی پیوست شیشه‌ای شناور دقیقاً بالای نوار ابزار (مطابق دقیق تصویر دوم lfwq8o — تک‌رنگ، سایه نرم، گوشه ۲۶dp)
+        IosGlassPopoverMenu(
+            expanded = showAttachSheet,
+            transformOrigin = TransformOrigin(0.42f, 1f),
+            onDismiss = { showAttachSheet = false },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = if (isEditingMode) (if (showStyleBar) 124.dp else 76.dp) else 72.dp)
+                .width(250.dp)
+        ) {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                GlassAttachMenuRow(Icons.Outlined.PhotoCamera, "گرفتن عکس با دوربین") {
+                    showAttachSheet = false; onCaptureCamera()
+                }
+                GlassAttachMenuRow(Icons.Outlined.PhotoLibrary, "انتخاب عکس از گالری") {
+                    showAttachSheet = false; onPickGallery()
+                }
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = extra.hairline,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+                GlassAttachMenuRow(Icons.Outlined.Mic, "ضبط یادداشت صوتی") {
+                    showAttachSheet = false; onStartVoiceRecord()
+                }
             }
         }
     }
@@ -1664,6 +1703,35 @@ private fun AttachRow(icon: ImageVector, label: String, tint: Color, onClick: ()
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * ردیف منوی پیوست شیشه‌ای تک‌رنگ مطابق دقیق تصویر مرجع lfwq8o
+ */
+@Composable
+private fun GlassAttachMenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosPressClickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(21.dp)
+        )
+        Text(
+            text = label,
+            fontFamily = Vazirmatn,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

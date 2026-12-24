@@ -189,12 +189,12 @@ fun NotePeekContextOverlay(
                 }
             }
 
-            // منوی شیشه‌ای جداشده در پایین (نوار ۳ ستونه + لیست عمودی)
+            // منوی شیشه‌ای جداشده در پایین (نوار ۳ ستونه + لیست عمودی تک‌رنگ مشابه مرجع iOS 26)
             LiquidGlassSurface(
-                shape = RoundedCornerShape(22.dp),
-                elevation = 16.dp,
-                alphaLight = 0.90f,
-                alphaDark = 0.88f,
+                shape = RoundedCornerShape(26.dp),
+                elevation = 20.dp,
+                alphaLight = 0.94f,
+                alphaDark = 0.90f,
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
                     .graphicsLayer {
@@ -214,18 +214,18 @@ fun NotePeekContextOverlay(
                         PeekQuickIcon("حذف", Icons.Rounded.Delete, extra.red) { onDelete(note) }
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                    // لیست عمودی: Pin / Lock / Duplicate
+                    // لیست عمودی تک‌رنگ آرام (دقیقاً مطابق روح مینیمال اپل)
                     PeekListRow(
                         label = if (e.isPinned) "برداشتن سنجاق" else "سنجاق یادداشت",
                         icon = Icons.Rounded.PushPin,
-                        tint = extra.note,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         onClick = { onTogglePin(note) }
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
                     PeekListRow(
                         label = if (e.isLocked) "باز کردن قفل" else "قفل یادداشت",
                         icon = if (e.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                        tint = extra.note,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         onClick = { onToggleLock(note) }
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
