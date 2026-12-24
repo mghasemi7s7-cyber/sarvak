@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.ui.components.NotesGlyphs
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -131,9 +132,9 @@ import java.util.UUID
 import kotlin.math.abs
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
-    CONTACTS("مخاطبان", Icons.Rounded.People),
-    NOTES("یادداشت‌ها", Icons.Rounded.Description),
-    OVERVIEW("پیگیری‌ها", Icons.Rounded.Checklist),
+    CONTACTS("مخاطبان", NotesGlyphs.People),
+    NOTES("یادداشت‌ها", NotesGlyphs.Note),
+    OVERVIEW("پیگیری‌ها", NotesGlyphs.CheckList),
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
 }
 
@@ -1201,7 +1202,7 @@ fun SarvakMain(
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else Icons.Rounded.EditNote,
+                            imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else NotesGlyphs.Compose,
                             contentDescription = if (currentTab == MainTab.CONTACTS) "مخاطب جدید" else "یادداشت جدید",
                             tint = extra.note,
                             modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 26.dp)

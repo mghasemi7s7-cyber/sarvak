@@ -258,7 +258,7 @@ fun SmallBadge(text: String, bg: Color, fg: Color) {
             text = text,
             color = fg,
             fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
         )
@@ -567,7 +567,7 @@ fun QuickCategoryPickerDialog(
                 Text(
                     text = "انتقال «$contactName» به دسته",
                     fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                    fontSize = 15.5.sp,
+                    fontSize = 17.sp, lineHeight = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -621,7 +621,7 @@ fun QuickCategoryPickerDialog(
                     Text(
                         text = "ساخت دسته جدید",
                         fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                        fontSize = 14.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = yellow
                     )
@@ -681,7 +681,7 @@ fun PermissionSettingsDialog(
                 Text(
                     text = message,
                     fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                    fontSize = 13.5.sp,
+                    fontSize = 15.sp,
                     color = extra.mutedText
                 )
                 Spacer(Modifier.height(16.dp))
@@ -867,7 +867,7 @@ fun ContactEditorSheet(
                         Text(
                             text = "پرداختی: ${PersianDate.formatMoney(balance.paidTotal)}  ·  دریافتی: ${PersianDate.formatMoney(balance.receivedTotal)}",
                             fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             color = extra.bodyText
                         )
                     }
@@ -892,7 +892,7 @@ fun ContactEditorSheet(
                             .padding(horizontal = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(cat.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
+                        Text(cat.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
                     }
                 }
                 items(count = customCategories.size) { idx ->
@@ -908,7 +908,7 @@ fun ContactEditorSheet(
                             .padding(horizontal = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(cc.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
+                        Text(cc.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
                     }
                 }
                 if (onCreateCustomCategory != null) {
