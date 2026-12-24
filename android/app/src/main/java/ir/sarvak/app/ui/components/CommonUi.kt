@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -40,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -491,6 +495,139 @@ fun NewCategoryDialog(
             TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn) }
         }
     )
+}
+
+@Composable
+fun EditCategoryDialog(
+    initialLabel: String,
+    initialColorIndex: Int,
+    onDismiss: () -> Unit,
+    onSave: (label: String, colorIndex: Int) -> Unit
+) {
+    var label by remember(initialLabel) { mutableStateOf(initialLabel) }
+    var colorIdx by remember(initialColorIndex) { mutableStateOf(initialColorIndex) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش دسته مخاطبان", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text("نام دسته") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AvatarPalette.take(7).forEachIndexed { idx, col ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
+                                .then(if (colorIdx == idx) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                .clickable { colorIdx = idx }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (label.isNotBlank()) onSave(label.trim(), colorIdx) }, enabled = label.isNotBlank()) {
+                Text("ذخیره", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn) }
+        }
+    )
+}
+
+@Composable
+fun QuickCategoryPickerDialog(
+    contactName: String,
+    currentCategory: String,
+    customCategories: List<ir.sarvak.app.data.model.CustomContactCategory>,
+    onDismiss: () -> Unit,
+    onSelect: (categoryKey: String) -> Unit,
+    onCreateNew: () -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val yellow = extra.note
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(26.dp),
+            elevation = 20.dp,
+            alphaLight = 0.96f,
+            alphaDark = 0.92f,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                Text(
+                    text = "انتقال «$contactName» به دسته",
+                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
+                val items = buildList {
+                    add("" to "بدون دسته")
+                    customCategories.forEach { add(it.key to it.label) }
+                    ir.sarvak.app.data.model.ContactCategory.entries
+                        .filter { it.key.isNotEmpty() }
+                        .forEach { add(it.key to it.label) }
+                }
+                items.forEachIndexed { idx, (key, label) ->
+                    val selected = currentCategory == key
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .iosPressClickable { onSelect(key) }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (selected) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = yellow, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                    if (idx < items.lastIndex) {
+                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 18.dp))
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(top = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .iosPressClickable { onCreateNew() }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = yellow, modifier = Modifier.size(19.dp))
+                    Text(
+                        text = "ساخت دسته جدید",
+                        fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = yellow
+                    )
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

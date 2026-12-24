@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Paid
@@ -104,10 +106,12 @@ import ir.sarvak.app.data.model.CustomContactCategory
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.ContactAvatar
+import ir.sarvak.app.ui.components.EditCategoryDialog
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
 import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NewCategoryDialog
+import ir.sarvak.app.ui.components.QuickCategoryPickerDialog
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.resolveCategoryColor
@@ -182,7 +186,10 @@ fun ContactsScreen(
     stats: OverviewStats,
     customCategories: List<CustomContactCategory>,
     onCreateCustomCategory: (String, Int) -> String,
+    onRenameCustomCategory: (key: String, newLabel: String, newColorIdx: Int) -> Unit = { _, _, _ -> },
     onDeleteCustomCategory: (String) -> Unit,
+    onAssignContactCategory: (contactUuid: String, categoryKey: String) -> Unit = { _, _ -> },
+    savedScrollStates: MutableMap<String, LazyListState> = remember { mutableMapOf() },
     isSyncing: Boolean,
     isCloudConnected: Boolean,
     onOpenContact: (String) -> Unit,
@@ -205,10 +212,13 @@ fun ContactsScreen(
     var foldersCollapsed by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showNewCategoryDialog by remember { mutableStateOf(false) }
+    var editingCustomCategory by remember { mutableStateOf<CustomContactCategory?>(null) }
+    var moveContactTarget by remember { mutableStateOf<ContactSummary?>(null) }
     var peekContact by remember { mutableStateOf<ContactSummary?>(null) }
     var peekCategory by remember { mutableStateOf<FolderRowItem?>(null) }
     val density = LocalDensity.current
     val imeOpen = WindowInsets.ime.getBottom(density) > 0
+    val hubListState = remember(savedScrollStates) { savedScrollStates.getOrPut("__hub__") { LazyListState() } }
 
     if (activePage != null) {
         BackHandler {
@@ -401,6 +411,7 @@ fun ContactsScreen(
                             .imePadding()
                     ) {
                         LazyColumn(
+                            state = hubListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -512,12 +523,19 @@ fun ContactsScreen(
                                                         title = item.title,
                                                         count = item.count,
                                                         showDelete = editingCategories && item.isCustom && item.customKey != null,
+                                                        onEdit = {
+                                                            item.customKey?.let { key ->
+                                                                editingCustomCategory = customCategories.firstOrNull { it.key == key }
+                                                            }
+                                                        },
                                                         onDelete = {
                                                             item.customKey?.let { onDeleteCustomCategory(it) }
                                                         },
                                                         onLongClick = { peekCategory = item },
                                                         onClick = {
-                                                            if (!editingCategories) {
+                                                            if (editingCategories && item.isCustom && item.customKey != null) {
+                                                                editingCustomCategory = customCategories.firstOrNull { it.key == item.customKey }
+                                                            } else if (!editingCategories) {
                                                                 pageQuery = ""
                                                                 activePage = item.page ?: ContactSubPage.All
                                                             }
@@ -680,6 +698,19 @@ fun ContactsScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .iosPressScale {
+                                            editingCustomCategory = customCategories.firstOrNull { it.key == currentPage.key }
+                                        }
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = "ویرایش دسته", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                                    }
+                                }
+                                LiquidGlassSurface(
+                                    shape = CircleShape,
+                                    elevation = 5.dp,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .iosPressScale {
                                             onDeleteCustomCategory(currentPage.key)
                                             activePage = null
                                         }
@@ -733,10 +764,15 @@ fun ContactsScreen(
                         )
                     }
 
+                    val pageListState = remember(currentPage.id, savedScrollStates) {
+                        savedScrollStates.getOrPut(currentPage.id) { LazyListState() }
+                    }
                     LazyColumn(
+                        state = pageListState,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .imePadding(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 116.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
@@ -847,6 +883,10 @@ fun ContactsScreen(
                             peekContact = null
                             onOpenContact(target.contact.uuid)
                         }
+                        ContactsMenuRow("انتقال به دسته...", Icons.Outlined.Folder, monoInk) {
+                            peekContact = null
+                            moveContactTarget = target
+                        }
                         ContactsMenuRow(
                             if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب",
                             Icons.Outlined.PushPin,
@@ -910,6 +950,10 @@ fun ContactsScreen(
                             activePage = cat.page ?: ContactSubPage.All
                         }
                         if (cat.isCustom && cat.customKey != null) {
+                            ContactsMenuRow("ویرایش نام دسته", Icons.Outlined.Edit, monoInk) {
+                                peekCategory = null
+                                editingCustomCategory = customCategories.firstOrNull { it.key == cat.customKey }
+                            }
                             HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                             Row(
                                 modifier = Modifier
@@ -941,6 +985,38 @@ fun ContactsScreen(
             }
         )
     }
+
+    editingCustomCategory?.let { cc ->
+        EditCategoryDialog(
+            initialLabel = cc.label,
+            initialColorIndex = cc.colorIndex,
+            onDismiss = { editingCustomCategory = null },
+            onSave = { newLabel, newColor ->
+                onRenameCustomCategory(cc.key, newLabel, newColor)
+                if (activePage is ContactSubPage.Category && (activePage as ContactSubPage.Category).key == cc.key) {
+                    activePage = ContactSubPage.Category(cc.key, newLabel, isCustom = true)
+                }
+                editingCustomCategory = null
+            }
+        )
+    }
+
+    moveContactTarget?.let { target ->
+        QuickCategoryPickerDialog(
+            contactName = target.contact.name,
+            currentCategory = target.contact.category,
+            customCategories = customCategories,
+            onDismiss = { moveContactTarget = null },
+            onSelect = { catKey ->
+                onAssignContactCategory(target.contact.uuid, catKey)
+                moveContactTarget = null
+            },
+            onCreateNew = {
+                moveContactTarget = null
+                showNewCategoryDialog = true
+            }
+        )
+    }
 }
 
 @Composable
@@ -950,6 +1026,7 @@ private fun MinimalAppleFolderRow(
     title: String,
     count: Int?,
     showDelete: Boolean = false,
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -981,14 +1058,25 @@ private fun MinimalAppleFolderRow(
             modifier = Modifier.weight(1f)
         )
         if (showDelete) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onEdit),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "ویرایش", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "حذف", tint = extra.red, modifier = Modifier.size(19.dp))
+                }
             }
         } else {
             if (count != null) {

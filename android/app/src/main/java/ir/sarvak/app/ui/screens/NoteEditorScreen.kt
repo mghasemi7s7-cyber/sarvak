@@ -178,6 +178,7 @@ import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.VoiceNoteBubble
 import ir.sarvak.app.ui.components.iosPressClickable
+import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.noteTintColor
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
@@ -318,12 +319,14 @@ fun NoteEditorScreen(
 
     DisposableEffect(Unit) { onDispose { voicePlayer.stop() } }
     LaunchedEffect(isPlayingVoice) {
-        while (isPlayingVoice && voicePlayer.isPlaying()) {
-            val dur = voicePlayer.durationMs().coerceAtLeast(1)
-            playProgress = (voicePlayer.currentPositionMs().toFloat() / dur).coerceIn(0f, 1f)
+        while (isPlayingVoice && voicePlayer.isActive()) {
+            if (voicePlayer.isPlaying()) {
+                val dur = voicePlayer.durationMs().coerceAtLeast(1)
+                playProgress = (voicePlayer.currentPositionMs().toFloat() / dur).coerceIn(0f, 1f)
+            }
             delay(120)
         }
-        if (isPlayingVoice && !voicePlayer.isPlaying()) {
+        if (isPlayingVoice && !voicePlayer.isActive()) {
             isPlayingVoice = false
             playProgress = 0f
         }
@@ -1199,7 +1202,7 @@ fun NoteEditorScreen(
                 label = "editorBottomDockMorph"
             ) { editing ->
                 if (!editing) {
-                    // Reading Mode Dock (مطابق دقیق مشخصات iOS 26)
+                    // Reading Mode Dock (دقیقاً وسط‌چین و برجسته مطابق iOS 26)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1207,8 +1210,9 @@ fun NoteEditorScreen(
                     ) {
                         LiquidGlassSurface(
                             shape = RoundedCornerShape(999.dp),
-                            elevation = 8.dp,
-                            modifier = Modifier.height(48.dp)
+                            elevation = 10.dp,
+                            alphaLight = 0.94f,
+                            modifier = Modifier.height(50.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1216,37 +1220,38 @@ fun NoteEditorScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .iosPressClickable { insertOrToggleListBlock(RichBlockType.CHECKLIST) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Checklist, contentDescription = "چک‌لیست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                                    Icon(Icons.Rounded.Checklist, contentDescription = "چک‌لیست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .iosPressClickable { showAttachSheet = true },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.AttachFile, contentDescription = "پیوست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Outlined.AttachFile, contentDescription = "پیوست", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                                 }
                             }
                         }
 
                         LiquidGlassSurface(
                             shape = CircleShape,
-                            elevation = 8.dp,
+                            elevation = 10.dp,
+                            alphaLight = 0.94f,
                             modifier = Modifier
-                                .size(48.dp)
-                                .iosPressClickable {
+                                .size(50.dp)
+                                .iosPressScale(pressedScale = 0.92f) {
                                     onSave(buildCurrentEntry())
                                     onNewNote()
                                 }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.EditNote, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(24.dp))
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.EditNote, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(26.dp))
                             }
                         }
                     }

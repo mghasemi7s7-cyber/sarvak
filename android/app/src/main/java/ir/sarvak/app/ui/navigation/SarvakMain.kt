@@ -118,8 +118,10 @@ import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ReminderScheduler
 import ir.sarvak.app.util.VoiceRecorder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
@@ -215,7 +217,15 @@ fun SarvakMain(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var cameraTargetIsEditor by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) { onDispose { voiceRecorder.stopAndDiscard() } }
+    val contactsScrollStates = remember { mutableMapOf<String, androidx.compose.foundation.lazy.LazyListState>() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (voiceRecorder.isRecording) {
+                Thread { voiceRecorder.stopAndDiscard() }.start()
+            }
+        }
+    }
 
     LaunchedEffect(isRecordingVoice) {
         recordingSeconds = 0
@@ -421,24 +431,38 @@ fun SarvakMain(
         else cameraPermLauncher.launch(Manifest.permission.CAMERA)
     }
 
+    fun launchVoiceStartAsync() {
+        scope.launch {
+            val started = withContext(Dispatchers.IO) { voiceRecorder.start() }
+            if (started) {
+                isRecordingVoice = true
+            } else {
+                isRecordingVoice = false
+                Toast.makeText(context, "شروع ضبط صدا ناموفق بود. لطفاً مجوز میکروفون را بررسی کنید.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            if (voiceRecorder.start()) isRecordingVoice = true
-        } else Toast.makeText(context, "مجوز میکروفون لازم است.", Toast.LENGTH_SHORT).show()
+        if (granted) launchVoiceStartAsync()
+        else Toast.makeText(context, "مجوز میکروفون لازم است.", Toast.LENGTH_SHORT).show()
     }
 
     fun startVoice(forEditor: Boolean) {
         voiceTargetIsEditor = forEditor
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            if (voiceRecorder.start()) isRecordingVoice = true
+            launchVoiceStartAsync()
         } else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     fun stopVoiceSave() {
         isRecordingVoice = false
-        val rec = voiceRecorder.stopAndSave() ?: return
-        val (mUuid, file, durationMs) = rec
         scope.launch {
+            val rec = withContext(Dispatchers.IO) { voiceRecorder.stopAndSave() } ?: run {
+                Toast.makeText(context, "فایل صوتی کوتاه بود یا ذخیره نشد.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val (mUuid, file, durationMs) = rec
             val edNote = activeNote
             if (voiceTargetIsEditor && edNote != null) {
                 val updated = edNote.copy(
@@ -514,7 +538,9 @@ fun SarvakMain(
 
     fun closeTimeline() {
         keyboard?.hide()
-        voiceRecorder.stopAndDiscard()
+        if (isRecordingVoice || voiceRecorder.isRecording) {
+            scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() }
+        }
         isRecordingVoice = false
         activeContactUuid = null
         activeContact = null
@@ -524,7 +550,9 @@ fun SarvakMain(
 
     fun closeNoteEditor() {
         keyboard?.hide()
-        voiceRecorder.stopAndDiscard()
+        if (isRecordingVoice || voiceRecorder.isRecording) {
+            scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() }
+        }
         isRecordingVoice = false
         activeNote = null
         scope.launch { reloadAll() }
@@ -698,11 +726,27 @@ fun SarvakMain(
                                 repository.prefs.customContactCategories = updated
                                 key
                             },
+                            onRenameCustomCategory = { key, newLabel, newColorIdx ->
+                                val updated = customCategories.map {
+                                    if (it.key == key) it.copy(label = newLabel, colorIndex = newColorIdx) else it
+                                }
+                                customCategories = updated
+                                repository.prefs.customContactCategories = updated
+                            },
                             onDeleteCustomCategory = { delKey ->
                                 val updated = customCategories.filterNot { it.key == delKey }
                                 customCategories = updated
                                 repository.prefs.customContactCategories = updated
                             },
+                            onAssignContactCategory = { uuid, catKey ->
+                                scope.launch {
+                                    val c = repository.getContact(uuid) ?: return@launch
+                                    repository.saveContact(c.copy(category = catKey))
+                                    reloadAll()
+                                    Toast.makeText(context, "دسته‌بندی مخاطب به‌روزرسانی شد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            savedScrollStates = contactsScrollStates,
                             isSyncing = isSyncing,
                             isCloudConnected = isLoggedIn,
                             onOpenContact = { uuid ->
@@ -1212,7 +1256,7 @@ fun SarvakMain(
                     onCaptureCamera = { requestCamera(forEditor = false) },
                     onStartVoiceRecord = { startVoice(forEditor = false) },
                     onStopVoiceAndSave = { stopVoiceSave() },
-                    onCancelVoiceRecord = { isRecordingVoice = false; voiceRecorder.stopAndDiscard() }
+                    onCancelVoiceRecord = { isRecordingVoice = false; scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() } }
                 )
             }
 
@@ -1298,7 +1342,7 @@ fun SarvakMain(
                     onCaptureCamera = { requestCamera(forEditor = true) },
                     onStartVoiceRecord = { startVoice(forEditor = true) },
                     onStopVoiceAndSave = { stopVoiceSave() },
-                    onCancelVoiceRecord = { isRecordingVoice = false; voiceRecorder.stopAndDiscard() }
+                    onCancelVoiceRecord = { isRecordingVoice = false; scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() } }
                 )
             }
         }

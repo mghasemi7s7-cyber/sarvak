@@ -38,15 +38,15 @@ fun LiquidGlassSurface(
     val fillBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2C2C2E).copy(alpha = (alphaDark + 0.04f).coerceAtMost(0.95f)),
-                Color(0xFF1C1C1E).copy(alpha = alphaDark)
+                Color(0xFF323236).copy(alpha = (alphaDark + 0.04f).coerceAtMost(0.95f)),
+                Color(0xFF1E1E22).copy(alpha = alphaDark)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = (alphaLight + 0.06f).coerceAtMost(0.96f)),
-                Color(0xFFFDFDFE).copy(alpha = alphaLight)
+                Color.White.copy(alpha = (alphaLight + 0.05f).coerceAtMost(0.97f)),
+                Color(0xFFF6F6F9).copy(alpha = alphaLight)
             )
         )
     }
@@ -54,16 +54,16 @@ fun LiquidGlassSurface(
     val outerStroke = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.08f)
+                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.09f)
             )
         )
     } else {
-        // حاشیه بسیار محو و ظریف مشابه شیشه واقعی iOS 26 (تصاویر مرجع NoteKit)
+        // لبه ظریف و برجسته شبیه شیشه واقعی iOS 26 (کاملاً واضح روی پس‌زمینه سفید خالص)
         Brush.verticalGradient(
             colors = listOf(
-                Color(0x0F000000),
-                Color(0x16000000)
+                Color(0x14000000),
+                Color(0x22000000)
             )
         )
     }
@@ -73,12 +73,12 @@ fun LiquidGlassSurface(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.14f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.11f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.16f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.14f)
             )
             .clip(shape)
             .background(fillBrush)
-            .border(width = 0.6.dp, brush = outerStroke, shape = shape),
+            .border(width = 0.75.dp, brush = outerStroke, shape = shape),
         content = content
     )
 }

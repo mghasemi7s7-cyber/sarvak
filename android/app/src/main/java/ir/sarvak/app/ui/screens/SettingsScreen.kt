@@ -1,7 +1,10 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,25 +14,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,13 +59,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import ir.sarvak.app.data.model.CheckedSortMode
 import ir.sarvak.app.data.model.CloudProvider
 import ir.sarvak.app.data.model.MathResultsMode
@@ -61,6 +78,8 @@ import ir.sarvak.app.data.model.NoteTextSize
 import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
+import ir.sarvak.app.ui.components.LiquidGlassSurface
+import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.PersianDate
@@ -113,6 +132,11 @@ fun SettingsScreen(
     onExportBackup: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
+    var showCloudEditor by remember { mutableStateOf(false) }
+    var pickerTitle by remember { mutableStateOf<String?>(null) }
+    var pickerOptions by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
+    var pickerAction by remember { mutableStateOf<(Int) -> Unit>({}) }
+
     var urlInput by remember(serverUrl) { mutableStateOf(serverUrl) }
     var supaUrlInput by remember(supabaseUrl) { mutableStateOf(supabaseUrl) }
     var supaKeyInput by remember(supabaseAnonKey) { mutableStateOf(supabaseAnonKey) }
@@ -121,468 +145,527 @@ fun SettingsScreen(
     var emailInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
 
-    val activeUrlLabel = if (cloudProvider == CloudProvider.SUPABASE) supabaseUrl else serverUrl
+    fun openPicker(title: String, options: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
+        pickerTitle = title
+        pickerOptions = options
+        pickerAction = onSelect
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(extra.groupedBg)
+            .background(Color.Transparent)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        Text("تنظیمات", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(
+            text = "تنظیمات",
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        Spacer(Modifier.height(12.dp))
 
-        // بخش ۱: نمایش و رفتار یادداشت‌ها (دقیقاً مطابق تنظیمات Apple Notes)
-        SectionCaption("ویرایشگر و یادداشت‌ها")
-        AppleSettingsGroup {
-            Text("مرتب‌سازی یادداشت‌ها بر اساس", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(NotesSortOrder.entries) { order ->
-                    FilterChip(
-                        selected = sortOrder == order,
-                        onClick = { onSortOrderChange(order) },
-                        label = { Text(order.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-            GroupDivider()
-            Text("شروع یادداشت جدید با", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(NoteStartStyle.entries) { st ->
-                    FilterChip(
-                        selected = noteStartStyle == st,
-                        onClick = { onNoteStartStyleChange(st) },
-                        label = { Text(st.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-            GroupDivider()
-            Text("مرتب‌سازی موارد تیک‌خورده", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CheckedSortMode.entries.forEach { m ->
-                    FilterChip(
-                        selected = checkedSortMode == m,
-                        onClick = { onCheckedSortModeChange(m) },
-                        label = { Text(m.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-            GroupDivider()
-            Text("نتایج ریاضی (Math Results)", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(MathResultsMode.entries) { m ->
-                    FilterChip(
-                        selected = mathResultsMode == m,
-                        onClick = { onMathResultsModeChange(m) },
-                        label = { Text(m.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-            GroupDivider()
+        // کارت ۱: پروفایل / حساب ابری (دقیقاً مطابق مرجع Settings iOS 26)
+        Surface(
+            color = extra.cardBg,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .iosPressClickable { showCloudEditor = !showCloudEditor }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (isLoggedIn) Color(0xFF34C759).copy(alpha = 0.16f) else Color(0xFFE5E5EA)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = if (isLoggedIn) Color(0xFF248A3D) else extra.mutedText,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ذخیره خودکار (Auto Save)", style = MaterialTheme.typography.titleSmall)
-                    Text("ذخیره پیوسته هنگام تایپ در یادداشت", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                }
-                Switch(checked = autoSaveNotes, onCheckedChange = onAutoSaveChange)
-            }
-        }
-
-        // بخش ۲: ظاهر و اندازه متن
-        SectionCaption("ظاهر و خوانایی")
-        AppleSettingsGroup {
-            Text("پوسته (Appearance)", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { onThemeChange(mode) },
-                        label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                    Text(
+                        text = if (isLoggedIn && user.name.isNotBlank()) user.name else "حساب ابری سروک",
+                        fontFamily = Vazirmatn,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isLoggedIn) user.email.ifBlank { "متصل به فضای ابری" } else "آفلاین روی گوشی · اتصال به کلود",
+                        fontFamily = Vazirmatn,
+                        fontSize = 13.sp,
+                        color = extra.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            GroupDivider()
-            Text("اندازه متن یادداشت‌ها", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                NoteTextSize.entries.forEach { sz ->
-                    FilterChip(
-                        selected = noteTextSize == sz,
-                        onClick = { onNoteTextSizeChange(sz) },
-                        label = { Text(sz.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-        }
-
-        // بخش ۳: ایمپورت از Apple Notes و Google Keep
-        SectionCaption("انتقال یادداشت‌ها")
-        AppleSettingsGroup {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = extra.note)
-                Column {
-                    Text("ایمپورت یادداشت‌ها (اپل / گوگل کیپ)", style = MaterialTheme.typography.titleSmall)
-                    Text("انتقال از privacy.apple.com یا takeout.google.com", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onOpenAppleImport,
-                colors = ButtonDefaults.buttonColors(containerColor = extra.note),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("باز کردن ابزار ایمپورت (اپل و گوگل)")
-            }
-        }
-
-        // بخش ۴: همگام‌سازی ابری (Supabase رایگان / هاست PHP ایران)
-        SectionCaption("فضای ابری و همگام‌سازی")
-        AppleSettingsGroup {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
-                    imageVector = if (isLoggedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
                     contentDescription = null,
-                    tint = if (isLoggedIn) extra.feedback else extra.mutedText
+                    tint = Color(0xFFC7C7CC),
+                    modifier = Modifier.size(13.dp)
                 )
-                Column {
-                    Text(
-                        text = if (cloudProvider == CloudProvider.SUPABASE) "کلود رایگان (Supabase)" else "هاست اشتراکی ایران (PHP)",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = if (isLoggedIn) "متصل به $activeUrlLabel" else "هنوز متصل نشده‌اید",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isLoggedIn) extra.feedback else extra.mutedText
-                    )
-                }
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CloudProvider.entries.forEach { provider ->
-                    FilterChip(
-                        selected = cloudProvider == provider,
-                        onClick = { onCloudProviderChange(provider) },
-                        label = { Text(provider.label, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
+        Spacer(Modifier.height(18.dp))
 
-            if (statusMessage != null) {
-                Spacer(Modifier.height(8.dp))
-                Surface(color = extra.noteSoft, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text(statusMessage, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+        // کارت ۲: تنظیمات یادداشت‌ها با آیکون‌های مربع-گرد iOS دقیقاً مشابه تصویر مرجع pe4e8p
+        IosSettingsCard {
+            IosSettingsRow(
+                icon = Icons.Rounded.Sort,
+                badgeColor = Color(0xFF5856D6),
+                label = "مرتب‌سازی یادداشت‌ها",
+                value = sortOrder.label,
+                onClick = {
+                    openPicker("مرتب‌سازی یادداشت‌ها", NotesSortOrder.entries.map { it.label to (it == sortOrder) }) {
+                        onSortOrderChange(NotesSortOrder.entries[it])
+                    }
                 }
-            }
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Title,
+                badgeColor = Color(0xFFAF52DE),
+                label = "شروع یادداشت با",
+                value = noteStartStyle.label,
+                onClick = {
+                    openPicker("شروع یادداشت جدید با", NoteStartStyle.entries.map { it.label to (it == noteStartStyle) }) {
+                        onNoteStartStyleChange(NoteStartStyle.entries[it])
+                    }
+                }
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Checklist,
+                badgeColor = Color(0xFF007AFF),
+                label = "مرتب‌سازی تیک‌خورده‌ها",
+                value = checkedSortMode.label,
+                onClick = {
+                    openPicker("مرتب‌سازی موارد تیک‌خورده", CheckedSortMode.entries.map { it.label to (it == checkedSortMode) }) {
+                        onCheckedSortModeChange(CheckedSortMode.entries[it])
+                    }
+                }
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Calculate,
+                badgeColor = Color(0xFFFF9500),
+                label = "نتایج ریاضی",
+                value = mathResultsMode.label,
+                onClick = {
+                    openPicker("نتایج ریاضی (Math Notes)", MathResultsMode.entries.map { it.label to (it == mathResultsMode) }) {
+                        onMathResultsModeChange(MathResultsMode.entries[it])
+                    }
+                }
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.FormatSize,
+                badgeColor = Color(0xFF636366),
+                label = "اندازه متن",
+                value = noteTextSize.label,
+                onClick = {
+                    openPicker("اندازه متن یادداشت‌ها", NoteTextSize.entries.map { it.label to (it == noteTextSize) }) {
+                        onNoteTextSizeChange(NoteTextSize.entries[it])
+                    }
+                }
+            )
+            IosSettingsDivider()
+            IosSettingsSwitchRow(
+                icon = Icons.Rounded.Save,
+                badgeColor = Color(0xFF34C759),
+                label = "ذخیره خودکار",
+                checked = autoSaveNotes,
+                onCheckedChange = onAutoSaveChange
+            )
+        }
+        IosSettingsFootnote("با انتخاب حالت خودکار، موارد تیک‌خورده چک‌لیست به انتهای فهرست منتقل می‌شوند.")
 
-            Spacer(Modifier.height(10.dp))
-            if (isLoggedIn) {
-                Text("${user.name} (${user.email})", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                if (lastSyncTime > 0) {
-                    Text("آخرین همگام‌سازی: ${PersianDate.formatDateTime(lastSyncTime)}", style = MaterialTheme.typography.labelSmall, color = extra.mutedText)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("همگام‌سازی خودکار (شامل ویس و عکس)", style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = autoSync, onCheckedChange = onAutoSyncChange)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
-                        if (isBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        } else {
-                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.height(18.dp))
+
+        // کارت ۳: همگام‌سازی ابری (با فرم بازشونده تمیز)
+        IosSettingsCard {
+            IosSettingsRow(
+                icon = Icons.Rounded.Sync,
+                badgeColor = Color(0xFF34C759),
+                label = "همگام‌سازی",
+                value = if (isLoggedIn) "متصل" else "تنظیم",
+                onClick = { showCloudEditor = !showCloudEditor }
+            )
+            AnimatedVisibility(visible = showCloudEditor) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CloudProvider.entries.forEach { provider ->
+                            val sel = cloudProvider == provider
+                            Surface(
+                                color = if (sel) MaterialTheme.colorScheme.onSurface else Color(0xFFF2F2F7),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.iosPressClickable { onCloudProviderChange(provider) }
+                            ) {
+                                Text(
+                                    text = provider.label,
+                                    fontFamily = Vazirmatn,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text("همگام‌سازی الان")
                     }
-                    OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(14.dp)) {
-                        Text("خروج")
+
+                    if (statusMessage != null) {
+                        Text(statusMessage, fontFamily = Vazirmatn, fontSize = 12.5.sp, color = extra.mutedText)
                     }
-                }
-            } else if (cloudProvider == CloudProvider.SUPABASE) {
-                Surface(
-                    color = extra.noteSoft.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("راه‌اندازی رایگان در ۲ دقیقه (بدون کارت بانکی):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("۱) در supabase.com یک پروژه رایگان بسازید.", style = MaterialTheme.typography.labelSmall)
-                        Text("۲) کد SQL زیر را کپی کرده و در SQL Editor سوپابیس Run کنید.", style = MaterialTheme.typography.labelSmall)
-                        Text("۳) Project URL و کلید anon/publishable را وارد کنید.", style = MaterialTheme.typography.labelSmall)
-                        Spacer(Modifier.height(4.dp))
+
+                    if (isLoggedIn) {
+                        if (lastSyncTime > 0) {
+                            Text("آخرین همگام‌سازی: ${PersianDate.formatDateTime(lastSyncTime)}", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("همگام‌سازی خودکار", fontFamily = Vazirmatn, fontSize = 14.sp)
+                            Switch(checked = autoSync, onCheckedChange = onAutoSyncChange)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                                if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                else Text("همگام‌سازی الان")
+                            }
+                            OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(12.dp)) {
+                                Text("خروج")
+                            }
+                        }
+                    } else if (cloudProvider == CloudProvider.SUPABASE) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onCopySupabaseSql, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("کپی کد SQL", style = MaterialTheme.typography.labelSmall)
+                                Text("کپی SQL", fontSize = 12.sp)
                             }
                             OutlinedButton(onClick = onShareSupabaseSql, shape = RoundedCornerShape(10.dp)) {
-                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("ارسال", style = MaterialTheme.typography.labelSmall)
+                                Text("ارسال", fontSize = 12.sp)
                             }
+                        }
+                        OutlinedTextField(value = supaUrlInput, onValueChange = { supaUrlInput = it }, label = { Text("Supabase Project URL") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = supaKeyInput, onValueChange = { supaKeyInput = it }, label = { Text("Anon / Publishable Key") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = { onTestSupabase(supaUrlInput, supaKeyInput) }, enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                        }
+                        if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = passInput, onValueChange = { passInput = it }, label = { Text("رمز عبور") }, singleLine = true, shape = RoundedCornerShape(12.dp), visualTransformation = PasswordVisualTransformation(), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        Button(
+                            onClick = {
+                                if (isRegisterMode) onRegisterSupabase(supaUrlInput, supaKeyInput, nameInput, emailInput, passInput)
+                                else onLoginSupabase(supaUrlInput, supaKeyInput, emailInput, passInput)
+                            },
+                            enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
+                    } else {
+                        OutlinedTextField(value = urlInput, onValueChange = { urlInput = it }, label = { Text("آدرس سرور سروک") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                        }
+                        if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = passInput, onValueChange = { passInput = it }, label = { Text("رمز عبور") }, singleLine = true, shape = RoundedCornerShape(12.dp), visualTransformation = PasswordVisualTransformation(), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
+                        Button(
+                            onClick = {
+                                if (isRegisterMode) onRegister(urlInput, nameInput, emailInput, passInput)
+                                else onLogin(urlInput, emailInput, passInput)
+                            },
+                            enabled = !isBusy && urlInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
+                    }
+                }
+            }
+        }
+        IosSettingsFootnote("یادداشت‌ها و مخاطبان شما بین دستگاه‌های متصل همگام می‌شوند.")
+
+        Spacer(Modifier.height(18.dp))
+
+        // کارت ۴: پشتیبان‌گیری و انتقال
+        IosSettingsCard {
+            IosSettingsRow(
+                icon = Icons.Rounded.Cloud,
+                badgeColor = Color(0xFF007AFF),
+                label = "پشتیبان‌گیری JSON",
+                onClick = onExportBackup
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Contacts,
+                badgeColor = Color(0xFF32ADE6),
+                label = "همگام‌سازی مخاطبین گوشی",
+                onClick = onImportPhoneContacts
+            )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.CloudDownload,
+                badgeColor = Color(0xFFE5AF0A),
+                label = "ایمپورت اپل و گوگل کیپ",
+                onClick = onOpenAppleImport
+            )
+        }
+        IosSettingsFootnote("اطلاعات خود را مدیریت، جابه‌جا یا از یادداشت‌های اپل و گوگل وارد کنید.")
+
+        Spacer(Modifier.height(18.dp))
+
+        // کارت ۵: امنیت و ظاهر
+        IosSettingsCard {
+            IosSettingsRow(
+                icon = Icons.Rounded.Lock,
+                badgeColor = Color(0xFF007AFF),
+                label = if (hasPin) "تغییر رمز قفل برنامه" else "قفل برنامه",
+                value = if (hasPin) "فعال" else "خاموش",
+                onClick = onSetupPin
+            )
+            if (hasPin) {
+                IosSettingsDivider()
+                IosSettingsSwitchRow(
+                    icon = Icons.Rounded.Fingerprint,
+                    badgeColor = Color(0xFF34C759),
+                    label = "بازگشایی با اثر انگشت / چهره",
+                    checked = biometricEnabled,
+                    onCheckedChange = onBiometricChange
+                )
+                IosSettingsDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .iosPressClickable(onClick = onRemovePin)
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.width(44.dp))
+                    Text("حذف رمز قفل", fontFamily = Vazirmatn, fontSize = 15.5.sp, color = extra.red)
+                }
+            }
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Palette,
+                badgeColor = Color(0xFF5856D6),
+                label = "پوسته برنامه",
+                value = themeMode.label,
+                onClick = {
+                    openPicker("پوسته برنامه", ThemeMode.entries.map { it.label to (it == themeMode) }) {
+                        onThemeChange(ThemeMode.entries[it])
+                    }
+                }
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "سروک نسخه ۶.۰.۰",
+            fontFamily = Vazirmatn,
+            fontSize = 12.5.sp,
+            color = extra.mutedText,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(104.dp))
+    }
+
+    pickerTitle?.let { title ->
+        Dialog(onDismissRequest = { pickerTitle = null }) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(26.dp),
+                elevation = 20.dp,
+                alphaLight = 0.96f,
+                alphaDark = 0.92f,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                    Text(
+                        text = title,
+                        fontFamily = Vazirmatn,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                    pickerOptions.forEachIndexed { idx, (label, selected) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .iosPressClickable {
+                                    pickerAction(idx)
+                                    pickerTitle = null
+                                }
+                                .padding(horizontal = 18.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = Vazirmatn,
+                                fontSize = 15.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = extra.note, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                        if (idx < pickerOptions.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = supaUrlInput,
-                    onValueChange = { supaUrlInput = it },
-                    label = { Text("Supabase Project URL") },
-                    placeholder = { Text("https://xxxxx.supabase.co") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = supaKeyInput,
-                    onValueChange = { supaKeyInput = it },
-                    label = { Text("Anon / Publishable Key") },
-                    placeholder = { Text("eyJ... یا sb_publishable_...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(
-                    onClick = { onTestSupabase(supaUrlInput, supaKeyInput) },
-                    enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()
-                ) { Text("تست اتصال به Supabase", color = extra.note) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !isRegisterMode, onClick = { isRegisterMode = false }, label = { Text("ورود") })
-                    FilterChip(selected = isRegisterMode, onClick = { isRegisterMode = true }, label = { Text("ساخت حساب") })
-                }
-                Spacer(Modifier.height(6.dp))
-                if (isRegisterMode) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("نام نمایشی") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    label = { Text("ایمیل") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = passInput,
-                    onValueChange = { passInput = it },
-                    label = { Text("رمز عبور (حداقل ۶ کاراکتر)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    visualTransformation = PasswordVisualTransformation(),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        if (isRegisterMode) onRegisterSupabase(supaUrlInput, supaKeyInput, nameInput, emailInput, passInput)
-                        else onLoginSupabase(supaUrlInput, supaKeyInput, emailInput, passInput)
-                    },
-                    enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(if (isRegisterMode) "ساخت حساب و اتصال به کلود" else "ورود و همگام‌سازی ابری")
-                }
-            } else {
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    label = { Text("آدرس سایت / ساب‌دامین سروک") },
-                    placeholder = { Text("https://notes.yourdomain.ir") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) {
-                    Text("تست اتصال به سرور", color = extra.note)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !isRegisterMode, onClick = { isRegisterMode = false }, label = { Text("ورود") })
-                    FilterChip(selected = isRegisterMode, onClick = { isRegisterMode = true }, label = { Text("ساخت حساب") })
-                }
-                Spacer(Modifier.height(6.dp))
-                if (isRegisterMode) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("نام نمایشی") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    label = { Text("ایمیل") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = passInput,
-                    onValueChange = { passInput = it },
-                    label = { Text("رمز عبور") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    visualTransformation = PasswordVisualTransformation(),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        if (isRegisterMode) onRegister(urlInput, nameInput, emailInput, passInput)
-                        else onLogin(urlInput, emailInput, passInput)
-                    },
-                    enabled = !isBusy && urlInput.isNotBlank() && emailInput.isNotBlank() && passInput.length >= 6,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی")
-                }
             }
         }
-
-        // بخش ۵: قفل یادداشت‌ها و امنیت
-        SectionCaption("امنیت و حریم خصوصی")
-        AppleSettingsGroup {
-            Text("قفل یادداشت‌ها (PIN و بیومتریک)", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (hasPin) "رمز ۴ رقمی فعال است." else "برای قفل کردن یادداشت‌های خصوصی، یک رمز ۴ رقمی تعیین کنید.",
-                style = MaterialTheme.typography.bodySmall,
-                color = extra.mutedText
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSetupPin, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Text(if (hasPin) "تغییر رمز ۴ رقمی" else "تعیین رمز ۴ رقمی")
-                }
-                if (hasPin) {
-                    OutlinedButton(onClick = onRemovePin, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(14.dp)) {
-                        Text("حذف رمز")
-                    }
-                }
-            }
-            if (hasPin) {
-                GroupDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("بازگشایی با اثر انگشت / چهره", style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange)
-                }
-            }
-        }
-
-        // بخش ۶: مخاطبین و پشتیبان‌گیری
-        SectionCaption("پشتیبان‌گیری و حافظه")
-        AppleSettingsGroup {
-            OutlinedButton(onClick = onImportPhoneContacts, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("همگام‌سازی مخاطبین گوشی")
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onExportBackup, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("خروجی بکاپ JSON")
-            }
-        }
-
-        AppleSettingsGroup {
-            Text("سروک نسخه ۵.۶.۰ (iOS 26 Liquid Glass)", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "طراحی دقیق شیشه‌ای iOS 26، فیزیک فنری Cupertino با Swipe-Back تعاملی، منوی Haptic Touch (Peek & Pop)، ویرایشگر WYSIWYG دوزبانه (فارسی RTL + انگلیسی LTR) با Math Notes، اندیکاتور لغزنده Aa، کشیدن رو به پایین برای نمایش تاریخ، انتخاب چندتایی و همگام‌سازی ابری Supabase.",
-                style = MaterialTheme.typography.bodySmall,
-                color = extra.mutedText
-            )
-        }
-        Spacer(Modifier.height(92.dp))
     }
 }
 
 @Composable
-private fun SectionCaption(text: String) {
+private fun IosSettingsCard(content: @Composable () -> Unit) {
+    val extra = LocalSarvakColors.current
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = extra.cardBg,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun IosSettingsRow(
+    icon: ImageVector,
+    badgeColor: Color,
+    label: String,
+    value: String? = null,
+    onClick: () -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .iosPressClickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(badgeColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            fontFamily = Vazirmatn,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (value != null) {
+            Text(
+                text = value,
+                fontFamily = Vazirmatn,
+                fontSize = 14.5.sp,
+                color = extra.mutedText,
+                maxLines = 1
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
+            contentDescription = null,
+            tint = Color(0xFFC7C7CC),
+            modifier = Modifier.size(13.dp)
+        )
+    }
+}
+
+@Composable
+private fun IosSettingsSwitchRow(
+    icon: ImageVector,
+    badgeColor: Color,
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(badgeColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            fontFamily = Vazirmatn,
+            fontSize = 15.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun IosSettingsDivider() {
+    val extra = LocalSarvakColors.current
+    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 60.dp))
+}
+
+@Composable
+private fun IosSettingsFootnote(text: String) {
     val extra = LocalSarvakColors.current
     Text(
         text = text,
         fontFamily = Vazirmatn,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
         color = extra.mutedText,
-        modifier = Modifier.padding(horizontal = 8.dp)
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
     )
-}
-
-@Composable
-private fun GroupDivider() {
-    val extra = LocalSarvakColors.current
-    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 10.dp))
-}
-
-@Composable
-private fun AppleSettingsGroup(content: @Composable () -> Unit) {
-    val extra = LocalSarvakColors.current
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = extra.cardBg,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            content()
-        }
-    }
 }

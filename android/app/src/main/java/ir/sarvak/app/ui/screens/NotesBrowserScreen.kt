@@ -920,13 +920,13 @@ private fun FoldersHubContent(
         item {
             Surface(color = extra.cardBg, shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    HubRow(Icons.Rounded.People, extra.action, "مخاطبان", stats.contactsCount, onOpenContactsTab)
+                    HubRow(Icons.Rounded.People, yellow, "مخاطبان", stats.contactsCount, onOpenContactsTab)
                     HubDivider()
-                    HubRow(Icons.Rounded.Checklist, extra.feedback, "پیگیری‌ها و معاملات", stats.openActionsCount, onOpenOverviewTab)
+                    HubRow(Icons.Rounded.Checklist, yellow, "پیگیری‌ها", stats.openActionsCount, onOpenOverviewTab)
                     HubDivider()
                     HubRow(Icons.Rounded.CloudDownload, yellow, "ایمپورت اپل و گوگل کیپ", null, onOpenImport)
                     HubDivider()
-                    HubRow(Icons.Rounded.Settings, extra.mutedText, "تنظیمات", null, onOpenSettingsTab)
+                    HubRow(Icons.Rounded.Settings, yellow, "تنظیمات", null, onOpenSettingsTab)
                 }
             }
         }
@@ -983,14 +983,16 @@ private fun FoldersHubContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .iosPressClickable {
+                                        .iosPressClickable(
+                                            onLongClick = if (isCustom) ({ onRenameFolderClick(f) }) else null
+                                        ) {
                                             if (editingFolders && isCustom) onRenameFolderClick(f)
                                             else onSelectFolder(f.uuid)
                                         }
                                         .padding(horizontal = 16.dp, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = col, modifier = Modifier.size(22.dp))
+                                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = yellow, modifier = Modifier.size(22.dp))
                                     Spacer(Modifier.width(12.dp))
                                     Text(f.name, fontFamily = Vazirmatn, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                     if (editingFolders && isCustom) {

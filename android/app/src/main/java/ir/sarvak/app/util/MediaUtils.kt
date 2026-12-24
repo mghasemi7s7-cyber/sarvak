@@ -109,87 +109,112 @@ object MediaUtils {
 }
 
 class VoiceRecorder(private val context: Context) {
-    private var recorder: MediaRecorder? = null
-    private var currentFile: File? = null
-    private var currentUuid: String? = null
-    private var startedAtMs: Long = 0L
+    private val lock = Any()
+    @Volatile private var recorder: MediaRecorder? = null
+    @Volatile private var currentFile: File? = null
+    @Volatile private var currentUuid: String? = null
+    @Volatile private var startedAtMs: Long = 0L
 
     val isRecording: Boolean
         get() = recorder != null
 
-    fun start(): Boolean {
-        return try {
-            stopAndDiscard()
-            val uuid = UUID.randomUUID().toString()
-            val outFile = File(MediaUtils.mediaDir(context), "voice_$uuid.m4a")
-            val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
+    /**
+     * همیشه باید روی Dispatchers.IO صدا زده شود تا ترد اصلی UI هرگز هنگ نکند.
+     */
+    fun start(): Boolean = synchronized(lock) {
+        stopAndDiscardLocked()
+        val uuid = UUID.randomUUID().toString()
+        val outFile = File(MediaUtils.mediaDir(context), "voice_$uuid.m4a")
+        val attempts = listOf(44100 to 96000, 16000 to 64000, 0 to 0)
+        for ((rate, bitrate) in attempts) {
+            var r: MediaRecorder? = null
+            try {
+                r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    MediaRecorder(context)
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaRecorder()
+                }
+                r.setAudioSource(MediaRecorder.AudioSource.MIC)
+                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                if (bitrate > 0) r.setAudioEncodingBitRate(bitrate)
+                if (rate > 0) r.setAudioSamplingRate(rate)
+                r.setOutputFile(outFile.absolutePath)
+                r.prepare()
+                r.start()
+                recorder = r
+                currentFile = outFile
+                currentUuid = uuid
+                startedAtMs = System.currentTimeMillis()
+                return@synchronized true
+            } catch (_: Throwable) {
+                try { r?.reset() } catch (_: Throwable) {}
+                try { r?.release() } catch (_: Throwable) {}
+                try { if (outFile.exists()) outFile.delete() } catch (_: Throwable) {}
             }
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            r.setAudioEncodingBitRate(64000)
-            r.setAudioSamplingRate(32000)
-            r.setOutputFile(outFile.absolutePath)
-            r.prepare()
-            r.start()
-            recorder = r
-            currentFile = outFile
-            currentUuid = uuid
-            startedAtMs = System.currentTimeMillis()
-            true
-        } catch (_: Exception) {
-            stopAndDiscard()
-            false
         }
+        false
     }
 
     /**
+     * همیشه باید روی Dispatchers.IO صدا زده شود.
      * برمی‌گرداند: (mediaUuid, file, durationMs)
      */
-    fun stopAndSave(): Triple<String, File, Int>? {
-        val r = recorder ?: return null
-        val file = currentFile ?: return null
-        val uuid = currentUuid ?: return null
-        val duration = (System.currentTimeMillis() - startedAtMs).toInt().coerceAtLeast(500)
-        return try {
+    fun stopAndSave(): Triple<String, File, Int>? = synchronized(lock) {
+        val r = recorder ?: return@synchronized null
+        val file = currentFile ?: return@synchronized null
+        val uuid = currentUuid ?: return@synchronized null
+        val elapsed = System.currentTimeMillis() - startedAtMs
+        val duration = elapsed.toInt().coerceAtLeast(500)
+        return@synchronized try {
+            // برخی چیپست‌های اندروید اگر stop زیر ۴۰۰ میلی‌ثانیه صدا زده شود هنگ یا کرش می‌کنند
+            if (elapsed < 400L) {
+                try { Thread.sleep(400L - elapsed) } catch (_: InterruptedException) {}
+            }
             r.stop()
             r.release()
             recorder = null
             currentFile = null
             currentUuid = null
             if (file.exists() && file.length() > 0) Triple(uuid, file, duration) else null
-        } catch (_: Exception) {
-            try { r.release() } catch (_: Exception) {}
+        } catch (_: Throwable) {
+            try { r.reset() } catch (_: Throwable) {}
+            try { r.release() } catch (_: Throwable) {}
             recorder = null
-            try { file.delete() } catch (_: Exception) {}
+            try { if (file.exists()) file.delete() } catch (_: Throwable) {}
             currentFile = null
             currentUuid = null
             null
         }
     }
 
-    fun stopAndDiscard() {
-        recorder?.let { r ->
-            try { r.stop() } catch (_: Exception) {}
-            try { r.release() } catch (_: Exception) {}
-        }
+    fun stopAndDiscard() = synchronized(lock) {
+        stopAndDiscardLocked()
+    }
+
+    private fun stopAndDiscardLocked() {
+        val r = recorder
+        val f = currentFile
         recorder = null
-        currentFile?.let { f ->
-            try { if (f.exists()) f.delete() } catch (_: Exception) {}
-        }
         currentFile = null
         currentUuid = null
+        if (r != null) {
+            try { r.stop() } catch (_: Throwable) {}
+            try { r.reset() } catch (_: Throwable) {}
+            try { r.release() } catch (_: Throwable) {}
+        }
+        if (f != null) {
+            try { if (f.exists()) f.delete() } catch (_: Throwable) {}
+        }
     }
 }
 
 class VoicePlayer {
-    private var player: MediaPlayer? = null
-    var activeUuid: String? = null
+    @Volatile private var player: MediaPlayer? = null
+    @Volatile var activeUuid: String? = null
         private set
+    @Volatile private var isPrepared: Boolean = false
 
     fun play(
         uuid: String,
@@ -200,34 +225,47 @@ class VoicePlayer {
             stop()
             val file = File(path)
             if (!file.exists()) return false
-            val mp = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                setOnCompletionListener {
-                    stop()
-                    onComplete()
+            val mp = MediaPlayer()
+            isPrepared = false
+            mp.setDataSource(file.absolutePath)
+            mp.setOnPreparedListener { ready ->
+                if (player === ready) {
+                    isPrepared = true
+                    try { ready.start() } catch (_: Throwable) { stop(); onComplete() }
                 }
-                prepare()
-                start()
+            }
+            mp.setOnCompletionListener {
+                stop()
+                onComplete()
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                stop()
+                onComplete()
+                true
             }
             player = mp
             activeUuid = uuid
+            mp.prepareAsync()
             true
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             stop()
             false
         }
     }
 
-    fun currentPositionMs(): Int = try { player?.currentPosition ?: 0 } catch (_: Exception) { 0 }
-    fun durationMs(): Int = try { player?.duration ?: 0 } catch (_: Exception) { 0 }
-    fun isPlaying(): Boolean = try { player?.isPlaying == true } catch (_: Exception) { false }
+    fun currentPositionMs(): Int = try { if (isPrepared) player?.currentPosition ?: 0 else 0 } catch (_: Throwable) { 0 }
+    fun durationMs(): Int = try { if (isPrepared) player?.duration ?: 0 else 0 } catch (_: Throwable) { 0 }
+    fun isPlaying(): Boolean = try { isPrepared && player?.isPlaying == true } catch (_: Throwable) { false }
+    fun isActive(): Boolean = player != null
 
     fun stop() {
-        player?.let { mp ->
-            try { if (mp.isPlaying) mp.stop() } catch (_: Exception) {}
-            try { mp.release() } catch (_: Exception) {}
-        }
+        val mp = player
         player = null
         activeUuid = null
+        isPrepared = false
+        if (mp != null) {
+            try { if (mp.isPlaying) mp.stop() } catch (_: Throwable) {}
+            try { mp.release() } catch (_: Throwable) {}
+        }
     }
 }
