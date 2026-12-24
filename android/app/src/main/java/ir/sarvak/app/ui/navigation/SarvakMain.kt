@@ -661,9 +661,20 @@ fun SarvakMain(
                     }
                     .statusBarsPadding()
             ) {
+                val rtlTabs = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                    androidx.compose.ui.unit.LayoutDirection.Rtl
                 AnimatedContent(
                     targetState = currentTab,
-                    transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(120)) },
+                    transitionSpec = {
+                        val direction = if ((targetState.ordinal > initialState.ordinal) == rtlTabs) -1 else 1
+                        val enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) {
+                            direction * it / 22
+                        } + fadeIn(tween(180, delayMillis = 35))
+                        val exit = slideOutHorizontally(tween(155)) {
+                            -direction * it / 32
+                        } + fadeOut(tween(115))
+                        enter togetherWith exit
+                    },
                     label = "mainTabs"
                 ) { tab ->
                     when (tab) {
@@ -1103,6 +1114,22 @@ fun SarvakMain(
                     }
                 }
             }
+
+            // Keep scrolling text clear of the floating controls and gesture inset.
+            val dockBase = MaterialTheme.colorScheme.background
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to dockBase.copy(alpha = 0f),
+                            0.32f to dockBase.copy(alpha = 0.96f),
+                            1f to dockBase
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .height(108.dp)
+            )
 
             // کشوی شناور پایین (Liquid Glass) در همه تب‌ها برای دسترسی سریع بین مخاطبان و یادداشت‌ها
             Row(
