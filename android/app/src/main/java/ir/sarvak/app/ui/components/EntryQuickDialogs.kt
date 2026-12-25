@@ -96,7 +96,7 @@ fun NoteQuickDialog(
         ) {
             Column(modifier = Modifier.padding(bottom = 14.dp)) {
                 CompactDialogHeader(
-                    title = "یادداشت جدید",
+                    title = "نکته‌ی جدید",
                     accent = extra.note,
                     enabled = text.isNotBlank(),
                     onDismiss = onDismiss,
@@ -108,7 +108,7 @@ fun NoteQuickDialog(
                 ) {
                     Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Box(modifier = Modifier.padding(14.dp)) {
-                            if (text.isEmpty()) Text("یادداشت خصوصی خود را بنویسید...", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
+                            if (text.isEmpty()) Text("نکته را بنویسید…", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
                             BasicTextField(
                                 value = text,
                                 onValueChange = { text = it },
@@ -133,7 +133,7 @@ fun NoteQuickDialog(
                     // سنجاق و پیامک
                     Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            CompactSwitchRow("سنجاق کردن یادداشت", Icons.Rounded.PushPin, extra.note, isPinned) { isPinned = it }
+                            CompactSwitchRow("سنجاق کردن", Icons.Rounded.PushPin, extra.note, isPinned) { isPinned = it }
                             HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
                             CompactSwitchRow("ارسال به پیامک پس از ثبت", Icons.Rounded.Sms, extra.sms, sendSms) { sendSms = it }
                         }
