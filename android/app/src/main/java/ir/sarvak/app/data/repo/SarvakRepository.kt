@@ -93,8 +93,15 @@ class SarvakRepository(private val context: Context) {
         saved
     }
 
-    suspend fun deleteContact(uuid: String) = withContext(Dispatchers.IO) {
-        db.softDeleteContact(uuid, System.currentTimeMillis())
+    /** زمان حذف را برمی‌گرداند تا بتوان آن را واگرد کرد. */
+    suspend fun deleteContact(uuid: String): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        db.softDeleteContact(uuid, now)
+        now
+    }
+
+    suspend fun restoreContact(uuid: String, deletedAt: Long) = withContext(Dispatchers.IO) {
+        db.restoreContact(uuid, deletedAt, System.currentTimeMillis())
     }
 
     // ---------- Notes / Entries ----------

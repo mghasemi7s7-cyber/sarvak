@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.BuildConfig
+import ir.sarvak.app.ui.components.SarvakMenuSurface
+import ir.sarvak.app.ui.components.RowChevron
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -214,12 +217,7 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                    contentDescription = null,
-                    tint = Color(0xFFC7C7CC),
-                    modifier = Modifier.size(13.dp)
-                )
+                RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
             }
         }
 
@@ -247,18 +245,6 @@ fun SettingsScreen(
                 onClick = {
                     openPicker("شروع یادداشت جدید با", NoteStartStyle.entries.map { it.label to (it == noteStartStyle) }) {
                         onNoteStartStyleChange(NoteStartStyle.entries[it])
-                    }
-                }
-            )
-            IosSettingsDivider()
-            IosSettingsRow(
-                icon = Icons.Rounded.Checklist,
-                badgeColor = Color(0xFF007AFF),
-                label = "مرتب‌سازی تیک‌خورده‌ها",
-                value = checkedSortMode.label,
-                onClick = {
-                    openPicker("مرتب‌سازی موارد تیک‌خورده", CheckedSortMode.entries.map { it.label to (it == checkedSortMode) }) {
-                        onCheckedSortModeChange(CheckedSortMode.entries[it])
                     }
                 }
             )
@@ -294,8 +280,20 @@ fun SettingsScreen(
                 checked = autoSaveNotes,
                 onCheckedChange = onAutoSaveChange
             )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Checklist,
+                badgeColor = Color(0xFF007AFF),
+                label = "مرتب‌سازی تیک‌خورده‌ها",
+                value = checkedSortMode.label,
+                onClick = {
+                    openPicker("مرتب‌سازی موارد تیک‌خورده", CheckedSortMode.entries.map { it.label to (it == checkedSortMode) }) {
+                        onCheckedSortModeChange(CheckedSortMode.entries[it])
+                    }
+                }
+            )
         }
-        IosSettingsFootnote("با انتخاب حالت خودکار، موارد تیک‌خورده چک‌لیست به انتهای فهرست منتقل می‌شوند.")
+        IosSettingsFootnote("با انتخاب «خودکار» در مرتب‌سازی تیک‌خورده‌ها، موارد تیک‌خورده چک‌لیست به انتهای فهرست منتقل می‌شوند.")
 
         Spacer(Modifier.height(18.dp))
 
@@ -367,10 +365,10 @@ fun SettingsScreen(
                         }
                         OutlinedTextField(value = supaUrlInput, onValueChange = { supaUrlInput = it }, label = { Text("Supabase Project URL") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = supaKeyInput, onValueChange = { supaKeyInput = it }, label = { Text("Anon / Publishable Key") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { onTestSupabase(supaUrlInput, supaKeyInput) }, enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        TextButton(onClick = { onTestSupabase(supaUrlInput, supaKeyInput) }, enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()) { Text("تست اتصال", color = extra.noteText) }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
-                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
                         }
                         if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
@@ -386,10 +384,10 @@ fun SettingsScreen(
                         ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
                     } else {
                         OutlinedTextField(value = urlInput, onValueChange = { urlInput = it }, label = { Text("آدرس سرور سروک") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) { Text("تست اتصال", color = extra.noteText) }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
-                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
                         }
                         if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
@@ -484,7 +482,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "سروک نسخه ۶.۰.۰",
+            text = "سروک نسخه ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}",
             fontFamily = Vazirmatn,
             fontSize = 12.5.sp,
             color = extra.mutedText,
@@ -495,13 +493,7 @@ fun SettingsScreen(
 
     pickerTitle?.let { title ->
         Dialog(onDismissRequest = { pickerTitle = null }) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 20.dp,
-                alphaLight = 0.96f,
-                alphaDark = 0.92f,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SarvakMenuSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Text(
                         text = title,
@@ -606,12 +598,7 @@ private fun IosSettingsRow(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-            contentDescription = null,
-            tint = Color(0xFFC7C7CC),
-            modifier = Modifier.size(13.dp)
-        )
+        RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
     }
 }
 

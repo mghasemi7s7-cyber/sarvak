@@ -259,11 +259,7 @@ fun IosGlassPopoverMenu(
                     )
             )
         }
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(26.dp),
-            elevation = 20.dp,
-            alphaLight = 0.94f,
-            alphaDark = 0.90f,
+        SarvakMenuSurface(
             modifier = modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale

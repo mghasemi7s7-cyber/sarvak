@@ -1,5 +1,9 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.ConfirmDeleteDialog
+import ir.sarvak.app.ui.components.SarvakMenuSurface
+import ir.sarvak.app.ui.components.RowChevron
+import ir.sarvak.app.ui.components.NotesBackButton
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.geometry.Rect
@@ -211,6 +215,7 @@ fun ContactsScreen(
     val extra = LocalSarvakColors.current
     val yellow = extra.note
 
+    var categoryToDelete by remember { mutableStateOf<String?>(null) }
     var activePage by remember { mutableStateOf<ContactSubPage?>(null) }
     var hubQuery by remember { mutableStateOf("") }
     var pageQuery by remember { mutableStateOf("") }
@@ -265,7 +270,7 @@ fun ContactsScreen(
             .filter { it.key.isNotEmpty() && it.key !in customKeys }
             .filter { it.key == "employee" || it.key == "customer" || (categoryCounts[it.key] ?: 0) > 0 }
         builtInKeysToShow.forEach { cat ->
-            val displayTitle = if (cat.key == "employee") "کارکنان" else cat.label
+            val displayTitle = cat.label
             list.add(
                 FolderRowItem(
                     page = ContactSubPage.Category(cat.key, displayTitle, isCustom = false),
@@ -298,7 +303,7 @@ fun ContactsScreen(
             resolveCategoryLabel(s.contact.category, customCategories),
             s.contact.tags,
             s.contact.summaryNote,
-            s.lastEntry?.content ?: ""
+            s.lastEntry?.takeUnless { it.isLocked }?.content ?: ""
         ).any { it.lowercase().contains(q) }
     }
 
@@ -328,6 +333,19 @@ fun ContactsScreen(
         animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
         label = "homeFoldersChevron"
     )
+
+    categoryToDelete?.let { key ->
+        ConfirmDeleteDialog(
+            title = "حذف دسته",
+            message = "دسته حذف می‌شود. مخاطبان آن حذف نمی‌شوند.",
+            onConfirm = {
+                categoryToDelete = null
+                if ((activePage as? ContactSubPage.Category)?.key == key) activePage = null
+                onDeleteCustomCategory(key)
+            },
+            onDismiss = { categoryToDelete = null }
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         AnimatedContent(
@@ -409,7 +427,7 @@ fun ContactsScreen(
                                         fontFamily = Vazirmatn,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (editingCategories) yellow else MaterialTheme.colorScheme.onSurface
+                                        color = if (editingCategories) extra.noteText else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -543,7 +561,7 @@ fun ContactsScreen(
                                                             }
                                                         },
                                                         onDelete = {
-                                                            item.customKey?.let { onDeleteCustomCategory(it) }
+                                                            item.customKey?.let { categoryToDelete = it }
                                                         },
                                                         onLongClick = { bounds -> categoryAnchor = bounds; peekCategory = item },
                                                         onClick = {
@@ -684,25 +702,7 @@ fun ContactsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 5.dp,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .iosPressScale(pressedScale = 0.92f) {
-                                    activePage = null
-                                    pageQuery = ""
-                                }
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = NotesGlyphs.Right,
-                                    contentDescription = "بازگشت",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
+                        NotesBackButton(onClick = { activePage = null; pageQuery = "" })
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (currentPage is ContactSubPage.Category) {
@@ -726,7 +726,7 @@ fun ContactsScreen(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .iosPressScale {
-                                                onDeleteCustomCategory(currentPage.key)
+                                                categoryToDelete = currentPage.key
                                                 activePage = null
                                             }
                                     ) {
@@ -888,11 +888,7 @@ fun ContactsScreen(
 
         // منوی لمس طولانی شیشه‌ای برای مخاطبان (دقیقاً مشابه شیشه و سایه مرجع iOS 26)
         ContextLayer(peekContact, null, dismiss = { peekContact = null }) { target ->
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 20.dp,
-                alphaLight = 0.95f,
-                alphaDark = 0.90f,
+            SarvakMenuSurface(
                 modifier = Modifier.width(256.dp)
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -950,11 +946,7 @@ fun ContactsScreen(
 
         // منوی لمس طولانی شیشه‌ای برای پوشه‌های دسته‌بندی
         ContextLayer(peekCategory, categoryAnchor, dismiss = { peekCategory = null }) { cat ->
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 20.dp,
-                alphaLight = 0.95f,
-                alphaDark = 0.90f,
+            SarvakMenuSurface(
                 modifier = Modifier.width(244.dp)
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -984,7 +976,7 @@ fun ContactsScreen(
                                     .fillMaxWidth()
                                     .iosPressClickable {
                                         peekCategory = null
-                                        onDeleteCustomCategory(cat.customKey)
+                                        categoryToDelete = cat.customKey
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1121,12 +1113,7 @@ private fun MinimalAppleFolderRow(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                contentDescription = null,
-                tint = Color(0xFFC7C7CC),
-                modifier = Modifier.size(13.dp)
-            )
+            RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
         }
     }
 }
@@ -1262,7 +1249,7 @@ private fun LazyGroupedContactRow(
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> { onTogglePin(currentUuid); false }
-                SwipeToDismissBoxValue.EndToStart -> { onDeleteContact(currentUuid); true }
+                SwipeToDismissBoxValue.EndToStart -> { onDeleteContact(currentUuid); false }
                 SwipeToDismissBoxValue.Settled -> false
             }
         }
@@ -1355,7 +1342,7 @@ private fun AppleContactListRow(
             }
         }
         Spacer(Modifier.width(6.dp))
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = Color(0xFFC7C7CC), modifier = Modifier.size(18.dp))
+        RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 14.dp)
     }
 }
 

@@ -39,6 +39,8 @@ val IosPopSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
 
 data class SarvakExtraColors(
     val note: Color,
+    /** زرد مناسب متن؛ در حالت روشن تیره‌تر است تا خوانا باشد. */
+    val noteText: Color,
     val noteSoft: Color,
     val action: Color,
     val actionSoft: Color,
@@ -65,6 +67,7 @@ data class SarvakExtraColors(
 // پالت دقیق Apple iOS 26 Liquid Glass (Light Mode)
 private val LightExtra = SarvakExtraColors(
     note = Color(0xFFE5AF0A),
+    noteText = Color(0xFF8A6200),
     noteSoft = Color(0xFFFFF6DC),
     action = Color(0xFF007AFF),
     actionSoft = Color(0xFFE8F2FF),
@@ -91,6 +94,7 @@ private val LightExtra = SarvakExtraColors(
 // پالت دقیق Apple Notes (iOS 26 Dark Mode)
 private val DarkExtra = SarvakExtraColors(
     note = Color(0xFFFFD60A),
+    noteText = Color(0xFFFFD60A),
     noteSoft = Color(0x29FFD60A),
     action = Color(0xFF0A84FF),
     actionSoft = Color(0x260A84FF),
@@ -117,7 +121,7 @@ private val DarkExtra = SarvakExtraColors(
 val LocalSarvakColors = staticCompositionLocalOf { LightExtra }
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFFE4AF0A),
+    primary = Color(0xFF8A6200),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFF4CC),
     onPrimaryContainer = Color(0xFF3A2800),
@@ -128,7 +132,11 @@ private val LightScheme = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF1C1C1E),
     surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFFA8A8B0),
+    onSurfaceVariant = Color(0xFF696970),
+    // زمینه‌ی پنجره‌ها و منوها سفید، نه ته‌رنگ پیش‌فرض متریال
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
     outline = Color(0xFFC6C6C8),
     error = Color(0xFFFF3B30)
 )
@@ -146,6 +154,9 @@ private val DarkScheme = darkColorScheme(
     onSurface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFF2C2C2E),
     onSurfaceVariant = Color(0xFFAEAEB2),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF2C2C2E),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
     outline = Color(0xFF38383A),
     error = Color(0xFFFF453A)
 )

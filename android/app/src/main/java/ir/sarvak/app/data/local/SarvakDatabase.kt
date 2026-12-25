@@ -1,5 +1,6 @@
 package ir.sarvak.app.data.local
 
+import ir.sarvak.app.util.BalanceCalculator
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -642,7 +643,36 @@ class SarvakDatabase(context: Context) :
         writableDatabase.update("entries", cv, "uuid = ?", arrayOf(uuid))
     }
 
+    /** واگرد حذف مخاطب: خودش و همان یادداشت‌هایی که همراهش حذف شدند. */
+    fun restoreContact(uuid: String, deletedAt: Long, now: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            reviveContact(uuid, now)
+            val cv = ContentValues().apply {
+                put("is_deleted", 0)
+                putNull("deleted_at")
+                put("updated_at", now)
+                put("needs_sync", 1)
+            }
+            db.update("entries", cv, "contact_uuid = ? AND deleted_at = ?", arrayOf(uuid, deletedAt.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun reviveContact(uuid: String, now: Long) {
+        val cv = ContentValues().apply {
+            put("is_deleted", 0)
+            put("updated_at", now)
+            put("needs_sync", 1)
+        }
+        writableDatabase.update("contacts", cv, "uuid = ? AND is_deleted = 1", arrayOf(uuid))
+    }
+
     fun restoreEntry(uuid: String, now: Long) {
+        getEntryByUuid(uuid)?.let { reviveContact(it.contactUuid, now) }
         val cv = ContentValues().apply {
             put("is_deleted", 0)
             putNull("deleted_at")
@@ -700,7 +730,13 @@ class SarvakDatabase(context: Context) :
         val contacts = queryInt("SELECT COUNT(*) FROM contacts WHERE is_deleted = 0")
         val openActions = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND type = 'action' AND is_done = 0")
         val dealsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
-        val dealsTotal = queryLong("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
+        val deals = mutableListOf<EntryEntity>()
+        readableDatabase.rawQuery("SELECT content, amount FROM entries WHERE is_deleted = 0 AND type = 'deal' AND amount IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) {
+                deals.add(EntryEntity(contactUuid = "", type = EntryType.DEAL, content = c.getString(0).orEmpty(), amount = c.getLong(1)))
+            }
+        }
+        val balance = BalanceCalculator.compute(deals)
         val smsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND sent_via_sms = 1 AND sms_status IN ('sent','opened')")
         val mediaCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND media_type IN ('image','audio')")
         val lockedCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND is_locked = 1")
@@ -710,7 +746,8 @@ class SarvakDatabase(context: Context) :
             contactsCount = contacts,
             openActionsCount = openActions,
             dealsCount = dealsCount,
-            dealsTotalAmount = dealsTotal,
+            dealsPaid = balance.paidTotal,
+            dealsReceived = balance.receivedTotal,
             smsCount = smsCount,
             mediaCount = mediaCount,
             lockedCount = lockedCount,

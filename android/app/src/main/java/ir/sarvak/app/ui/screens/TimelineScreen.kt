@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.SarvakMenuSurface
+import ir.sarvak.app.ui.components.SarvakDropdownMenu
+import ir.sarvak.app.ui.components.NotesBackButton
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.DropdownMenu
@@ -340,19 +343,7 @@ fun TimelineScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LiquidGlassSurface(
-                        shape = CircleShape,
-                        elevation = 6.dp,
-                        modifier = Modifier.size(40.dp).iosPressScale(pressedScale = 0.94f) {
-                            keyboard?.hide()
-                            voicePlayer.stop()
-                            onBack()
-                        }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = "بازگشت", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    NotesBackButton(onClick = { keyboard?.hide(); voicePlayer.stop(); onBack() })
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +399,7 @@ fun TimelineScreen(
                     if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { PhoneUtils.openDialer(context, contact.phone) }
                     Box {
                         HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
-                        DropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
+                        SarvakDropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
                             DropdownMenuItem(text = { Text("ویرایش مخاطب") }, onClick = { profile = false; onEditContact() })
                             DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب") }, onClick = { profile = false; onTogglePin() })
                             DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { profile = false; showBalanceDialog = true })
@@ -452,7 +443,7 @@ fun TimelineScreen(
                             }
                             Box(Modifier.width(28.dp).height(2.dp).background(if (active) extra.note else Color.Transparent, CircleShape))
                         }
-                        if (f == null) DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        if (f == null) SarvakDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                             TimelineFilter.entries.filter { it !in primary }.forEach { option ->
                                 DropdownMenuItem(text = { Text(option.label) }, onClick = { filter = option; more = false })
                             }
@@ -499,8 +490,8 @@ fun TimelineScreen(
                                 val dismissState = rememberSwipeToDismissBoxState(
                                     confirmValueChange = { value ->
                                         when (value) {
-                                            SwipeToDismissBoxValue.StartToEnd -> { onSendEntrySms(currentEntry); false }
-                                            SwipeToDismissBoxValue.EndToStart -> { onDeleteEntry(currentEntry); true }
+                                            SwipeToDismissBoxValue.StartToEnd -> { if (!currentEntry.isLocked) onSendEntrySms(currentEntry); false }
+                                            SwipeToDismissBoxValue.EndToStart -> { onDeleteEntry(currentEntry); false }
                                             SwipeToDismissBoxValue.Settled -> false
                                         }
                                     }
@@ -536,7 +527,7 @@ fun TimelineScreen(
                                             onUpdateEntry(e, e.content, e.amount, e.dueAt, e.reminderAt, e.priority, e.repeatRule, ActionSubtaskCodec.encode(updated))
                                         },
                                         onEditDetails = {
-                                            when (e.type) {
+                                            if (e.isLocked) onOpenNoteEditor(e) else when (e.type) {
                                                 EntryType.NOTE -> onOpenNoteEditor(e)
                                                 EntryType.ACTION -> editingActionEntry = e
                                                 EntryType.OKR -> editingOkrEntry = e
@@ -575,7 +566,7 @@ fun TimelineScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box {
                                 HeaderPillIcon(Icons.Rounded.Add, "افزودن", extra.note) { createMenuOpen = true }
-                                DropdownMenu(expanded = createMenuOpen, onDismissRequest = { createMenuOpen = false }) {
+                                SarvakDropdownMenu(expanded = createMenuOpen, onDismissRequest = { createMenuOpen = false }) {
                                     @Composable fun option(label: String, icon: ImageVector, open: () -> Unit) {
                                         DropdownMenuItem(text = { Text(label, fontFamily = Vazirmatn) },
                                             leadingIcon = { Icon(icon, null, Modifier.size(20.dp)) },
@@ -623,8 +614,11 @@ fun TimelineScreen(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { contextEntry = null },
                 contentAlignment = Alignment.Center
             ) {
-                LiquidGlassSurface(shape = RoundedCornerShape(26.dp), elevation = 20.dp, alphaLight = 0.95f, alphaDark = 0.90f, modifier = Modifier.fillMaxWidth(0.78f)) {
+                SarvakMenuSurface(modifier = Modifier.fillMaxWidth(0.78f)) {
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        if (target.isLocked) {
+                            TimelineContextRow("باز کردن", Icons.Rounded.Lock, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                        } else {
                         when (target.type) {
                             EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
                             EntryType.ACTION -> TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
@@ -641,6 +635,7 @@ fun TimelineScreen(
                         TimelineContextRow("کپی متن", Icons.Rounded.ContentCopy, monoInk) { contextEntry = null; PhoneUtils.copyToClipboard(context, target.content) }
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
                         TimelineContextRow("اشتراک‌گذاری", Icons.Rounded.Share, monoInk) { contextEntry = null; PhoneUtils.shareText(context, target.content) }
+                        }
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
                         TimelineContextRow("حذف", Icons.Rounded.Delete, extra.red, extra.red) { contextEntry = null; onDeleteEntry(target) }
                     }
@@ -875,7 +870,7 @@ private fun VoiceRecordingBar(seconds: Int, onCancel: () -> Unit, onStopAndSave:
         IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, contentDescription = "لغو", tint = extra.red) }
         Box(modifier = Modifier.size(11.dp).clip(CircleShape).background(extra.red.copy(alpha = alpha)))
         Text("در حال ضبط ویس... ${MediaUtils.formatDuration(seconds * 1000)}", style = MaterialTheme.typography.titleSmall, color = extra.red, modifier = Modifier.weight(1f))
-        Button(onClick = onStopAndSave, colors = ButtonDefaults.buttonColors(containerColor = extra.note), shape = RoundedCornerShape(999.dp)) {
+        Button(onClick = onStopAndSave, colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)), shape = RoundedCornerShape(999.dp)) {
             Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text("توقف و ثبت")
@@ -924,6 +919,25 @@ private fun AppleTimelineCard(
     val restLines = lines.drop(1).joinToString(" ")
     val subtlePillBg = if (extra.groupedBg == Color(0xFF000000)) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     val monoInk = MaterialTheme.colorScheme.onSurface
+
+    if (entry.isLocked) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().iosPressClickable(baseColor = Color.Transparent, onLongClick = onOpenMenu, onClick = onEditDetails),
+            shape = RoundedCornerShape(22.dp),
+            color = extra.cardBg
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("یادداشت قفل‌شده", fontFamily = Vazirmatn, fontSize = 15.sp, color = monoInk, modifier = Modifier.weight(1f))
+                Text(PersianDate.formatTime(entry.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
+                Box(modifier = Modifier.size(28.dp).clip(CircleShape).iosPressScale(onClick = onOpenMenu), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "گزینه‌ها", tint = extra.mutedText, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        return
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth().iosPressClickable(baseColor = Color.Transparent, onLongClick = onOpenMenu, onClick = {

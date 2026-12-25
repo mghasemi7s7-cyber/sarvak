@@ -556,11 +556,7 @@ fun QuickCategoryPickerDialog(
     val extra = LocalSarvakColors.current
     val yellow = extra.note
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(26.dp),
-            elevation = 20.dp,
-            alphaLight = 0.96f,
-            alphaDark = 0.92f,
+        SarvakMenuSurface(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(vertical = 10.dp)) {
@@ -662,11 +658,7 @@ fun PermissionSettingsDialog(
     val extra = LocalSarvakColors.current
     val yellow = extra.note
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(24.dp),
-            elevation = 20.dp,
-            alphaLight = 0.96f,
-            alphaDark = 0.92f,
+        SarvakMenuSurface(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -1128,7 +1120,7 @@ fun NotesImportSheet(
 
                 Button(
                     onClick = onPickAppleFile,
-                    colors = ButtonDefaults.buttonColors(containerColor = extra.note),
+                    colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {

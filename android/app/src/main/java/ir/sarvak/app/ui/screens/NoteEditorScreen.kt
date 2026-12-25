@@ -1061,18 +1061,6 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                EditorGlassCircle(onClick = {
-                    val cur = buildCurrentEntry()
-                    onSave(cur)
-                    onBack(cur)
-                }) {
-                    Icon(
-                        imageVector = NotesGlyphs.Left,
-                        contentDescription = "بازگشت",
-                        tint = monoInk,
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1172,6 +1160,18 @@ fun NoteEditorScreen(
                             )
                         }
                     }
+                }
+                EditorGlassCircle(onClick = {
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onBack(cur)
+                }) {
+                    Icon(
+                        imageVector = NotesGlyphs.Right,
+                        contentDescription = "بازگشت",
+                        tint = monoInk,
+                        modifier = Modifier.size(25.dp)
+                    )
                 }
             }
         }

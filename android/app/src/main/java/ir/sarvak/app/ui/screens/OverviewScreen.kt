@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.RowChevron
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -96,30 +97,16 @@ fun OverviewScreen(
             color = extra.cardBg,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MinimalStatCell(
-                    label = "اقدامات باز",
-                    value = PersianDate.toPersianDigits(stats.openActionsCount.toString()),
-                    modifier = Modifier.weight(1f)
-                )
-                Box(modifier = Modifier.width(0.5.dp).height(34.dp).background(extra.hairline))
-                MinimalStatCell(
-                    label = "جمع معاملات",
-                    value = PersianDate.formatMoney(stats.dealsTotalAmount).ifBlank { "۰ تومان" },
-                    compact = true,
-                    modifier = Modifier.weight(1.35f)
-                )
-                Box(modifier = Modifier.width(0.5.dp).height(34.dp).background(extra.hairline))
-                MinimalStatCell(
-                    label = "عکس و ویس",
-                    value = PersianDate.toPersianDigits(stats.mediaCount.toString()),
-                    modifier = Modifier.weight(1f)
-                )
+            Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    MinimalStatCell("اقدامات باز", PersianDate.toPersianDigits(stats.openActionsCount.toString()), Modifier.weight(1f))
+                    MinimalStatCell("عکس و ویس", PersianDate.toPersianDigits(stats.mediaCount.toString()), Modifier.weight(1f))
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                Row(Modifier.fillMaxWidth()) {
+                    MinimalStatCell("پرداختی / طلب", PersianDate.formatMoney(stats.dealsPaid).ifBlank { "۰ تومان" }, Modifier.weight(1f), compact = true)
+                    MinimalStatCell("دریافتی / بدهی", PersianDate.formatMoney(stats.dealsReceived).ifBlank { "۰ تومان" }, Modifier.weight(1f), compact = true)
+                }
             }
         }
 
@@ -264,7 +251,7 @@ fun OverviewScreen(
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        text = e.content,
+                                        text = if (e.isLocked) "یادداشت قفل‌شده" else e.content,
                                         fontFamily = Vazirmatn,
                                         fontSize = 14.sp,
                                         lineHeight = 21.sp,
@@ -279,7 +266,7 @@ fun OverviewScreen(
                                         if (e.mediaType == "image") add("تصویر")
                                         if (e.sentViaSms) add(e.smsStatus.label)
                                     }
-                                    if (metaParts.isNotEmpty()) {
+                                    if (metaParts.isNotEmpty() && !e.isLocked) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             text = metaParts.joinToString(" · "),
@@ -290,12 +277,7 @@ fun OverviewScreen(
                                     }
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    contentDescription = null,
-                                    tint = Color(0xFFC7C7CC),
-                                    modifier = Modifier.padding(top = 4.dp).size(13.dp)
-                                )
+                                RowChevron(modifier = Modifier.padding(top = 4.dp), tint = Color(0xFFC7C7CC), size = 13.dp)
                             }
                             if (!isLast) {
                                 HorizontalDivider(

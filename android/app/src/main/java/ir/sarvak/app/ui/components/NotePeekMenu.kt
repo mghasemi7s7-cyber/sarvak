@@ -105,7 +105,7 @@ fun NotePeekContextOverlay(
     )
 
     val (title, preview) = remember(e.uuid, e.title, e.content, e.isLocked) {
-        if (e.isLocked) (e.title.ifBlank { "یادداشت قفل‌شده" }) to "برای مشاهده محتوا ابتدا قفل را باز کنید."
+        if (e.isLocked) "یادداشت قفل‌شده" to "برای مشاهده محتوا ابتدا قفل را باز کنید."
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val thumb = remember(e.mediaLocalPath, e.isLocked) {
@@ -190,11 +190,7 @@ fun NotePeekContextOverlay(
             }
 
             // منوی شیشه‌ای جداشده در پایین (نوار ۳ ستونه + لیست عمودی تک‌رنگ مشابه مرجع iOS 26)
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 20.dp,
-                alphaLight = 0.94f,
-                alphaDark = 0.90f,
+            SarvakMenuSurface(
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
                     .graphicsLayer {

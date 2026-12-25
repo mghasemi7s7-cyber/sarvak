@@ -1,5 +1,11 @@
 package ir.sarvak.app.ui.navigation
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.window.Popup
+import ir.sarvak.app.ui.components.UndoBar
+import ir.sarvak.app.ui.components.ConfirmDeleteDialog
 import ir.sarvak.app.ui.components.NotesGlyphs
 import android.Manifest
 import android.content.ClipData
@@ -199,6 +205,11 @@ fun SarvakMain(
     var showPinSheet by remember { mutableStateOf(false) }
     var pinMode by remember { mutableStateOf(PinSheetMode.UNLOCK) }
     var pendingLockAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinSheetTitle by remember { mutableStateOf("یادداشت قفل‌شده") }
+
+    // حذف‌ها: مخاطب با تأیید، و همه‌چیز با امکان واگرد
+    var contactPendingDelete by remember { mutableStateOf<Pair<ContactEntity, Int>?>(null) }
+    var undo by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
 
     // سرور / همگام‌سازی ابری
     var cloudProvider by remember { mutableStateOf(repository.prefs.cloudProvider) }
@@ -281,7 +292,41 @@ fun SarvakMain(
         }
     }
 
+    /** اعلان یادآوری را با وضعیت فعلی مورد هماهنگ می‌کند؛ متن قفل‌شده در اعلان نمی‌آید. */
+    suspend fun syncReminder(e: EntryEntity) {
+        val at = e.reminderAt
+        if (at != null && at > System.currentTimeMillis() && !e.isDone && !e.isDeleted) {
+            val name = repository.getContact(e.contactUuid)?.name ?: "سروک"
+            val body = if (e.isLocked) "یادداشت قفل‌شده" else e.content
+            ReminderScheduler.schedule(context, e.uuid, name, e.type.label, body, at)
+        } else {
+            ReminderScheduler.cancel(context, e.uuid)
+        }
+    }
+
+    fun deleteEntriesWithUndo(uuids: Collection<String>, message: String = "حذف شد") {
+        val ids = uuids.toList()
+        scope.launch {
+            ids.forEach { ReminderScheduler.cancel(context, it) }
+            repository.deleteEntries(ids)
+            reloadAll()
+            undo = message to suspend {
+                ids.forEach { repository.restoreEntry(it) }
+                reloadAll()
+                ids.forEach { id -> timelineEntries.firstOrNull { it.uuid == id }?.let { syncReminder(it) } }
+            }
+        }
+    }
+
+    fun askDeleteContact(uuid: String) {
+        scope.launch {
+            val c = repository.getContact(uuid) ?: return@launch
+            contactPendingDelete = c to repository.getEntriesForContact(uuid).size
+        }
+    }
+
     fun requireUnlockOrRun(action: () -> Unit) {
+        pinSheetTitle = "یادداشت قفل‌شده"
         if (!repository.prefs.hasPin) {
             pinMode = PinSheetMode.SETUP
             pendingLockAction = action
@@ -731,7 +776,7 @@ fun SarvakMain(
                                         pendingLockAction = {
                                             hasPin = true
                                             scope.launch {
-                                                repository.toggleEntryLock(targetEntry, true)
+                                                repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                                 reloadAll()
                                                 Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
                                             }
@@ -739,7 +784,7 @@ fun SarvakMain(
                                         showPinSheet = true
                                     } else {
                                         scope.launch {
-                                            repository.toggleEntryLock(targetEntry, true)
+                                            repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                             reloadAll()
                                             Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
                                         }
@@ -747,7 +792,7 @@ fun SarvakMain(
                                 } else {
                                     requireUnlockOrRun {
                                         scope.launch {
-                                            repository.toggleEntryLock(targetEntry, false)
+                                            repository.toggleEntryLock(targetEntry, false).also { syncReminder(it) }
                                             reloadAll()
                                             Toast.makeText(context, "قفل یادداشت برداشته شد.", Toast.LENGTH_SHORT).show()
                                         }
@@ -761,13 +806,7 @@ fun SarvakMain(
                                     Toast.makeText(context, "نسخه کپی یادداشت ساخته شد.", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onDeleteNote = { entry ->
-                                scope.launch {
-                                    repository.deleteEntry(entry.uuid)
-                                    reloadAll()
-                                    Toast.makeText(context, "به حذف‌شده‌های اخیر منتقل شد.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onDeleteNote = { entry -> deleteEntriesWithUndo(listOf(entry.uuid), "به حذف‌شده‌ها منتقل شد") },
                             onMoveNotesToFolder = { uuids, folderUuid ->
                                 scope.launch {
                                     repository.moveEntriesToFolder(uuids, folderUuid)
@@ -788,16 +827,11 @@ fun SarvakMain(
                                     Toast.makeText(context, "برچسب «#$tag» اضافه شد.", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onBatchDelete = { uuids ->
-                                scope.launch {
-                                    repository.deleteEntries(uuids)
-                                    reloadAll()
-                                    Toast.makeText(context, "موارد انتخاب‌شده حذف شدند.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onBatchDelete = { uuids -> deleteEntriesWithUndo(uuids, "موارد انتخاب‌شده حذف شدند") },
                             onRestoreNote = { entry ->
                                 scope.launch {
                                     repository.restoreEntry(entry.uuid)
+                                    syncReminder(entry.copy(isDeleted = false))
                                     reloadAll()
                                     Toast.makeText(context, "یادداشت بازیابی شد.", Toast.LENGTH_SHORT).show()
                                 }
@@ -813,7 +847,8 @@ fun SarvakMain(
                                     repository.emptyTrash()
                                     reloadAll()
                                 }
-                            }
+                            },
+                            onUnlockThen = { action -> requireUnlockOrRun(action) }
                         )
 
                         MainTab.CONTACTS -> ContactsScreen(
@@ -872,13 +907,7 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onDeleteContact = { uuid ->
-                                scope.launch {
-                                    repository.deleteContact(uuid)
-                                    reloadAll()
-                                    Toast.makeText(context, "مخاطب حذف شد.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onDeleteContact = { uuid -> askDeleteContact(uuid) },
                             onAddContact = {
                                 editingContact = null
                                 showContactSheet = true
@@ -1088,17 +1117,26 @@ fun SarvakMain(
                             onOpenAppleImport = { showImportSheet = true },
                             onThemeChange = onThemeChange,
                             onSetupPin = {
-                                pinMode = PinSheetMode.SETUP
-                                pendingLockAction = {
-                                    hasPin = true
-                                    Toast.makeText(context, "رمز ۴ رقمی فعال شد.", Toast.LENGTH_SHORT).show()
+                                val startSetup = {
+                                    pinMode = PinSheetMode.SETUP
+                                    pendingLockAction = {
+                                        hasPin = true
+                                        Toast.makeText(context, "رمز ۴ رقمی فعال شد.", Toast.LENGTH_SHORT).show()
+                                    }
+                                    showPinSheet = true
                                 }
-                                showPinSheet = true
+                                if (repository.prefs.hasPin) {
+                                    requireUnlockOrRun(startSetup)
+                                    pinSheetTitle = "رمز فعلی را وارد کنید"
+                                } else startSetup()
                             },
                             onRemovePin = {
-                                repository.prefs.clearPin()
-                                hasPin = false
-                                Toast.makeText(context, "رمز حذف شد.", Toast.LENGTH_SHORT).show()
+                                requireUnlockOrRun {
+                                    repository.prefs.clearPin()
+                                    hasPin = false
+                                    Toast.makeText(context, "رمز حذف شد.", Toast.LENGTH_SHORT).show()
+                                }
+                                pinSheetTitle = "رمز فعلی را وارد کنید"
                             },
                             onBiometricChange = {
                                 biometricEnabled = it
@@ -1173,7 +1211,7 @@ fun SarvakMain(
                             tabs.forEach { tab ->
                                 val selected = currentTab == tab
                                 val tabInk by animateColorAsState(
-                                    targetValue = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                    targetValue = if (selected) extra.noteText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                                     animationSpec = tween(170), label = "tabInk"
                                 )
                                 Column(
@@ -1299,7 +1337,7 @@ fun SarvakMain(
                                 smsPhone = if (sendSms) currentContact.phone.ifBlank { null } else null
                             )
                             if (reminderAt != null && reminderAt > now) {
-                                ReminderScheduler.schedule(context, saved.uuid, currentContact.name, type.label, content, reminderAt)
+                                syncReminder(saved)
                             }
                             reloadAll()
                             if (sendSms) {
@@ -1330,11 +1368,7 @@ fun SarvakMain(
                                 mediaDurationMs = entry.mediaDurationMs, mediaUploaded = entry.mediaUploaded,
                                 existingUuid = entry.uuid, existingCreatedAt = entry.createdAt
                             )
-                            if (newReminderAt != null && newReminderAt > System.currentTimeMillis() && !updated.isDone) {
-                                ReminderScheduler.schedule(context, updated.uuid, currentContact.name, updated.type.label, newContent, newReminderAt)
-                            } else {
-                                ReminderScheduler.cancel(context, updated.uuid)
-                            }
+                            syncReminder(updated)
                             reloadAll()
                         }
                     },
@@ -1371,13 +1405,7 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
-                    onDeleteEntry = { entry ->
-                        scope.launch {
-                            ReminderScheduler.cancel(context, entry.uuid)
-                            repository.deleteEntry(entry.uuid)
-                            reloadAll()
-                        }
-                    },
+                    onDeleteEntry = { entry -> deleteEntriesWithUndo(listOf(entry.uuid)) },
                     onPickGallery = { requestGallery(forEditor = false) },
                     onCaptureCamera = { requestCamera(forEditor = false) },
                     onStartVoiceRecord = { startVoice(forEditor = false) },
@@ -1423,7 +1451,7 @@ fun SarvakMain(
                                 pendingLockAction = {
                                     hasPin = true
                                     scope.launch {
-                                        val saved = repository.toggleEntryLock(targetEntry, true)
+                                        val saved = repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                         activeNote = saved
                                         reloadAll()
                                         Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
@@ -1432,7 +1460,7 @@ fun SarvakMain(
                                 showPinSheet = true
                             } else {
                                 scope.launch {
-                                    val saved = repository.toggleEntryLock(targetEntry, true)
+                                    val saved = repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                     activeNote = saved
                                     reloadAll()
                                     Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
@@ -1441,7 +1469,7 @@ fun SarvakMain(
                         } else {
                             requireUnlockOrRun {
                                 scope.launch {
-                                    val saved = repository.toggleEntryLock(targetEntry, false)
+                                    val saved = repository.toggleEntryLock(targetEntry, false).also { syncReminder(it) }
                                     activeNote = saved
                                     reloadAll()
                                     Toast.makeText(context, "قفل یادداشت برداشته شد.", Toast.LENGTH_SHORT).show()
@@ -1450,12 +1478,8 @@ fun SarvakMain(
                         }
                     },
                     onDelete = { target ->
-                        scope.launch {
-                            repository.deleteEntry(target.uuid)
-                            activeNote = null
-                            reloadAll()
-                            Toast.makeText(context, "به حذف‌شده‌های اخیر منتقل شد.", Toast.LENGTH_SHORT).show()
-                        }
+                        activeNote = null
+                        deleteEntriesWithUndo(listOf(target.uuid), "به حذف‌شده‌ها منتقل شد")
                     },
                     onSendSms = { target ->
                         val text = listOf(target.title, target.content).filter { it.isNotBlank() }.joinToString("\n")
@@ -1506,16 +1530,50 @@ fun SarvakMain(
             },
             onDelete = editingContact?.let { target ->
                 {
-                    scope.launch {
-                        repository.deleteContact(target.uuid)
-                        showContactSheet = false
-                        activeContactUuid = null
-                        activeContact = null
-                        reloadAll()
-                    }
+                    showContactSheet = false
+                    askDeleteContact(target.uuid)
                 }
             }
         )
+    }
+
+    contactPendingDelete?.let { (contact, count) ->
+        ConfirmDeleteDialog(
+            title = "حذف «${contact.name}»",
+            message = if (count == 0) "این مخاطب حذف شود؟"
+                else "این مخاطب و ${PersianDate.toPersianDigits(count.toString())} مورد ثبت‌شده برای او حذف می‌شوند.",
+            onConfirm = {
+                contactPendingDelete = null
+                scope.launch {
+                    repository.getEntriesForContact(contact.uuid).forEach { ReminderScheduler.cancel(context, it.uuid) }
+                    if (activeContactUuid == contact.uuid) {
+                        activeContactUuid = null
+                        activeContact = null
+                    }
+                    val at = repository.deleteContact(contact.uuid)
+                    reloadAll()
+                    undo = "مخاطب حذف شد" to suspend {
+                        repository.restoreContact(contact.uuid, at)
+                        repository.getEntriesForContact(contact.uuid).forEach { syncReminder(it) }
+                        reloadAll()
+                    }
+                }
+            },
+            onDismiss = { contactPendingDelete = null }
+        )
+    }
+
+    undo?.let { current ->
+        LaunchedEffect(current) {
+            delay(6000)
+            if (undo === current) undo = null
+        }
+        Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, with(LocalDensity.current) { -96.dp.roundToPx() })) {
+            UndoBar(current.first, onUndo = {
+                undo = null
+                scope.launch { current.second() }
+            })
+        }
     }
 
     if (showImportSheet) {
@@ -1548,6 +1606,7 @@ fun SarvakMain(
         val bioReady = biometricEnabled && canUseBiometric(activity)
         PinLockSheet(
             mode = pinMode,
+            unlockTitle = pinSheetTitle,
             biometricAvailable = bioReady,
             onVerifyPin = { repository.prefs.verifyPin(it) },
             onPinSet = {
@@ -1558,7 +1617,8 @@ fun SarvakMain(
                 showPinSheet = false
                 val act = pendingLockAction
                 pendingLockAction = null
-                act?.invoke()
+                // یک فریم صبر تا پنجره‌ی قبلی بسته شود و مرحله‌ی بعد از صفر شروع شود
+                scope.launch { withFrameNanos { }; act?.invoke() }
             },
             onRequestBiometric = {
                 if (activity != null && bioReady) {

@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.ConfirmDeleteDialog
+import ir.sarvak.app.ui.components.RowChevron
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -189,7 +191,8 @@ fun NotesBrowserScreen(
     onBatchDelete: (Collection<String>) -> Unit = {},
     onRestoreNote: (EntryEntity) -> Unit,
     onDeleteForever: (EntryEntity) -> Unit,
-    onEmptyTrash: () -> Unit
+    onEmptyTrash: () -> Unit,
+    onUnlockThen: (() -> Unit) -> Unit = {}
 ) {
     val context = LocalContext.current
     val extra = LocalSarvakColors.current
@@ -198,6 +201,8 @@ fun NotesBrowserScreen(
 
     var showFoldersHub by remember { mutableStateOf(true) }
     var editingFolders by remember { mutableStateOf(false) }
+    var foreverTarget by remember { mutableStateOf<EntryEntity?>(null) }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
     var deletingFolder by remember { mutableStateOf<FolderEntity?>(null) }
     var renamingFolder by remember { mutableStateOf<FolderEntity?>(null) }
 
@@ -275,7 +280,7 @@ fun NotesBrowserScreen(
             }
             if (q.isEmpty()) return@filter true
             if (e.isLocked) {
-                return@filter e.title.lowercase().contains(q) || n.folderName.lowercase().contains(q)
+                return@filter n.folderName.lowercase().contains(q)
             }
             listOf(e.title, e.content, e.tagsCsv, n.contactName, n.folderName).any {
                 it.lowercase().contains(q)
@@ -449,7 +454,7 @@ fun NotesBrowserScreen(
                                             }
                                         ) {
                                             Box(Modifier.width(72.dp).height(44.dp), contentAlignment = Alignment.Center) {
-                                                Text("انتخاب", fontFamily = Vazirmatn, fontSize = 14.sp, color = yellow)
+                                                Text("انتخاب", fontFamily = Vazirmatn, fontSize = 14.sp, color = extra.noteText)
                                             }
                                         }
                                     }
@@ -521,7 +526,7 @@ fun NotesBrowserScreen(
                                         color = extra.mutedText
                                     )
                                     if (isTrash && deletedNotes.isNotEmpty()) {
-                                        TextButton(onClick = onEmptyTrash, contentPadding = PaddingValues(0.dp)) {
+                                        TextButton(onClick = { confirmEmptyTrash = true }, contentPadding = PaddingValues(0.dp)) {
                                             Text("خالی کردن سطل زباله", color = extra.red, fontSize = 13.sp)
                                         }
                                     }
@@ -582,7 +587,7 @@ fun NotesBrowserScreen(
                                                 },
                                                 onLongClick = { if (!isTrash && !selectMode) peekNote = n },
                                                 onRestore = { onRestoreNote(n.entry) },
-                                                onDeleteForever = { onDeleteForever(n.entry) },
+                                                onDeleteForever = { foreverTarget = n.entry },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -622,7 +627,7 @@ fun NotesBrowserScreen(
                                                 },
                                                 onLongClick = { if (!isTrash && !selectMode) peekNote = n },
                                                 onRestore = { onRestoreNote(n.entry) },
-                                                onDeleteForever = { onDeleteForever(n.entry) }
+                                                onDeleteForever = { foreverTarget = n.entry }
                                             )
                                             if (!isLast) {
                                                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
@@ -665,7 +670,7 @@ fun NotesBrowserScreen(
                                                 onOpenNote = onOpenNote,
                                                 onLongClickNote = { if (!isTrash && !selectMode) peekNote = it },
                                                 onRestoreNote = onRestoreNote,
-                                                onDeleteForever = onDeleteForever
+                                                onDeleteForever = { foreverTarget = it }
                                             )
                                         }
                                     }
@@ -711,7 +716,7 @@ fun NotesBrowserScreen(
                                                     onOpenNote = onOpenNote,
                                                     onLongClickNote = { if (!isTrash && !selectMode) peekNote = it },
                                                     onRestoreNote = onRestoreNote,
-                                                    onDeleteForever = onDeleteForever
+                                                    onDeleteForever = { foreverTarget = it }
                                                 )
                                             }
                                         }
@@ -863,6 +868,23 @@ fun NotesBrowserScreen(
             }
         }
 
+        foreverTarget?.let { target ->
+            ConfirmDeleteDialog(
+                title = "حذف دائمی",
+                message = "این مورد برای همیشه حذف می‌شود و برگشت ندارد.",
+                onConfirm = { foreverTarget = null; onDeleteForever(target) },
+                onDismiss = { foreverTarget = null }
+            )
+        }
+        if (confirmEmptyTrash) {
+            ConfirmDeleteDialog(
+                title = "خالی کردن حذف‌شده‌ها",
+                message = "همه‌ی موارد حذف‌شده برای همیشه پاک می‌شوند و برگشت ندارند.",
+                onConfirm = { confirmEmptyTrash = false; onEmptyTrash() },
+                onDismiss = { confirmEmptyTrash = false }
+            )
+        }
+
         // منوی Haptic Touch (Peek & Pop) روی لمس طولانی
         NotePeekContextOverlay(
             note = peekNote,
@@ -874,7 +896,10 @@ fun NotesBrowserScreen(
             onShare = { target ->
                 peekNote = null
                 val txt = listOf(target.entry.title, target.entry.content).filter { it.isNotBlank() }.joinToString("\n")
-                if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
+                if (txt.isNotBlank()) {
+                    if (target.entry.isLocked) onUnlockThen { PhoneUtils.shareText(context, txt) }
+                    else PhoneUtils.shareText(context, txt)
+                }
             },
             onMove = { target ->
                 peekNote = null
@@ -894,7 +919,8 @@ fun NotesBrowserScreen(
             },
             onDuplicate = { target ->
                 peekNote = null
-                onDuplicateNote(target.entry)
+                if (target.entry.isLocked) onUnlockThen { onDuplicateNote(target.entry) }
+                else onDuplicateNote(target.entry)
             }
         )
     }
@@ -1139,7 +1165,7 @@ private fun FoldersHubContent(
                                 fontFamily = Vazirmatn,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = if (editingFolders) yellow else MaterialTheme.colorScheme.onSurface
+                                color = if (editingFolders) extra.noteText else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -1151,6 +1177,7 @@ private fun FoldersHubContent(
             Text(
                 "پوشه‌ها",
                 style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.collapseTitle(folderListState, index = 1).padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
@@ -1159,14 +1186,6 @@ private fun FoldersHubContent(
         item {
             Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    BadgeHubRow(
-                        icon = NotesGlyphs.Note,
-                        badgeBg = yellow,
-                        label = "یادداشت‌های سریع",
-                        count = notes.size,
-                        onClick = { onSelectSmart(SmartCategory.ALL) }
-                    )
-                    HubDivider()
                     BadgeHubRow(
                         icon = NotesGlyphs.People,
                         badgeBg = Color(0xFF007AFF),
@@ -1229,7 +1248,7 @@ private fun FoldersHubContent(
                                 } else {
                                     Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
                                     Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = null, tint = extra.mutedText.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
+                                    RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
                                 }
                             }
                             if (idx < folders.lastIndex) HubDivider()
@@ -1381,12 +1400,7 @@ private fun BadgeHubRow(
             Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
             Spacer(Modifier.width(6.dp))
         }
-        Icon(
-            Icons.AutoMirrored.Rounded.ArrowForwardIos,
-            contentDescription = null,
-            tint = extra.mutedText.copy(alpha = 0.55f),
-            modifier = Modifier.size(13.dp)
-        )
+        RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
     }
 }
 
@@ -1420,12 +1434,7 @@ private fun HubRow(
             Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
             Spacer(Modifier.width(6.dp))
         }
-        Icon(
-            Icons.AutoMirrored.Rounded.ArrowForwardIos,
-            contentDescription = null,
-            tint = extra.mutedText.copy(alpha = 0.55f),
-            modifier = Modifier.size(13.dp)
-        )
+        RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
     }
 }
 
@@ -1548,7 +1557,7 @@ private fun AppleNoteListRow(
     val extra = LocalSarvakColors.current
     val e = note.entry
     val (title, preview) = remember(e.title, e.content, e.mediaType, e.amount, e.isLocked) {
-        if (e.isLocked) (e.title.ifBlank { "یادداشت قفل‌شده" }) to "محتوا محافظت شده است"
+        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val singleLinePreview = remember(preview) {
@@ -1693,7 +1702,7 @@ private fun CompactNoteItemRow(
     val extra = LocalSarvakColors.current
     val e = note.entry
     val (title, _) = remember(e.title, e.content, e.isLocked) {
-        if (e.isLocked) (e.title.ifBlank { "یادداشت قفل‌شده" }) to ""
+        if (e.isLocked) "یادداشت قفل‌شده" to ""
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     Row(
@@ -1745,7 +1754,7 @@ private fun GalleryNoteTile(
     val extra = LocalSarvakColors.current
     val e = note.entry
     val (title, preview) = remember(e.title, e.content, e.mediaType, e.isLocked) {
-        if (e.isLocked) (e.title.ifBlank { "یادداشت قفل‌شده" }) to "محتوا محافظت شده است"
+        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val localPath = e.mediaLocalPath
@@ -1857,7 +1866,7 @@ private fun BrowserPopoverTextRow(label: String, bold: Boolean, onClick: () -> U
             fontFamily = Vazirmatn,
             fontSize = 15.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (bold) extra.note else MaterialTheme.colorScheme.onSurface
+            color = if (bold) extra.noteText else MaterialTheme.colorScheme.onSurface
         )
     }
 }
