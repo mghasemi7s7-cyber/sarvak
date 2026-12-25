@@ -140,7 +140,12 @@ import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.ui.components.MeetingDraft
 import ir.sarvak.app.ui.components.MeetingSheet
+import ir.sarvak.app.ui.components.ActionForm
+import ir.sarvak.app.ui.components.ActionPlan
+import ir.sarvak.app.ui.components.ActionSheet
 import ir.sarvak.app.ui.components.MoneyHost
+import ir.sarvak.app.util.ActionLanes
+import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.NoteScope
 import ir.sarvak.app.util.PhoneUtils
@@ -185,6 +190,7 @@ fun SarvakMain(
     var notesSelectionMode by remember { mutableStateOf(false) }
     var peopleSelecting by remember { mutableStateOf(false) }
     var meetingForm by remember { mutableStateOf<MeetingForm?>(null) }
+    var actionForm by remember { mutableStateOf<ActionForm?>(null) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var personTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -288,7 +294,7 @@ fun SarvakMain(
     suspend fun reloadAll() {
         summaries = repository.getContactSummaries().filter { NoteScope.isPerson(it.contact.uuid) }
         val everything = repository.getAllNotesWithMeta(includeDeleted = false)
-        allNotes = everything.filter { NoteScope.isOwn(it) && !Meeting.isMeeting(it.entry) }
+        allNotes = everything.filter { NoteScope.isOwn(it) && !Meeting.isMeeting(it.entry) && !ActionLanes.isSimple(it.entry) }
         personTexts = NoteScope.searchTexts(everything)
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
@@ -726,6 +732,43 @@ fun SarvakMain(
         }
     }
 
+    fun recordOutcome(entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) {
+        if (remindAt != null) ensureNotificationPermission()
+        scope.launch {
+            val updated = repository.recordOutcome(entry, done, remindAt, result)
+            syncReminder(updated)
+            reloadAll()
+            undo = (if (done) "انجام شد" else "یادآوری تنظیم شد") to suspend {
+                val back = updated.copy(isDone = entry.isDone, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
+                repository.saveFullEntry(back)
+                syncReminder(back)
+                reloadAll()
+            }
+            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+        }
+    }
+
+    fun saveAction(existing: EntryEntity?, plan: ActionPlan) {
+        if (plan.due != null) ensureNotificationPermission()
+        scope.launch {
+            val base = existing ?: EntryEntity(contactUuid = NoteScope.STANDALONE, type = EntryType.ACTION, content = "")
+            // تا موعد عوض نشده، زمان یادآوری قبلی همان می‌ماند
+            val moved = existing == null || plan.due != FollowUps.dueOf(existing)
+            // فردی که در فهرست نیست هم نباید از اقدامش جدا شود
+            val keepWho = existing != null && summaries.none { it.contact.uuid == existing.contactUuid }
+            val saved = repository.saveFullEntry(
+                base.copy(
+                    contactUuid = plan.contact?.uuid ?: if (keepWho) base.contactUuid else NoteScope.STANDALONE,
+                    content = plan.text, tagsCsv = ActionLanes.put(base.tagsCsv, plan.lane),
+                    dueAt = if (moved) plan.due else base.dueAt, reminderAt = if (moved) plan.due else base.reminderAt
+                )
+            )
+            syncReminder(saved)
+            reloadAll()
+            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+        }
+    }
+
     fun openFollowItem(entry: EntryEntity) {
         scope.launch {
             val loaded = repository.getContact(entry.contactUuid)
@@ -1058,21 +1101,8 @@ fun SarvakMain(
                             items = overviewItems,
                             onOpen = { openFollowItem(it) },
                             onAddMeeting = { meetingForm = MeetingForm(null, it) },
-                            onOutcome = { entry, done, remindAt, result ->
-                                if (remindAt != null) ensureNotificationPermission()
-                                scope.launch {
-                                    val updated = repository.recordOutcome(entry, done, remindAt, result)
-                                    syncReminder(updated)
-                                    reloadAll()
-                                    undo = (if (done) "انجام شد" else "یادآوری تنظیم شد") to suspend {
-                                        val back = updated.copy(isDone = entry.isDone, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
-                                        repository.saveFullEntry(back)
-                                        syncReminder(back)
-                                        reloadAll()
-                                    }
-                                    if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
-                                }
-                            },
+                            onEditAction = { actionForm = it },
+                            onOutcome = { entry, done, remindAt, result -> recordOutcome(entry, done, remindAt, result) },
                             onReopen = { entry ->
                                 scope.launch {
                                     syncReminder(repository.toggleEntryDone(entry))
@@ -1768,6 +1798,19 @@ fun SarvakMain(
                 }
             },
             onDismiss = { contactPendingDelete = null }
+        )
+    }
+
+    actionForm?.let { form ->
+        val e = form.item?.entry
+        ActionSheet(
+            form = form,
+            people = summaries.map { it.contact },
+            onDismiss = { actionForm = null },
+            onOpenPerson = e?.takeIf { !form.item.contactName.isBlank() }?.let { { actionForm = null; openFollowItem(it) } },
+            onDone = e?.takeIf { !it.isDone }?.let { { actionForm = null; recordOutcome(it, true, null, "") } },
+            onDelete = e?.let { { actionForm = null; deleteEntriesWithUndo(listOf(it.uuid)) } },
+            onConfirm = { plan -> actionForm = null; saveAction(e, plan) }
         )
     }
 

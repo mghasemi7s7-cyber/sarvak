@@ -272,7 +272,7 @@ fun NotesBrowserScreen(
     val allTags = remember(notes) {
         notes.flatMap { it.entry.tagsCsv.split(",") }
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !ir.sarvak.app.util.ActionLanes.isLaneTag(it) }
             .groupingBy { it }
             .eachCount()
             .entries

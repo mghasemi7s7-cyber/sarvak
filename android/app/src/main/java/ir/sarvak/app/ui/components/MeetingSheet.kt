@@ -186,7 +186,7 @@ private fun PlainField(value: String, hint: String, maxLines: Int, modifier: Mod
 
 /** مخاطب جلسه؛ خالی گذاشتنش هم درست است. با لمس، جست‌وجو همان‌جا باز می‌شود. */
 @Composable
-private fun PersonField(people: List<ContactEntity>, chosen: ContactEntity?, onChoose: (ContactEntity?) -> Unit) {
+internal fun PersonField(people: List<ContactEntity>, chosen: ContactEntity?, hint: String = "مخاطب (اختیاری)", onChoose: (ContactEntity?) -> Unit) {
     val extra = LocalSarvakColors.current
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -200,7 +200,7 @@ private fun PersonField(people: List<ContactEntity>, chosen: ContactEntity?, onC
         }
     } else if (!open) {
         Row(Modifier.fillMaxWidth().height(54.dp).clickable { open = true }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("مخاطب (اختیاری)", fontSize = 17.sp, color = extra.mutedText, modifier = Modifier.weight(1f))
+            Text(hint, fontSize = 17.sp, color = extra.mutedText, modifier = Modifier.weight(1f))
             Icon(Icons.Rounded.Add, contentDescription = null, tint = extra.noteText, modifier = Modifier.size(22.dp))
         }
     } else {
@@ -232,7 +232,7 @@ private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> U
 
 /** ماه شمسی با هفته‌ای که از شنبه شروع می‌شود. */
 @Composable
-private fun JalaliMonth(selected: Long, today: Long, onPick: (Long) -> Unit) {
+internal fun JalaliMonth(selected: Long, today: Long, onPick: (Long) -> Unit) {
     val extra = LocalSarvakColors.current
     var first by remember { mutableLongStateOf(PersianDate.monthStart(selected)) }
     val days = remember(first) { PersianDate.monthDays(first) }

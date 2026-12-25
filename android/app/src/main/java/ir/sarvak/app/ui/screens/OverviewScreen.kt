@@ -17,6 +17,10 @@ import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.MeetingDays
 import ir.sarvak.app.ui.components.MoneyPanel
+import ir.sarvak.app.ui.components.ActionColumns
+import ir.sarvak.app.ui.components.ActionForm
+import ir.sarvak.app.util.ActionLane
+import ir.sarvak.app.util.ActionLanes
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clipToBounds
@@ -118,6 +122,7 @@ fun OverviewScreen(
     onOutcome: (entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) -> Unit,
     onReopen: (EntryEntity) -> Unit,
     onAddMeeting: (dayStart: Long?) -> Unit = {},
+    onEditAction: (ActionForm) -> Unit = {},
     navigationEnabled: Boolean = true
 ) {
     var page by rememberSaveable { mutableStateOf<String?>(null) }
@@ -138,7 +143,8 @@ fun OverviewScreen(
             onOpen = onOpen,
             onCircle = { if (it.entry.isDone) onReopen(it.entry) else target = it },
             onDone = { onOutcome(it.entry, true, null, "") },
-            onAddMeeting = onAddMeeting
+            onAddMeeting = onAddMeeting,
+            onEditAction = onEditAction
         )
     }
 
@@ -235,7 +241,8 @@ private fun FollowList(
     onOpen: (EntryEntity) -> Unit,
     onCircle: (OverviewEntryItem) -> Unit,
     onDone: (OverviewEntryItem) -> Unit,
-    onAddMeeting: (dayStart: Long?) -> Unit
+    onAddMeeting: (dayStart: Long?) -> Unit,
+    onEditAction: (ActionForm) -> Unit
 ) {
     val extra = LocalSarvakColors.current
     val now = System.currentTimeMillis()
@@ -247,6 +254,9 @@ private fun FollowList(
     val title = filter?.label ?: "انجام‌شده‌ها"
     val subtitle = if (filter == FollowFilter.MEETING) Meeting.nextLabel(items, now) else if (filter == FollowFilter.MONEY) PersianDate.formatDate(now) else "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
     val nearDays = remember(items, filter) { if (filter == FollowFilter.MEETING) Meeting.nearDays(items, now) else emptyList() }
+    val lanes = remember(items, filter) { if (filter == FollowFilter.ACTION) ActionLanes.columns(items, now) else emptyMap() }
+    // در صفحه‌ی اقدامات، لمس هر کار برگه‌ی خودش را باز می‌کند
+    val open: (OverviewEntryItem) -> Unit = { if (filter == FollowFilter.ACTION && ActionLanes.isSimple(it.entry)) onEditAction(ActionForm(it, ActionLanes.of(it.entry))) else onOpen(it.entry) }
     val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
     val state = rememberLazyListState()
     val swipeGroup = rememberSwipeGroup(state)
@@ -275,10 +285,14 @@ private fun FollowList(
                 MeetingDays(nearDays, now, onOpen, onOutcome = onCircle, onAdd = { onAddMeeting(it) })
                 Spacer(Modifier.height(16.dp))
             }
+            if (filter == FollowFilter.ACTION) item(key = "lanes") {
+                ActionColumns(lanes, now, ::followTitle, onOpen = open, onOutcome = onCircle, onAdd = { onEditAction(ActionForm(null, it)) })
+                Spacer(Modifier.height(16.dp))
+            }
             groups.forEach { (label, rows) ->
                 if (label.isNotEmpty()) item(key = "h_$label") { Box(Modifier.animateItem()) { HubSectionHeader(label) } }
                 items(rows.size, key = { "f_${rows[it].entry.uuid}" }, contentType = { "follow" }) { i ->
-                    FollowRow(rows[i], now, i == 0, i == rows.lastIndex, swipeGroup, Modifier.animateItem(), onOpen, onCircle, onDone)
+                    FollowRow(rows[i], now, i == 0, i == rows.lastIndex, swipeGroup, Modifier.animateItem(), { open(rows[i]) }, onCircle, onDone)
                 }
                 item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
             }
@@ -286,9 +300,10 @@ private fun FollowList(
                 Text(
                     if (filter == null) "هنوز موردی انجام نشده است."
                     else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، + زیر همان روز را بزنید."
+                    else if (filter == FollowFilter.ACTION) "برای نوشتن کار، + زیر ستون را بزنید."
                     else "چیزی برای پیگیری نیست.",
                     color = extra.mutedText, fontSize = 16.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = if (filter == FollowFilter.MEETING) 24.dp else 72.dp, start = 16.dp, end = 16.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = if (filter == FollowFilter.MEETING || filter == FollowFilter.ACTION) 24.dp else 72.dp, start = 16.dp, end = 16.dp)
                 )
             }
         }
@@ -310,8 +325,8 @@ private fun FollowList(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             NotesBackButton(onClick = onBack)
-            if (filter == FollowFilter.MEETING) LiquidGlassSurface(shape = CircleShape, elevation = 5.dp, modifier = Modifier.size(45.dp).iosPressScale(pressedScale = 0.92f) { onAddMeeting(null) }) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = "جلسه‌ی تازه", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
+            if (filter == FollowFilter.MEETING || filter == FollowFilter.ACTION) LiquidGlassSurface(shape = CircleShape, elevation = 5.dp, modifier = Modifier.size(45.dp).iosPressScale(pressedScale = 0.92f) { if (filter == FollowFilter.MEETING) onAddMeeting(null) else onEditAction(ActionForm(null, ActionLane.MINE)) }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = if (filter == FollowFilter.MEETING) "جلسه‌ی تازه" else "اقدام تازه", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
             }
         }
     }
