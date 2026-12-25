@@ -11,6 +11,13 @@ import java.util.UUID
 
 object OkrCodec {
 
+    /** فصل جاری و سه فصل بعد. */
+    fun upcomingPeriods(now: Long): List<String> {
+        val today = PersianDate.fromMillis(now)
+        val start = today.year * 4 + (today.month - 1) / 3
+        return (start..start + 3).map { "${listOf("بهار", "تابستان", "پاییز", "زمستان")[it % 4]} ${PersianDate.toPersianDigits((it / 4).toString())}" }
+    }
+
     fun decode(json: String?): OkrData {
         if (json.isNullOrBlank()) return OkrData()
         return runCatching {

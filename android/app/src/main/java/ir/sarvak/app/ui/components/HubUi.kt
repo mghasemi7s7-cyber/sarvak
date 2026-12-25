@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -145,6 +146,23 @@ fun HubRow(
                 Spacer(Modifier.width(8.dp))
             }
             RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
+        }
+    }
+}
+
+/** ردیف شروع: چه کار و برای چه. فقط جایی که کاربر باید قدم بعدی را انتخاب کند. */
+@Composable
+fun HubActionRow(icon: ImageVector, label: String, hint: String, onClick: () -> Unit) {
+    val extra = LocalSarvakColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).iosPressClickable(pressColor = rowPressColor(), onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = extra.note, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 17.sp, lineHeight = 25.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(hint, fontSize = 13.5.sp, lineHeight = 20.sp, color = extra.mutedText)
         }
     }
 }

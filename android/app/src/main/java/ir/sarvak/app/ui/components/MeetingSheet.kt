@@ -5,16 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,19 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -75,7 +65,6 @@ import kotlinx.coroutines.launch
 data class MeetingDraft(val topic: String, val at: Long, val remind: Boolean, val sendSms: Boolean)
 
 /** انتخاب روز و ساعت جلسه. [initialAt] خالی یعنی جلسه‌ی تازه. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeetingSheet(
     initialAt: Long?,
@@ -100,72 +89,57 @@ fun MeetingSheet(
         at = Calendar.getInstance().apply { timeInMillis = at; set(field, value) }.timeInMillis
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = extra.groupedBg,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    SheetFrame(
+        title = "جلسه", action = "ثبت", enabled = !isPast, scroll = scroll, onDismiss = onDismiss,
+        onAction = { onConfirm(MeetingDraft(topic.trim(), at, remind, sendSms)) }
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.86f).dp).imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss) { Text("انصراف", fontSize = 16.sp, color = extra.mutedText) }
-                Text("جلسه", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                TextButton(enabled = !isPast, onClick = { onConfirm(MeetingDraft(topic.trim(), at, remind, sendSms)) }) {
-                    Text("ثبت", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (isPast) extra.mutedText.copy(alpha = 0.5f) else extra.noteText)
+        HubCard {
+            // تقویم شمسی مثل تقویم کاغذی از راست خوانده می‌شود
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                JalaliMonth(selected = at, today = now) { day ->
+                    val time = Calendar.getInstance().apply { timeInMillis = at }
+                    at = Calendar.getInstance().apply {
+                        timeInMillis = day
+                        set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY))
+                        set(Calendar.MINUTE, time.get(Calendar.MINUTE))
+                    }.timeInMillis
                 }
             }
-            Column(
-                Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HubCard {
-                    // تقویم شمسی مثل تقویم کاغذی از راست خوانده می‌شود
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        JalaliMonth(selected = at, today = now) { day ->
-                            val time = Calendar.getInstance().apply { timeInMillis = at }
-                            at = Calendar.getInstance().apply {
-                                timeInMillis = day
-                                set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY))
-                                set(Calendar.MINUTE, time.get(Calendar.MINUTE))
-                            }.timeInMillis
-                        }
-                    }
+        }
+        HubCard {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ساعت", fontSize = 17.sp, lineHeight = 24.sp)
+                    Text(
+                        if (isPast) "این زمان گذشته است" else Meeting.dayLabel(at),
+                        fontSize = 14.sp, color = if (isPast) extra.red else extra.mutedText
+                    )
                 }
-                HubCard {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("ساعت", fontSize = 17.sp, lineHeight = 24.sp)
-                            Text(
-                                if (isPast) "این زمان گذشته است" else Meeting.dayLabel(at),
-                                fontSize = 14.sp, color = if (isPast) extra.red else extra.mutedText
-                            )
-                        }
-                        val cal = Calendar.getInstance().apply { timeInMillis = at }
-                        // دقیقه فقط مضرب ۵ است، پس دقیقه‌ی ذخیره‌شده‌ی دیگر تا وقتی چرخ نچرخد دست نمی‌خورد
-                        TimeWheel("ساعت جلسه", 24, 1, cal.get(Calendar.HOUR_OF_DAY)) { setTime(Calendar.HOUR_OF_DAY, it) }
-                        Text(":", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        TimeWheel("دقیقه‌ی جلسه", 12, 5, cal.get(Calendar.MINUTE)) { setTime(Calendar.MINUTE, it) }
-                    }
-                }
-                HubCard {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                        if (topic.isEmpty()) Text("موضوع (اختیاری)", fontSize = 17.sp, lineHeight = 24.sp, color = extra.mutedText)
-                        BasicTextField(
-                            value = topic, onValueChange = { topic = it.replace('\n', ' ') }, maxLines = 2,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    InsetLine()
-                    SwitchLine("یادآوری یک ساعت قبل", remind) { remind = it }
-                    if (canSms) {
-                        InsetLine()
-                        SwitchLine("خبر دادن با پیامک", sendSms) { sendSms = it }
-                        if (sendSms) Text(
-                            Meeting.smsText(at, topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText,
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
-                        )
-                    }
-                }
+                val cal = Calendar.getInstance().apply { timeInMillis = at }
+                // دقیقه فقط مضرب ۵ است، پس دقیقه‌ی ذخیره‌شده‌ی دیگر تا وقتی چرخ نچرخد دست نمی‌خورد
+                TimeWheel("ساعت جلسه", 24, 1, cal.get(Calendar.HOUR_OF_DAY)) { setTime(Calendar.HOUR_OF_DAY, it) }
+                Text(":", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                TimeWheel("دقیقه‌ی جلسه", 12, 5, cal.get(Calendar.MINUTE)) { setTime(Calendar.MINUTE, it) }
+            }
+        }
+        HubCard {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
+                if (topic.isEmpty()) Text("موضوع (اختیاری)", fontSize = 17.sp, lineHeight = 24.sp, color = extra.mutedText)
+                BasicTextField(
+                    value = topic, onValueChange = { topic = it.replace('\n', ' ') }, maxLines = 2,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth()
+                )
+            }
+            InsetLine()
+            SwitchLine("یادآوری یک ساعت قبل", remind) { remind = it }
+            if (canSms) {
+                InsetLine()
+                SwitchLine("خبر دادن با پیامک", sendSms) { sendSms = it }
+                if (sendSms) Text(
+                    Meeting.smsText(at, topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                )
             }
         }
     }
@@ -230,7 +204,7 @@ private fun JalaliMonth(selected: Long, today: Long, onPick: (Long) -> Unit) {
                                     PersianDate.toPersianDigits(date.day.toString()), fontSize = 17.sp,
                                     fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
                                     color = when {
-                                        isSelected -> Color.White
+                                        isSelected -> onAccent()
                                         !enabled -> extra.mutedText.copy(alpha = 0.45f)
                                         isToday -> extra.noteText
                                         else -> MaterialTheme.colorScheme.onSurface

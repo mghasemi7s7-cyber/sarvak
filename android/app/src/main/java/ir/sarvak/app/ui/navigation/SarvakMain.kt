@@ -135,6 +135,7 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
+import ir.sarvak.app.ui.components.onAccent
 import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.util.Meeting
@@ -1338,10 +1339,11 @@ fun SarvakMain(
                 }
 
                 // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
-                LiquidGlassSurface(
+                // زرد پر فقط برای «اضافه کردن» است؛ همان رنگ و معنا در صفحه‌ی هر فرد
+                Surface(
+                    color = LocalSarvakColors.current.note,
                     shape = CircleShape,
-                    alphaLight = 0.99f, alphaDark = 0.98f,
-                    elevation = 12.dp,
+                    shadowElevation = 8.dp,
                     modifier = Modifier
                         .size(52.dp)
                         .iosPressScale(pressedScale = 0.92f) {
@@ -1357,7 +1359,7 @@ fun SarvakMain(
                         Icon(
                             imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else NotesGlyphs.Compose,
                             contentDescription = if (currentTab == MainTab.CONTACTS) "فرد جدید" else "یادداشت جدید",
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = onAccent(),
                             modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 24.dp)
                         )
                     }

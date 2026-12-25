@@ -6,6 +6,7 @@ import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.HubQuietHeader
 import ir.sarvak.app.ui.components.HubRecentRow
+import ir.sarvak.app.ui.components.HubActionRow
 import ir.sarvak.app.ui.components.HubRow
 import ir.sarvak.app.ui.components.rowPressColor
 import ir.sarvak.app.ui.components.rememberSwipeGroup
@@ -490,6 +491,14 @@ fun ContactsScreen(
                                 }
                             } else {
                                 // هدر بخش باز/بسته‌شونده «همه دسته‌ها» دقیقاً مشابه All Folders
+                                if (summaries.none { it.contact.tags != "نمونه" }) item(key = "first_person") {
+                                    HubCard {
+                                        HubActionRow(NotesGlyphs.People, "اولین نفر را اضافه کنید", "فقط اسمش کافی است", onAddContact)
+                                        HubDivider()
+                                        HubActionRow(Icons.Outlined.Contacts, "آوردن از مخاطبین گوشی", "همه را یک‌جا اضافه می‌کند", onImportPhoneContacts)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 item(key = "folders_hdr") {
                                     HubSectionHeader("همه دسته‌ها", foldersCollapsed) { foldersCollapsed = !foldersCollapsed }
                                 }

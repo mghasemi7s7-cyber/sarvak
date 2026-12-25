@@ -146,7 +146,6 @@ import ir.sarvak.app.ui.components.ImageLightboxDialog
 import ir.sarvak.app.ui.components.ImageNotePreview
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NoteQuickDialog
-import ir.sarvak.app.ui.components.OkrQuickDialog
 import ir.sarvak.app.ui.components.SmallBadge
 import ir.sarvak.app.ui.components.TypePill
 import ir.sarvak.app.ui.components.VoiceNoteBubble
@@ -172,6 +171,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.rememberModalBottomSheetState
+import ir.sarvak.app.ui.components.GoalSheet
+import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.HubActionRow
+import ir.sarvak.app.ui.components.HubDivider
+import ir.sarvak.app.ui.components.onAccent
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -278,6 +288,20 @@ fun TimelineScreen(
     val smsCount = remember(entries) { entries.count { it.sentViaSms && it.smsStatus != SmsStatus.CANCELLED } }
     val isEmployee = contact.category == ContactCategory.EMPLOYEE.key
 
+    val noteFocus = remember { FocusRequester() }
+    fun writeHere() { runCatching { noteFocus.requestFocus() }; keyboard?.show() }
+
+    fun createFor(f: TimelineFilter): (() -> Unit)? = when (f) {
+        TimelineFilter.NOTE -> ({ writeHere() })
+        TimelineFilter.ACTION -> ({ showActionDialog = true })
+        TimelineFilter.MEETING -> ({ showMeeting = true })
+        TimelineFilter.DEAL -> ({ showDealDialog = true })
+        TimelineFilter.FEEDBACK -> ({ showFeedbackDialog = true })
+        TimelineFilter.OKR -> ({ showOkrDialog = true })
+        TimelineFilter.MEDIA -> ({ showMediaSheet = true })
+        else -> null
+    }
+
     fun submitQuickNote() {
         val txt = compText.trim()
         if (txt.isEmpty()) return
@@ -337,9 +361,10 @@ fun TimelineScreen(
         out
     }
 
+    val needsNextStep = filter == TimelineFilter.ALL && entries.none { !it.isDone && (it.type == EntryType.ACTION || it.type == EntryType.OKR) }
     val listState = rememberLazyListState()
     LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
+        if (rows.isNotEmpty()) listState.animateScrollToItem(if (needsNextStep) rows.size else rows.lastIndex)
     }
 
     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
@@ -466,12 +491,23 @@ fun TimelineScreen(
 
             // لیست تایم‌لاین با فاصله‌گذاری سخاوتمندانه
             if (rows.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("هنوز موردی در این بخش ثبت نشده", color = extra.mutedText)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (filter == TimelineFilter.ALL) {
+                        Text("با ${contact.name} از کجا شروع کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text("یکی را انتخاب کنید", fontSize = 15.sp, color = extra.mutedText, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                        HubCard {
+                            HubActionRow(NotesGlyphs.Compose, "یک یادداشت بنویسید", "چیزی که باید یادتان بماند") { writeHere() }
+                            HubDivider()
+                            HubActionRow(Icons.Rounded.Checklist, "یک کار مشخص کنید", "کاری که باید برایش انجام دهید") { showActionDialog = true }
+                            HubDivider()
+                            HubActionRow(Icons.Rounded.CalendarMonth, "یک جلسه بگذارید", "با روز، ساعت و یادآوری") { showMeeting = true }
+                        }
+                    } else {
+                        Text("اینجا هنوز خالی است", fontSize = 17.sp, color = extra.mutedText, modifier = Modifier.padding(top = 60.dp))
+                        createFor(filter)?.let { create -> TextButton(onClick = create) { Text("افزودن ${filter.label}", fontSize = 17.sp, color = extra.noteText) } }
                     }
                 }
             } else {
@@ -538,6 +574,9 @@ fun TimelineScreen(
                             }
                         }
                     }
+                    if (needsNextStep) item(key = "next_step") {
+                        HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
+                    }
                 }
             }
 
@@ -561,41 +600,25 @@ fun TimelineScreen(
                     } else {
                         val monoFg = MaterialTheme.colorScheme.onSurface
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box {
-                                HeaderPillIcon(Icons.Rounded.Add, "افزودن", extra.note) { createMenuOpen = true }
-                                SarvakDropdownMenu(expanded = createMenuOpen, onDismissRequest = { createMenuOpen = false }) {
-                                    @Composable fun option(label: String, icon: ImageVector, open: () -> Unit) {
-                                        DropdownMenuItem(text = { Text(label, fontFamily = Vazirmatn) },
-                                            leadingIcon = { Icon(icon, null, Modifier.size(20.dp)) },
-                                            onClick = { createMenuOpen = false; keyboard?.hide(); open() })
-                                    }
-                                    option("جلسه", Icons.Rounded.CalendarMonth) { showMeeting = true }
-                                    option("اقدام جدید", Icons.Rounded.Checklist) { showActionDialog = true }
-                                    option("یادداشت کامل", Icons.Rounded.Description) { showNoteDialog = true }
-                                    option("عکس و دوربین", Icons.Rounded.CameraAlt) { showMediaSheet = true }
-                                    option("معامله", Icons.Rounded.Paid) { showDealDialog = true }
-                                    option("بازخورد", Icons.Rounded.RateReview) { showFeedbackDialog = true }
-                                    option("OKR", Icons.Rounded.TrackChanges) { showOkrDialog = true }
-                                    option(if (directSmsMode) "لغو حالت پیامک" else "ثبت همراه پیامک", Icons.Rounded.Sms) { directSmsMode = !directSmsMode }
-                                }
+                            Box(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).size(44.dp).clip(CircleShape).background(extra.note).iosPressScale { keyboard?.hide(); createMenuOpen = true }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = onAccent(), modifier = Modifier.size(27.dp))
                             }
                             Box(
                                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "یادداشت سریع...", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 BasicTextField(
                                     value = compText, onValueChange = { compText = it }, maxLines = 3,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                                     cursorBrush = SolidColor(extra.note),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().focusRequester(noteFocus)
                                 )
                             }
                             if (directSmsMode) HeaderPillIcon(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
                             if (compText.isNotBlank()) {
                                 HeaderPillIcon(Icons.Rounded.ArrowUpward, if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", if (directSmsMode) extra.sms else extra.note) { submitQuickNote() }
                             } else {
-                                HeaderPillIcon(Icons.Rounded.Checklist, "اقدام جدید", monoFg) { keyboard?.hide(); showActionDialog = true }
                                 HeaderPillIcon(Icons.Rounded.Mic, "ضبط صدا", monoFg) { onStartVoiceRecord() }
                             }
                         }
@@ -637,6 +660,37 @@ fun TimelineScreen(
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
                         TimelineContextRow("حذف", Icons.Rounded.Delete, extra.red, extra.red) { contextEntry = null; onDeleteEntry(target) }
                     }
+                }
+            }
+        }
+    }
+
+    if (createMenuOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { createMenuOpen = false }, containerColor = extra.groupedBg,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                Text("چه چیزی اضافه کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
+                @Composable fun option(icon: ImageVector, label: String, hint: String, open: () -> Unit) = HubActionRow(icon, label, hint) { createMenuOpen = false; open() }
+                HubCard {
+                    option(NotesGlyphs.Compose, "یادداشت", "چیزی که باید یادتان بماند") { showNoteDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.Checklist, "اقدام", "کاری که باید انجام شود") { showActionDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.CalendarMonth, "جلسه", "روز و ساعت، با یادآوری") { showMeeting = true }
+                    HubDivider()
+                    option(Icons.Rounded.Paid, "معامله", "پولی که گرفتید یا دادید") { showDealDialog = true }
+                }
+                Spacer(Modifier.height(14.dp))
+                HubCard {
+                    option(Icons.Rounded.TrackChanges, "OKR", "هدف سه‌ماهه و نشانه‌های رسیدن به آن") { showOkrDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.RateReview, "بازخورد", "نظر شما درباره‌ی کار این فرد") { showFeedbackDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.CameraAlt, "عکس", "از دوربین یا گالری") { showMediaSheet = true }
+                    HubDivider()
+                    option(Icons.Rounded.Sms, if (directSmsMode) "لغو حالت پیامک" else "پیامک", "متن را بفرستید و همین‌جا نگه دارید") { directSmsMode = !directSmsMode; if (directSmsMode) writeHere() }
                 }
             }
         }
@@ -717,8 +771,9 @@ fun TimelineScreen(
         )
     }
     if (showOkrDialog) {
-        OkrQuickDialog(
-            title = "OKR جدید · ${contact.name}",
+        GoalSheet(
+            title = "هدف ${contact.name}",
+            isNew = true,
             initialObjective = compText,
             onDismiss = { showOkrDialog = false },
             onConfirm = { obj, okrData, remAt ->
@@ -752,8 +807,9 @@ fun TimelineScreen(
     }
 
     editingOkrEntry?.let { target ->
-        OkrQuickDialog(
-            title = "ویرایش OKR",
+        GoalSheet(
+            title = "ویرایش هدف",
+            isNew = false,
             initialObjective = target.content,
             initialData = OkrCodec.decode(target.subtasksJson),
             initialReminderAt = target.reminderAt,
