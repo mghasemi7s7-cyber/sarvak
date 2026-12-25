@@ -1960,7 +1960,9 @@ private fun BatchDockButton(
 }
 
 private fun bucketLabelForDate(millis: Long): String {
-    val diffDays = ((System.currentTimeMillis() - millis) / 86_400_000L).coerceAtLeast(0L)
+    // روز تقویمی، نه ۲۴ ساعت: یادداشت دیشب «دیروز» است
+    fun day(t: Long) = Math.floorDiv(t + java.util.TimeZone.getDefault().getOffset(t), 86_400_000L)
+    val diffDays = (day(System.currentTimeMillis()) - day(millis)).coerceAtLeast(0L)
     return when {
         diffDays == 0L -> "امروز"
         diffDays == 1L -> "دیروز"
