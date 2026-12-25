@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,7 +25,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,6 +156,7 @@ fun SarvakMain(
     val extra = LocalSarvakColors.current
 
     var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
+    var notesSelectionMode by remember { mutableStateOf(false) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -649,6 +654,7 @@ fun SarvakMain(
 
     val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
 
+    val rtlNavigation = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     LiquidGlassBackdrop {
         Box(modifier = Modifier.fillMaxSize()) {
             // محتوای اصلی ۴ تب با پارالاکس واقعی iOS (-28% translationX + scrim 0.08)
@@ -656,13 +662,13 @@ fun SarvakMain(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = -0.28f * size.width * maxOverlayProgress
+                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * maxOverlayProgress
                     }
                     .statusBarsPadding()
             ) {
                 AnimatedContent(
                     targetState = currentTab,
-                    transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(120)) },
+                    transitionSpec = { fadeIn(tween(130, delayMillis = 85)) togetherWith fadeOut(tween(95)) },
                     label = "mainTabs"
                 ) { tab ->
                     when (tab) {
@@ -683,6 +689,8 @@ fun SarvakMain(
                                 repository.prefs.notesSortOrder = it
                             },
                             onOpenNote = { openNoteEditor(it) },
+                            navigationEnabled = currentTab == MainTab.NOTES && !isShowingNoteEditor && !isShowingTimeline,
+                            onSelectionModeChange = { notesSelectionMode = it },
                             onNewNote = { fUuid -> createNewStandaloneNote(fUuid) },
                             onCreateFolder = { name, color ->
                                 scope.launch {
@@ -690,9 +698,9 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onRenameFolder = { uuid, newName ->
+                            onEditFolder = { uuid, newName, colorIndex ->
                                 scope.launch {
-                                    repository.renameFolder(uuid, newName)
+                                    repository.renameFolder(uuid, newName, colorIndex)
                                     reloadAll()
                                 }
                             },
@@ -809,6 +817,7 @@ fun SarvakMain(
                         )
 
                         MainTab.CONTACTS -> ContactsScreen(
+                            navigationEnabled = currentTab == MainTab.CONTACTS && !isShowingTimeline && !isShowingNoteEditor,
                             summaries = summaries,
                             stats = stats,
                             customCategories = customCategories,
@@ -1103,6 +1112,23 @@ fun SarvakMain(
                 }
             }
 
+            // Keep scrolling text clear of the floating controls and gesture inset.
+            if (!(currentTab == MainTab.NOTES && notesSelectionMode)) {
+            val dockBase = extra.groupedBg
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to dockBase.copy(alpha = 0f),
+                            0.32f to dockBase.copy(alpha = 0.96f),
+                            1f to dockBase
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .height(108.dp)
+            )
+
             // کشوی شناور پایین (Liquid Glass) در همه تب‌ها برای دسترسی سریع بین مخاطبان و یادداشت‌ها
             Row(
                 modifier = Modifier
@@ -1115,6 +1141,7 @@ fun SarvakMain(
             ) {
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(999.dp),
+                    alphaLight = 0.99f, alphaDark = 0.98f,
                     elevation = 12.dp,
                     modifier = Modifier.weight(1f).height(60.dp)
                 ) {
@@ -1126,14 +1153,14 @@ fun SarvakMain(
                             .padding(horizontal = 5.dp, vertical = 5.dp)
                     ) {
                         val tabWidth = maxWidth / tabs.size
-                        val indicatorX by animateDpAsState(
+                        val indicatorX = animateDpAsState(
                             targetValue = tabWidth * selectedIdx,
                             animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
                             label = "bottomTabPillSlide"
                         )
                         Box(
                             modifier = Modifier
-                                .offset(x = indicatorX)
+                                .offset { androidx.compose.ui.unit.IntOffset(indicatorX.value.roundToPx(), 0) }
                                 .width(tabWidth)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(999.dp))
@@ -1145,15 +1172,16 @@ fun SarvakMain(
                         ) {
                             tabs.forEach { tab ->
                                 val selected = currentTab == tab
+                                val tabInk by animateColorAsState(
+                                    targetValue = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                    animationSpec = tween(170), label = "tabInk"
+                                )
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
+                                    .iosPressScale(pressedScale = 0.95f) {
                                             if (currentTab != tab) {
                                                 keyboard?.hide()
                                                 currentTab = tab
@@ -1168,7 +1196,7 @@ fun SarvakMain(
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = tab.label,
-                                        tint = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        tint = tabInk,
                                         modifier = Modifier.size(21.dp)
                                     )
                                     Spacer(Modifier.height(2.dp))
@@ -1176,7 +1204,7 @@ fun SarvakMain(
                                         text = tab.label,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                        color = tabInk,
                                         maxLines = 1
                                     )
                                 }
@@ -1188,6 +1216,7 @@ fun SarvakMain(
                 // دکمه دایره‌ای شناور شیشه‌ای ایجاد سریع (52dp × 52dp)
                 LiquidGlassSurface(
                     shape = CircleShape,
+                    alphaLight = 0.99f, alphaDark = 0.98f,
                     elevation = 12.dp,
                     modifier = Modifier
                         .size(52.dp)
@@ -1209,6 +1238,8 @@ fun SarvakMain(
                         )
                     }
                 }
+            }
+
             }
 
             // لایه سایه ملایم پارالاکس روی صفحه زیرین (rgba(0,0,0,0.08))

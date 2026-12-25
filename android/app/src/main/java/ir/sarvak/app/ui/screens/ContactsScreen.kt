@@ -2,6 +2,9 @@ package ir.sarvak.app.ui.screens
 
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,6 +92,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -115,6 +119,7 @@ import ir.sarvak.app.ui.components.NewCategoryDialog
 import ir.sarvak.app.ui.components.QuickCategoryPickerDialog
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
+import ir.sarvak.app.ui.components.collapseTitle
 import ir.sarvak.app.ui.components.resolveCategoryColor
 import ir.sarvak.app.ui.components.resolveCategoryLabel
 import ir.sarvak.app.ui.theme.LocalSarvakColors
@@ -200,6 +205,7 @@ fun ContactsScreen(
     onImportPhoneContacts: () -> Unit,
     onOpenAppleImport: () -> Unit,
     onOpenCloudSheet: () -> Unit = {},
+    navigationEnabled: Boolean = true,
     onSyncNow: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
@@ -216,13 +222,14 @@ fun ContactsScreen(
     var editingCustomCategory by remember { mutableStateOf<CustomContactCategory?>(null) }
     var moveContactTarget by remember { mutableStateOf<ContactSummary?>(null) }
     var peekContact by remember { mutableStateOf<ContactSummary?>(null) }
+    var categoryAnchor by remember { mutableStateOf<Rect?>(null) }
     var peekCategory by remember { mutableStateOf<FolderRowItem?>(null) }
     val density = LocalDensity.current
     val imeOpen = WindowInsets.ime.getBottom(density) > 0
     val hubListState = remember(savedScrollStates) { savedScrollStates.getOrPut("__hub__") { LazyListState() } }
 
     if (activePage != null) {
-        BackHandler {
+        BackHandler(enabled = navigationEnabled) {
             activePage = null
             pageQuery = ""
         }
@@ -324,16 +331,9 @@ fun ContactsScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
         AnimatedContent(
+            modifier = Modifier.clipToBounds(),
             targetState = activePage,
-            transitionSpec = {
-                if (targetState != null) {
-                    (slideInHorizontally(IosMotion.PushSpringIntOffset) { -it / 2 } + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeOut(tween(140)))
-                } else {
-                    (slideInHorizontally(IosMotion.PushSpringIntOffset) { it / 4 } + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(IosMotion.PushSpringIntOffset) { -it / 2 } + fadeOut(tween(140)))
-                }
-            },
+            transitionSpec = { notesPush(back = targetState == null) },
             label = "contactsSubNav"
         ) { currentPage ->
             if (currentPage == null) {
@@ -341,7 +341,7 @@ fun ContactsScreen(
                 // صفحه اصلی فوق‌مینیمال مشابه Apple Notes iOS 26 (Folders View)
                 // تمرکز ۱۰۰٪ روی پوشه‌های دسته‌بندی مخاطبین
                 // ===============================================================
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
                     // نوار شناور بالا: فقط دکمه‌های تمیز و شیشه‌ای مشابه مرجع
                     Row(
                         modifier = Modifier
@@ -397,11 +397,11 @@ fun ContactsScreen(
                                 shape = RoundedCornerShape(999.dp),
                                 elevation = 5.dp,
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(44.dp)
                                     .iosPressScale(pressedScale = 0.94f) { editingCategories = !editingCategories }
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    modifier = Modifier.height(44.dp).padding(horizontal = 18.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -436,7 +436,7 @@ fun ContactsScreen(
                         ) {
                             // تیتر بزرگ و تمیز سروک
                             item(key = "large_title") {
-                                Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                                Column(modifier = Modifier.collapseTitle(hubListState).padding(horizontal = 4.dp, vertical = 4.dp)) {
                                     Text(
                                         text = "سروک",
                                         style = MaterialTheme.typography.displaySmall,
@@ -545,7 +545,7 @@ fun ContactsScreen(
                                                         onDelete = {
                                                             item.customKey?.let { onDeleteCustomCategory(it) }
                                                         },
-                                                        onLongClick = { peekCategory = item },
+                                                        onLongClick = { bounds -> categoryAnchor = bounds; peekCategory = item },
                                                         onClick = {
                                                             if (editingCategories && item.customKey != null) {
                                                                 openEditCategory(item.customKey, item.title)
@@ -676,7 +676,7 @@ fun ContactsScreen(
                     is ContactSubPage.Category -> resolveCategoryColor(currentPage.key, customCategories)
                     else -> yellow
                 }
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -887,133 +887,111 @@ fun ContactsScreen(
         }
 
         // منوی لمس طولانی شیشه‌ای برای مخاطبان (دقیقاً مشابه شیشه و سایه مرجع iOS 26)
-        peekContact?.let { target ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.18f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { peekContact = null },
-                contentAlignment = Alignment.Center
+        ContextLayer(peekContact, null, dismiss = { peekContact = null }) { target ->
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(26.dp),
+                elevation = 20.dp,
+                alphaLight = 0.95f,
+                alphaDark = 0.90f,
+                modifier = Modifier.width(256.dp)
             ) {
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(26.dp),
-                    elevation = 20.dp,
-                    alphaLight = 0.95f,
-                    alphaDark = 0.90f,
-                    modifier = Modifier.width(256.dp)
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ContactAvatar(name = target.contact.name, colorIndex = target.contact.avatarColor, size = 34.dp, photoUri = target.contact.avatarUri)
-                            Text(
-                                text = target.contact.name,
-                                fontFamily = Vazirmatn,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = monoInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                        ContactsMenuRow("باز کردن صفحه مخاطب", NotesGlyphs.People, monoInk) {
-                            peekContact = null
-                            onOpenContact(target.contact.uuid)
-                        }
-                        ContactsMenuRow("انتقال به دسته...", NotesGlyphs.Folder, monoInk) {
-                            peekContact = null
-                            moveContactTarget = target
-                        }
-                        ContactsMenuRow(
-                            if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب",
-                            Icons.Outlined.PushPin,
-                            monoInk
-                        ) {
-                            peekContact = null
-                            onTogglePinContact(target.contact.uuid)
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .iosPressClickable {
-                                    peekContact = null
-                                    onDeleteContact(target.contact.uuid)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
-                            Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
-                        }
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ContactAvatar(name = target.contact.name, colorIndex = target.contact.avatarColor, size = 34.dp, photoUri = target.contact.avatarUri)
+                        Text(
+                            text = target.contact.name,
+                            fontFamily = Vazirmatn,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = monoInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
+                    ContactsMenuRow("باز کردن صفحه مخاطب", NotesGlyphs.People, monoInk) {
+                        peekContact = null
+                        onOpenContact(target.contact.uuid)
+                    }
+                    ContactsMenuRow("انتقال به دسته...", NotesGlyphs.Folder, monoInk) {
+                        peekContact = null
+                        moveContactTarget = target
+                    }
+                    ContactsMenuRow(
+                        if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب",
+                        Icons.Outlined.PushPin,
+                        monoInk
+                    ) {
+                        peekContact = null
+                        onTogglePinContact(target.contact.uuid)
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .iosPressClickable {
+                                peekContact = null
+                                onDeleteContact(target.contact.uuid)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
+                        Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
                     }
                 }
             }
         }
 
         // منوی لمس طولانی شیشه‌ای برای پوشه‌های دسته‌بندی
-        peekCategory?.let { cat ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.18f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { peekCategory = null },
-                contentAlignment = Alignment.Center
+        ContextLayer(peekCategory, categoryAnchor, dismiss = { peekCategory = null }) { cat ->
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(26.dp),
+                elevation = 20.dp,
+                alphaLight = 0.95f,
+                alphaDark = 0.90f,
+                modifier = Modifier.width(244.dp)
             ) {
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(26.dp),
-                    elevation = 20.dp,
-                    alphaLight = 0.95f,
-                    alphaDark = 0.90f,
-                    modifier = Modifier.width(244.dp)
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                        Text(
-                            text = cat.title,
-                            fontFamily = Vazirmatn,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = monoInk,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                        ContactsMenuRow("باز کردن دسته", NotesGlyphs.Folder, monoInk) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Text(
+                        text = cat.title,
+                        fontFamily = Vazirmatn,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = monoInk,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
+                    ContactsMenuRow("باز کردن دسته", NotesGlyphs.Folder, monoInk) {
+                        peekCategory = null
+                        pageQuery = ""
+                        activePage = cat.page ?: ContactSubPage.All
+                    }
+                    if (cat.customKey != null) {
+                        ContactsMenuRow("ویرایش نام دسته", NotesGlyphs.Compose, monoInk) {
                             peekCategory = null
-                            pageQuery = ""
-                            activePage = cat.page ?: ContactSubPage.All
+                            openEditCategory(cat.customKey, cat.title)
                         }
-                        if (cat.customKey != null) {
-                            ContactsMenuRow("ویرایش نام دسته", NotesGlyphs.Compose, monoInk) {
-                                peekCategory = null
-                                openEditCategory(cat.customKey, cat.title)
-                            }
-                            if (cat.isCustom) {
-                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .iosPressClickable {
-                                            peekCategory = null
-                                            onDeleteCustomCategory(cat.customKey)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
-                                    Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
-                                }
+                        if (cat.isCustom) {
+                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .iosPressClickable {
+                                        peekCategory = null
+                                        onDeleteCustomCategory(cat.customKey)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("حذف دسته", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
+                                Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
                             }
                         }
                     }
@@ -1076,15 +1054,17 @@ private fun MinimalAppleFolderRow(
     showDelete: Boolean = false,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
-    onLongClick: (() -> Unit)? = null,
+    onLongClick: ((Rect?) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
+    val bounds = remember { arrayOfNulls<Rect>(1) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .iosPressClickable(onLongClick = onLongClick, onClick = onClick)
+            .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
+            .iosPressClickable(onLongClick = onLongClick?.let { action -> { action(bounds[0]) } }, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1173,8 +1153,8 @@ fun AppleGlassSearchBar(
     LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
         elevation = 6.dp,
-        alphaLight = 0.90f,
-        alphaDark = 0.86f,
+        alphaLight = 0.985f,
+        alphaDark = 0.97f,
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)

@@ -62,11 +62,11 @@ class SarvakRepository(private val context: Context) {
         folder
     }
 
-    suspend fun renameFolder(uuid: String, newName: String) = withContext(Dispatchers.IO) {
+    suspend fun renameFolder(uuid: String, newName: String, colorIndex: Int? = null) = withContext(Dispatchers.IO) {
         val existing = db.getFolderByUuid(uuid) ?: return@withContext
         val cleaned = newName.trim()
         if (cleaned.isEmpty()) return@withContext
-        db.upsertFolder(existing.copy(name = cleaned, updatedAt = System.currentTimeMillis(), needsSync = true))
+        db.upsertFolder(existing.copy(name = cleaned, colorIndex = colorIndex ?: existing.colorIndex, updatedAt = System.currentTimeMillis(), needsSync = true))
     }
 
     suspend fun deleteFolder(uuid: String) = withContext(Dispatchers.IO) {

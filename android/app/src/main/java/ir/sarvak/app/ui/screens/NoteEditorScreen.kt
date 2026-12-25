@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -257,7 +258,11 @@ fun NoteEditorScreen(
     val focusRequesters = remember(entry.uuid) { mutableMapOf<String, FocusRequester>() }
 
     // Reading Mode <-> Active Editing Mode Morph
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val keyboardInsets = WindowInsets.ime
+    val systemBarsBottom = WindowInsets.navigationBars
+    val imeVisible = androidx.compose.runtime.remember(keyboardInsets, density) {
+        androidx.compose.runtime.derivedStateOf { keyboardInsets.getBottom(density) > 0 }
+    }.value
     val isBrandNewEntry = remember(entry.uuid) {
         entry.title.isBlank() && entry.content.isBlank() && entry.mediaUuid == null && entry.richJson.isNullOrBlank()
     }
@@ -1234,13 +1239,19 @@ fun NoteEditorScreen(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .offset {
+                    // Tighten the gap using the same frame as the IME inset.
+                    val rise = keyboardInsets.getBottom(this) - systemBarsBottom.getBottom(this)
+                    val progress = (rise / 160.dp.toPx()).coerceIn(0f, 1f)
+                    androidx.compose.ui.unit.IntOffset(0, (6.dp.toPx() * progress).toInt())
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             AnimatedContent(
                 targetState = isEditingMode,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.92f)) togetherWith
-                        (fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.94f))
+                    (fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.92f, stiffness = 520f), initialScale = 0.97f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f))) togetherWith
+                        (fadeOut(tween(130)) + scaleOut(tween(120), targetScale = 0.98f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)))
                 },
                 label = "editorBottomDockMorph"
             ) { editing ->
@@ -2029,13 +2040,9 @@ private fun ToolbarTextGlyphBtn(
     Box(
         modifier = Modifier
             .size(40.dp)
+            .iosPressScale(pressedScale = 0.90f, onClick = onClick)
             .clip(CircleShape)
-            .background(accent.copy(alpha = bgAlpha))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
+            .background(accent.copy(alpha = bgAlpha)),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -2067,13 +2074,9 @@ private fun ToolbarIconBtn(
     Box(
         modifier = Modifier
             .size(40.dp)
+            .iosPressScale(pressedScale = 0.90f, onClick = onClick)
             .clip(CircleShape)
-            .background(accent.copy(alpha = bgAlpha))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
+            .background(accent.copy(alpha = bgAlpha)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
