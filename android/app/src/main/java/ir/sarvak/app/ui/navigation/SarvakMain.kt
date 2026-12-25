@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.navigation
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -183,6 +184,7 @@ fun SarvakMain(
     var customCategories by remember { mutableStateOf(repository.prefs.customContactCategories) }
     var hasPin by remember { mutableStateOf(repository.prefs.hasPin) }
     var biometricEnabled by remember { mutableStateOf(repository.prefs.biometricEnabled) }
+    var notesListOpen by remember { mutableStateOf(false) }
     var timelineProgress by remember { mutableFloatStateOf(0f) }
     var editorProgress by remember { mutableFloatStateOf(0f) }
 
@@ -742,6 +744,7 @@ fun SarvakMain(
                             navigationEnabled = currentTab == MainTab.NOTES && !isShowingNoteEditor && !isShowingTimeline,
                             onSelectionModeChange = { notesSelectionMode = it },
                             onNewNote = { fUuid -> createNewStandaloneNote(fUuid) },
+                            onListPageChange = { notesListOpen = it },
                             onCreateFolder = { name, color ->
                                 scope.launch {
                                     repository.saveFolder(name, color)
@@ -1186,7 +1189,8 @@ fun SarvakMain(
             }
 
             // Keep scrolling text clear of the floating controls and gesture inset.
-            if (!(currentTab == MainTab.NOTES && notesSelectionMode)) {
+            // مثل Notes اپل: داخل فهرست یادداشت‌ها فقط جستجو و نوشتن پایین است
+            if (!(currentTab == MainTab.NOTES && (notesSelectionMode || notesListOpen))) {
             val dockBase = extra.groupedBg
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -1456,6 +1460,8 @@ fun SarvakMain(
                 onProgressChange = { editorProgress = it }
             ) { requestClose ->
                 val ed = activeNote ?: lastDisplayedNote ?: return@CupertinoParallaxOverlay
+                // صفحه‌ی نوشتن کامل راست‌به‌چپ است؛ بقیه‌ی برنامه چپ‌به‌راست
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
                 NoteEditorScreen(
                     entry = ed,
                     folders = folders,
@@ -1527,6 +1533,7 @@ fun SarvakMain(
                     onStopVoiceAndSave = { stopVoiceSave() },
                     onCancelVoiceRecord = { isRecordingVoice = false; scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() } }
                 )
+                }
             }
         }
     }
