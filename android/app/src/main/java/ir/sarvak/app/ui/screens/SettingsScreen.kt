@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material3.SwitchDefaults
 import ir.sarvak.app.BuildConfig
 import ir.sarvak.app.ui.components.SarvakMenuSurface
 import ir.sarvak.app.ui.components.RowChevron
@@ -339,7 +340,7 @@ fun SettingsScreen(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("همگام‌سازی خودکار", fontFamily = Vazirmatn, fontSize = 14.sp)
-                            Switch(checked = autoSync, onCheckedChange = onAutoSyncChange)
+                            Switch(checked = autoSync, onCheckedChange = onAutoSyncChange, colors = SwitchDefaults.colors(checkedTrackColor = extra.note))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
@@ -634,7 +635,7 @@ private fun IosSettingsSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = SwitchDefaults.colors(checkedTrackColor = LocalSarvakColors.current.note))
     }
 }
 

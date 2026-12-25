@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.navigation
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.withFrameNanos
@@ -691,13 +693,16 @@ fun SarvakMain(
         }
         isRecordingVoice = false
         activeNote = null
-        scope.launch { reloadAll() }
+        // بازخوانی فهرست بعد از پایان حرکت، تا انیمیشن برگشت گیر نکند
+        scope.launch { delay(450); reloadAll() }
     }
 
     if (isShowingNoteEditor) BackHandler { closeNoteEditor() }
     else if (isShowingTimeline) BackHandler { closeTimeline() }
 
-    val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
+    // فقط هنگام رسم خوانده می‌شود تا انیمیشن روان بماند
+    fun overlayProgress() = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
+    val overlayShown by remember { derivedStateOf { overlayProgress() > 0.005f } }
 
     val rtlNavigation = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     LiquidGlassBackdrop {
@@ -707,7 +712,7 @@ fun SarvakMain(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * maxOverlayProgress
+                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * overlayProgress()
                     }
                     .statusBarsPadding()
             ) {
@@ -1281,11 +1286,11 @@ fun SarvakMain(
             }
 
             // لایه سایه ملایم پارالاکس روی صفحه زیرین (rgba(0,0,0,0.08))
-            if (maxOverlayProgress > 0.005f) {
+            if (overlayShown) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.08f * maxOverlayProgress))
+                        .drawBehind { drawRect(Color.Black.copy(alpha = 0.08f * overlayProgress())) }
                 )
             }
 
@@ -1440,6 +1445,7 @@ fun SarvakMain(
                             scope.launch {
                                 val saved = repository.saveFullEntry(updated)
                                 if (activeNote?.uuid == saved.uuid) activeNote = saved
+                                if (activeNote == null) delay(450)
                                 reloadAll()
                             }
                         }

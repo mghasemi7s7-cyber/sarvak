@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -156,12 +158,16 @@ fun CupertinoParallaxOverlay(
     var keepMounted by remember { mutableStateOf(visible) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val slideProgress = remember { Animatable(if (visible) 0f else 1f) }
-    val travel = tween<Float>(285, easing = IosMotion.CupertinoEasing)
+    // فنر بدون پرش مثل ناوبری iOS: شروع سریع و توقف نرم
+    val travel = spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.001f)
 
     LaunchedEffect(visible) {
         if (visible) {
             keepMounted = true
             dragFraction = null
+            // صبر تا صفحه‌ی تازه ساخته شود؛ وگرنه فریم سنگین اول، ابتدای حرکت را می‌خورد
+            withFrameNanos { }
+            withFrameNanos { }
             slideProgress.animateTo(0f, travel)
         } else if (keepMounted) {
             dragFraction?.let { slideProgress.snapTo(it) }
@@ -171,8 +177,12 @@ fun CupertinoParallaxOverlay(
         }
     }
 
-    val progress = (dragFraction ?: slideProgress.value).coerceIn(0f, 1f)
-    LaunchedEffect(progress) { onProgressChange(1f - progress) }
+    // مقدار حرکت در composition خوانده نمی‌شود تا هر فریم کل صفحه دوباره ساخته نشود
+    val progressChanged by androidx.compose.runtime.rememberUpdatedState(onProgressChange)
+    LaunchedEffect(Unit) {
+        snapshotFlow { (dragFraction ?: slideProgress.value).coerceIn(0f, 1f) }
+            .collect { progressChanged(1f - it) }
+    }
 
     if (!keepMounted && !visible) return
 
