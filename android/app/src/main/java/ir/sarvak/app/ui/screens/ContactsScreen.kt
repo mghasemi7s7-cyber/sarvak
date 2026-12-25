@@ -1288,8 +1288,8 @@ private fun LazyGroupedContactRow(
     }
 }
 
-private fun friendlyPreview(last: EntryEntity?, company: String, phone: String): String {
-    if (last == null) return listOf(company, phone).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "بدون یادداشت" }
+private fun friendlyPreview(last: EntryEntity?, company: String): String {
+    if (last == null) return company.ifBlank { "بدون یادداشت" }
     if (last.isLocked) return "یادداشت قفل‌شده"
     if (last.mediaType == "audio") return "پیام صوتی · ${MediaUtils.formatDuration(last.mediaDurationMs)}"
     val rawFirst = last.content.lineSequence().firstOrNull().orEmpty().trim()
@@ -1308,8 +1308,7 @@ private fun AppleContactListRow(
     val extra = LocalSarvakColors.current
     val c = summary.contact
     val last = summary.lastEntry
-    val preview = remember(last, c.company, c.phone) { friendlyPreview(last, c.company, c.phone) }
-    val previewLooksLikePhone = last == null && c.company.isBlank() && c.phone.isNotBlank()
+    val preview = remember(last, c.company) { friendlyPreview(last, c.company) }
 
     Row(
         modifier = Modifier
@@ -1330,7 +1329,7 @@ private fun AppleContactListRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     preview, fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = if (previewLooksLikePhone) TextDirection.Ltr else TextDirection.Rtl),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                     modifier = Modifier.weight(1f)
                 )
                 if (c.category.isNotBlank()) {
@@ -1351,7 +1350,7 @@ private fun AppleGalleryCard(summary: ContactSummary, onClick: () -> Unit, modif
     val extra = LocalSarvakColors.current
     val c = summary.contact
     val last = summary.lastEntry
-    val preview = remember(last, c.summaryNote) { if (last != null) friendlyPreview(last, c.company, c.phone) else c.summaryNote.ifBlank { "بدون یادداشت" } }
+    val preview = remember(last, c.summaryNote) { if (last != null) friendlyPreview(last, c.company) else c.summaryNote.ifBlank { "بدون یادداشت" } }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             modifier = Modifier.fillMaxWidth().height(136.dp).iosPressScale(pressedScale = 0.96f, onClick = onClick),
@@ -1369,6 +1368,6 @@ private fun AppleGalleryCard(summary: ContactSummary, onClick: () -> Unit, modif
         }
         Spacer(Modifier.height(6.dp))
         Text(c.name, fontFamily = Vazirmatn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (last != null) PersianDate.formatShortDate(last.createdAt) else c.phone, fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText, style = MaterialTheme.typography.labelSmall.copy(textDirection = if (last == null && c.phone.isNotBlank()) TextDirection.Ltr else TextDirection.Rtl), maxLines = 1)
+        Text(if (last != null) PersianDate.formatShortDate(last.createdAt) else "", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText, style = MaterialTheme.typography.labelSmall.copy(textDirection = if (last == null && c.phone.isNotBlank()) TextDirection.Ltr else TextDirection.Rtl), maxLines = 1)
     }
 }

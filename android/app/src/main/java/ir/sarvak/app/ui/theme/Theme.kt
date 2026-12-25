@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.theme
 
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -218,13 +220,26 @@ fun SarvakTheme(
         ThemeMode.DARK -> true
     }
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        // چینش مثل Notes اپل چپ‌به‌راست است؛ متن فارسی داخل آن طبیعی خوانده می‌شود
+        LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalSarvakColors provides if (isDark) DarkExtra else LightExtra
     ) {
         MaterialTheme(
             colorScheme = if (isDark) DarkScheme else LightScheme,
-            typography = SarvakTypography,
+            typography = SarvakTypography.startingLeft(),
             content = content
         )
     }
+}
+
+private fun Typography.startingLeft(): Typography {
+    // جهت خواندن از خود متن گرفته می‌شود تا جمله‌های فارسی عددی به‌هم نریزند
+    fun TextStyle.left() = copy(textAlign = TextAlign.Left, textDirection = TextDirection.ContentOrRtl)
+    return Typography(
+        displayLarge.left(), displayMedium.left(), displaySmall.left(),
+        headlineLarge.left(), headlineMedium.left(), headlineSmall.left(),
+        titleLarge.left(), titleMedium.left(), titleSmall.left(),
+        bodyLarge.left(), bodyMedium.left(), bodySmall.left(),
+        labelLarge.left(), labelMedium.left(), labelSmall.left()
+    )
 }

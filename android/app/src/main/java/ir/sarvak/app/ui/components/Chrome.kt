@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 
-/** دکمه‌ی بازگشت: در همه‌ی صفحه‌ها بالا سمت راست و رو به راست. */
+/** دکمه‌ی بازگشت: مثل iOS بالا سمت چپ و رو به چپ. */
 @Composable
 fun NotesBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     LiquidGlassSurface(
@@ -34,15 +34,15 @@ fun NotesBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier.size(44.dp).iosPressScale(pressedScale = 0.92f, onClick = onClick)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(NotesGlyphs.Right, contentDescription = "بازگشت", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+            Icon(NotesGlyphs.Left, contentDescription = "بازگشت", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
         }
     }
 }
 
-/** فلش ورود به ردیف: همیشه رو به چپ. */
+/** فلش ورود به ردیف: رو به راست. */
 @Composable
 fun RowChevron(modifier: Modifier = Modifier, tint: Color = Color(0xFFC7C7CC), size: Dp = 14.dp) {
-    Icon(NotesGlyphs.Left, contentDescription = null, tint = tint, modifier = modifier.size(size))
+    Icon(NotesGlyphs.Right, contentDescription = null, tint = tint, modifier = modifier.size(size))
 }
 
 /** زمینه‌ی مشترک همه‌ی منوها: کاملاً مات تا متن زیرین دیده نشود. */

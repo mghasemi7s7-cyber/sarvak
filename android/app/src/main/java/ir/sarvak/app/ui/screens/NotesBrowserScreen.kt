@@ -437,7 +437,7 @@ fun NotesBrowserScreen(
                                 }
                             } else {
                                 GlassCircleIconBtn(
-                                    icon = NotesGlyphs.Right,
+                                    icon = NotesGlyphs.Left,
                                     contentDescription = "پوشه‌ها",
                                     onClick = { query = ""; showFoldersHub = true }
                                 )

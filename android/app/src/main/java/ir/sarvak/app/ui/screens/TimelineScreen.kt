@@ -370,11 +370,9 @@ fun TimelineScreen(
                                 )
 
                             }
-                            val sub = listOf(contact.company, contact.phone).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (sub.isNotBlank()) {
+                            if (contact.company.isNotBlank()) {
                                 Text(
-                                    text = sub, fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText,
-                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = if (contact.company.isBlank()) TextDirection.Ltr else TextDirection.Rtl),
+                                    text = contact.company, fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
