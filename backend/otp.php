@@ -41,15 +41,19 @@ function sarvak_otp_schema(PDO $pdo, bool $isSqlite): void {
 
 /** در صورت موفقیت null و در غیر این صورت علت خطا را (بدون کلید و کد) برمی‌گرداند. */
 function sarvak_send_sms_code(array $cfg, string $phone, string $code): ?string {
-    $url = rtrim((string)($cfg['base_url'] ?? 'https://edge.ippanel.com/v1/api'), '/') . '/send';
+    // وب‌سرویس ایران‌پیامک (فراز): POST /ws/v1/sms/pattern
+    $base = (string)($cfg['base_url'] ?? '');
+    // فایل sms.php قدیمی آدرس سرویس اشتباه داشت
+    if ($base === '' || str_contains($base, 'ippanel.com')) $base = 'https://api.iranpayamak.com';
+    $url = rtrim($base, '/') . '/ws/v1/sms/pattern';
     $body = json_encode([
-        'sending_type' => 'pattern',
-        'from_number'  => (string)$cfg['sender'],
-        'code'         => (string)$cfg['pattern_code'],
-        'recipients'   => ['+98' . substr($phone, 1)],
-        'params'       => [(string)($cfg['param'] ?? 'code') => $code],
+        'code'          => (string)$cfg['pattern_code'],
+        'recipient'     => $phone,
+        'attributes'    => [(string)($cfg['param'] ?? 'code') => $code],
+        'line_number'   => preg_replace('/\D/', '', (string)$cfg['sender']),
+        'number_format' => 'english',
     ]);
-    $headers = ['Authorization: ' . $cfg['api_key'], 'Content-Type: application/json'];
+    $headers = ['Api-Key: ' . trim((string)$cfg['api_key']), 'Content-Type: application/json', 'Accept: application/json'];
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
@@ -71,11 +75,11 @@ function sarvak_send_sms_code(array $cfg, string $phone, string $code): ?string 
         $status = preg_match('/\s(\d{3})\s/', (string)($http_response_header[0] ?? ''), $m) ? (int)$m[1] : 0;
     }
     $json = json_decode((string)$res, true);
-    $ok = $status >= 200 && $status < 300 && (($json['meta']['status'] ?? true) !== false);
+    $ok = $status >= 200 && $status < 300 && is_array($json) && ($json['status'] ?? '') !== 'error';
     if ($ok) return null;
     error_log("sarvak sms failed: http {$status} " . substr((string)$res, 0, 300));
     if ($status === 0) return 'هاست به پنل پیامک وصل نشد ' . ($net ?? '');
-    $msg = $json['meta']['message'] ?? $json['message'] ?? '';
+    $msg = $json['messages'] ?? $json['message'] ?? $json['errors'] ?? '';
     $msg = is_string($msg) ? $msg : (string)json_encode($msg, JSON_UNESCAPED_UNICODE);
     $msg = str_replace([(string)$cfg['api_key'], $code], '***', $msg);
     return "پنل کد {$status} داد: " . mb_substr($msg, 0, 200);
