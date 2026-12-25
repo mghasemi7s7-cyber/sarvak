@@ -1,0 +1,27 @@
+name: Publish verified Sarvak 6.1.4
+on:
+  push:
+    branches: [ publish/sarvak-614-027d1e1 ]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish and verify APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 51730621737 -n sarvak-build
+          echo '2dc28cdf1e8cdc77cd27e3a23349f443f99a225a46f50b85e78dabe19bfe054d  sarvak-release.apk' | sha256sum -c -
+          if ! gh release view v6.1.4 >/dev/null 2>&1; then
+            gh release create v6.1.4 sarvak-release.apk --target 027d1e164e56368eed33908213b8268e5d417361 --title 'سروک ۶.۱.۴' --notes 'بازطراحی پرونده مخاطب، ثبت سریع و فرم اقدام. ویرایش پوشه‌ها و انتخاب گروهی یادداشت‌ها. این نسخه هنوز روی گوشی آزمایش نشده است.'
+          fi
+          test "$(gh api repos/$GH_REPO/commits/v6.1.4 --jq .sha)" = "027d1e164e56368eed33908213b8268e5d417361"
+          gh release download v6.1.4 -p sarvak-release.apk -D verified
+          cmp sarvak-release.apk verified/sarvak-release.apk
+          gh release view v6.1.4 --json url,assets,isDraft --jq '[.url,.isDraft,.assets[].url]'
+          gh repo view --json visibility
