@@ -27,6 +27,11 @@ class Preferences(context: Context) {
         )
         set(value) = prefs.edit().putString("cloud_provider", value.key).apply()
 
+    /** صفحه‌ی اولین اجرا یک بار نمایش داده می‌شود. */
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean("onboarding_done", false)
+        set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
+
     // ---------- PHP Host Settings ----------
     var serverUrl: String
         get() = prefs.getString("server_url", "")?.trim().orEmpty().ifEmpty { DEFAULT_SERVER_URL }

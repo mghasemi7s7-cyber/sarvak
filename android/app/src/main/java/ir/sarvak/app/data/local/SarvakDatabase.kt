@@ -704,6 +704,7 @@ class SarvakDatabase(context: Context) :
             "deals" -> "e.type = 'deal'" to "e.created_at DESC"
             "sms" -> "e.sent_via_sms = 1 AND e.sms_status IN ('sent','opened')" to "COALESCE(e.sms_sent_at, e.created_at) DESC"
             "media" -> "e.media_type IN ('image','audio')" to "e.created_at DESC"
+            "follow" -> "(e.type IN ('action','okr','deal') OR e.due_at IS NOT NULL OR e.reminder_at IS NOT NULL)" to "e.is_done ASC, e.updated_at DESC"
             else -> "1=1" to "e.created_at DESC"
         }
         val sql = """
@@ -712,7 +713,7 @@ class SarvakDatabase(context: Context) :
             LEFT JOIN contacts c ON c.uuid = e.contact_uuid
             WHERE e.is_deleted = 0 AND $whereClause
             ORDER BY $orderClause
-            LIMIT 250
+            LIMIT ${if (tab == "follow") 2000 else 250}
         """.trimIndent()
         val list = mutableListOf<OverviewEntryItem>()
         readableDatabase.rawQuery(sql, null).use { c ->
@@ -731,7 +732,7 @@ class SarvakDatabase(context: Context) :
         val openActions = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND type = 'action' AND is_done = 0")
         val dealsCount = queryInt("SELECT COUNT(*) FROM entries WHERE is_deleted = 0 AND type = 'deal'")
         val deals = mutableListOf<EntryEntity>()
-        readableDatabase.rawQuery("SELECT content, amount FROM entries WHERE is_deleted = 0 AND type = 'deal' AND amount IS NOT NULL", null).use { c ->
+        readableDatabase.rawQuery("SELECT content, amount FROM entries WHERE is_deleted = 0 AND is_done = 0 AND type = 'deal' AND amount IS NOT NULL", null).use { c ->
             while (c.moveToNext()) {
                 deals.add(EntryEntity(contactUuid = "", type = EntryType.DEAL, content = c.getString(0).orEmpty(), amount = c.getLong(1)))
             }

@@ -1058,7 +1058,7 @@ private fun AppleTimelineCard(
                 ) {
                     Text(PersianDate.formatMoney(entry.amount), fontFamily = Vazirmatn, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = monoInk)
                     if (isPaid || isReceived) {
-                        Text(if (isPaid) "پرداختی / طلب" else "دریافتی / بدهی", fontFamily = Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (isPaid) extra.mutedText else extra.red)
+                        Text((if (isPaid) "پرداختی / طلب" else "دریافتی / بدهی") + (if (entry.isDone) " · تسویه شد" else ""), fontFamily = Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (isPaid) extra.mutedText else extra.red)
                     }
                 }
             }

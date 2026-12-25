@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.ui.components.SyncProgressOverlay
+import ir.sarvak.app.ui.screens.OnboardingStep
+import ir.sarvak.app.ui.screens.OnboardingScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.derivedStateOf
@@ -171,7 +174,10 @@ fun SarvakMain(
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderEntity>>(emptyList()) }
     var stats by remember { mutableStateOf(OverviewStats()) }
-    var overviewTab by remember { mutableStateOf("actions") }
+    var syncProgress by remember { mutableStateOf<Pair<Float, String>?>(null) }
+    var onboarding by remember {
+        mutableStateOf(if (!repository.prefs.onboardingDone && !repository.prefs.isLoggedIn) OnboardingStep.PHONE else null)
+    }
     var overviewItems by remember { mutableStateOf<List<OverviewEntryItem>>(emptyList()) }
 
     var viewMode by remember { mutableStateOf(repository.prefs.notesViewMode) }
@@ -267,7 +273,7 @@ fun SarvakMain(
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
         stats = repository.getStats()
-        overviewItems = repository.getOverviewItems(overviewTab)
+        overviewItems = repository.getOverviewItems("follow")
         val cid = activeContactUuid
         if (cid != null) {
             activeContact = repository.getContact(cid)
@@ -285,7 +291,9 @@ fun SarvakMain(
         }
         scope.launch {
             isSyncing = true
-            val res = repository.syncWithServer()
+            // همگام‌سازی خودکارِ پس‌زمینه بی‌صدا می‌ماند
+            val res = repository.syncWithServer { f, label -> if (!silent) syncProgress = f to label }
+            if (!silent) { delay(350); syncProgress = null }
             isSyncing = false
             lastSyncTime = repository.prefs.lastSyncTime
             reloadAll()
@@ -380,7 +388,10 @@ fun SarvakMain(
 
     fun doImportPhoneContacts() {
         scope.launch {
-            val count = repository.importPhoneContacts()
+            val count = runCatching { repository.importPhoneContacts() }.getOrElse {
+                Toast.makeText(context, "خواندن مخاطبین ناموفق بود.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
             reloadAll()
             Toast.makeText(
                 context,
@@ -401,21 +412,27 @@ fun SarvakMain(
         }
     }
 
+    fun isPermanentlyDenied(permission: String): Boolean {
+        val act = context as? android.app.Activity ?: return false
+        return repository.prefs.wasPermissionRequested(permission) &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+    }
+
     val contactsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) doImportPhoneContacts()
+        else if (isPermanentlyDenied(Manifest.permission.READ_CONTACTS)) permDialogKind = "contacts"
         else Toast.makeText(context, "مجوز دسترسی به مخاطبین لازم است.", Toast.LENGTH_LONG).show()
     }
 
     fun requestImportPhoneContacts() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             doImportPhoneContacts()
-        } else contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
-    }
-
-    fun isPermanentlyDenied(permission: String): Boolean {
-        val act = context as? android.app.Activity ?: return false
-        return repository.prefs.wasPermissionRequested(permission) &&
-            !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+        } else if (isPermanentlyDenied(Manifest.permission.READ_CONTACTS)) {
+            permDialogKind = "contacts"
+        } else {
+            repository.prefs.markPermissionRequested(Manifest.permission.READ_CONTACTS)
+            contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
     }
 
     fun savePickedImage(uri: android.net.Uri?) {
@@ -927,30 +944,36 @@ fun SarvakMain(
                         )
 
                         MainTab.OVERVIEW -> OverviewScreen(
-                            stats = stats,
-                            activeTab = overviewTab,
                             items = overviewItems,
-                            onTabChange = { t ->
-                                overviewTab = t
-                                scope.launch { overviewItems = repository.getOverviewItems(t) }
-                            },
-                            onOpenContact = { uuid ->
+                            onOpen = { entry ->
                                 scope.launch {
-                                    val loaded = repository.getContact(uuid)
+                                    val loaded = repository.getContact(entry.contactUuid)
                                     if (loaded != null) {
-                                        timelineEntries = repository.getEntriesForContact(uuid)
+                                        timelineEntries = repository.getEntriesForContact(loaded.uuid)
                                         activeContact = loaded
-                                        activeContactUuid = uuid
-                                    } else {
-                                        currentTab = MainTab.NOTES
-                                    }
+                                        activeContactUuid = loaded.uuid
+                                    } else openNoteEditor(entry)
                                 }
                             },
-                            onToggleDone = { entry ->
+                            onOutcome = { entry, done, remindAt, result ->
+                                if (remindAt != null) ensureNotificationPermission()
                                 scope.launch {
-                                    repository.toggleEntryDone(entry)
+                                    val updated = repository.recordOutcome(entry, done, remindAt, result)
+                                    syncReminder(updated)
                                     reloadAll()
+                                    undo = (if (done) "انجام شد" else "یادآوری تنظیم شد") to suspend {
+                                        val back = updated.copy(isDone = entry.isDone, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
+                                        repository.saveFullEntry(back)
+                                        syncReminder(back)
+                                        reloadAll()
+                                    }
                                     if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                                }
+                            },
+                            onReopen = { entry ->
+                                scope.launch {
+                                    syncReminder(repository.toggleEntryDone(entry))
+                                    reloadAll()
                                 }
                             }
                         )
@@ -1580,6 +1603,46 @@ fun SarvakMain(
         )
     }
 
+    fun finishOnboarding() {
+        repository.prefs.onboardingDone = true
+        onboarding = null
+    }
+
+    val accessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        finishOnboarding()
+        triggerSync(silent = false)
+    }
+
+    onboarding?.let { step ->
+        OnboardingScreen(
+            step = step,
+            requestCode = { phone -> repository.requestOtp(serverUrl, phone) },
+            verifyCode = { phone, code ->
+                repository.verifyOtp(serverUrl, phone, code).map { auth ->
+                    cloudProvider = CloudProvider.PHP_HOST
+                    serverUrl = repository.prefs.serverUrl
+                    user = auth.user
+                    isLoggedIn = true
+                    lastSyncTime = repository.prefs.lastSyncTime
+                    onboarding = OnboardingStep.PERMISSIONS
+                }
+            },
+            onSkip = { finishOnboarding() },
+            onAllowAccess = {
+                val wanted = buildList {
+                    add(Manifest.permission.READ_CONTACTS)
+                    add(Manifest.permission.RECORD_AUDIO)
+                    add(Manifest.permission.CAMERA)
+                    if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                wanted.forEach { repository.prefs.markPermissionRequested(it) }
+                accessLauncher.launch(wanted.toTypedArray())
+            }
+        )
+    }
+
+    syncProgress?.let { (fraction, label) -> SyncProgressOverlay(fraction, label) }
+
     contactPendingDelete?.let { (contact, count) ->
         ConfirmDeleteDialog(
             title = "حذف «${contact.name}»",
@@ -1713,6 +1776,7 @@ fun SarvakMain(
     permDialogKind?.let { kind ->
         val (title, msg) = when (kind) {
             "mic" -> "دسترسی به میکروفون" to "برای ضبط پیام صوتی، لطفاً اجازه دسترسی به میکروفون را از تنظیمات برنامه فعال کنید."
+            "contacts" -> "دسترسی به مخاطبین" to "برای اضافه کردن مخاطبان گوشی، لطفاً اجازه دسترسی به مخاطبین را از تنظیمات برنامه فعال کنید."
             "camera" -> "دسترسی به دوربین" to "برای گرفتن عکس و پیوست به یادداشت، لطفاً اجازه دسترسی به دوربین را از تنظیمات برنامه فعال کنید."
             else -> "دسترسی به گالری" to "برای انتخاب عکس از گالری، لطفاً اجازه دسترسی به تصاویر را از تنظیمات برنامه فعال کنید یا از پنجره انتخاب سیستم استفاده کنید."
         }

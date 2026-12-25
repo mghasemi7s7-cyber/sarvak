@@ -1,5 +1,6 @@
 package ir.sarvak.app.data.repo
 
+import ir.sarvak.app.util.PersianDate
 import android.content.Context
 import android.net.Uri
 import ir.sarvak.app.data.contacts.PhoneContactsReader
@@ -204,6 +205,30 @@ class SarvakRepository(private val context: Context) {
     suspend fun toggleEntryDone(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
         val updated = entry.copy(isDone = !entry.isDone, updatedAt = System.currentTimeMillis(), needsSync = true)
         db.upsertEntry(updated, markNeedsSync = true)
+        updated
+    }
+
+    /** نتیجه‌ی پیگیری: انجام شد یا یادآوری دوباره؛ متن نتیجه به‌صورت یادداشت جدا ثبت می‌شود. */
+    suspend fun recordOutcome(entry: EntryEntity, done: Boolean, remindAt: Long?, result: String): EntryEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val updated = entry.copy(
+            isDone = done,
+            dueAt = remindAt ?: entry.dueAt,
+            reminderAt = remindAt ?: entry.reminderAt,
+            updatedAt = now,
+            needsSync = true
+        )
+        db.upsertEntry(updated, markNeedsSync = true)
+        if (result.isNotBlank()) {
+            db.upsertEntry(
+                EntryEntity(
+                    contactUuid = entry.contactUuid, type = EntryType.NOTE, folderUuid = entry.folderUuid,
+                    isLocked = entry.isLocked, content = "نتیجه‌ی پیگیری: ${result.trim()}",
+                    createdAt = now, updatedAt = now
+                ),
+                markNeedsSync = true
+            )
+        }
         updated
     }
 
@@ -613,8 +638,10 @@ class SarvakRepository(private val context: Context) {
         }
     }
 
-    suspend fun syncWithServer(): SyncResult = withContext(Dispatchers.IO) {
+    suspend fun syncWithServer(onProgress: (Float, String) -> Unit = { _, _ -> }): SyncResult = withContext(Dispatchers.IO) {
+        onProgress(0.05f, "اتصال به سرور")
         if (prefs.cloudProvider == CloudProvider.SUPABASE) {
+            onProgress(0.3f, "همگام‌سازی")
             return@withContext syncWithSupabase()
         }
         if (!prefs.isPhpLoggedIn) {
@@ -627,7 +654,8 @@ class SarvakRepository(private val context: Context) {
             if (prefs.lastSyncTime == 0L) db.markAllForFullSync()
 
             val pendingMedia = db.getPendingMediaUploads()
-            for (pm in pendingMedia) {
+            for ((i, pm) in pendingMedia.withIndex()) {
+                onProgress(0.1f + 0.45f * i / pendingMedia.size, "ارسال عکس و صدا: ${PersianDate.toPersianDigits("${i + 1}")} از ${PersianDate.toPersianDigits("${pendingMedia.size}")}")
                 val mUuid = pm.mediaUuid ?: continue
                 val path = pm.mediaLocalPath ?: continue
                 if (api.uploadMedia(prefs.serverUrl, prefs.authToken, mUuid, pm.uuid, File(path))) {
@@ -636,6 +664,7 @@ class SarvakRepository(private val context: Context) {
                 }
             }
 
+            onProgress(0.6f, "ارسال و دریافت یادداشت‌ها")
             val dirtyFolders = db.getDirtyFolders()
             val dirtyContacts = db.getDirtyContacts()
             val dirtyEntries = db.getDirtyEntries()
@@ -644,7 +673,8 @@ class SarvakRepository(private val context: Context) {
             db.clearDirtyFlags(dirtyContacts, dirtyEntries)
             for (rf in resp.folders) db.upsertFolderFromServer(rf)
             for (rc in resp.contacts) db.upsertContactFromServer(rc, remoteHasCategory = true)
-            for (re in resp.entries) {
+            for ((i, re) in resp.entries.withIndex()) {
+                onProgress(0.75f + 0.25f * i / resp.entries.size, "دریافت اطلاعات")
                 db.upsertEntryFromServer(re, remoteHasActionFields = true)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
@@ -659,6 +689,7 @@ class SarvakRepository(private val context: Context) {
                 }
             }
             prefs.lastSyncTime = resp.serverTime
+            onProgress(1f, "تمام شد")
             SyncResult(
                 ok = true,
                 message = "همگام‌سازی با هاست کامل شد.",

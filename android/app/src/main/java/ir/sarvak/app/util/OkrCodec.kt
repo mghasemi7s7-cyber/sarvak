@@ -61,7 +61,8 @@ object BalanceCalculator {
         var received = 0L
         var count = 0
         for (e in entries) {
-            if (e.type != EntryType.DEAL || e.isDeleted) continue
+            // معامله‌ی تسویه‌شده دیگر طلب یا بدهی نیست
+            if (e.type != EntryType.DEAL || e.isDeleted || e.isDone) continue
             val amt = e.amount ?: continue
             if (amt <= 0L) continue
             count++
