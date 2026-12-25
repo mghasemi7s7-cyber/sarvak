@@ -1,5 +1,11 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -33,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
@@ -117,6 +124,7 @@ fun buildDueMillis(daysFromToday: Int, hour: Int, minute: Int = 0): Long {
 /**
  * پنجره جمع‌وجور و شناور (غیر تمام‌صفحه) برای ثبت و ویرایش «اقدام»
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionEditorSheet(
     title: String,
@@ -137,7 +145,7 @@ fun ActionEditorSheet(
 
     var text by remember { mutableStateOf(initialContent) }
     var hasDue by remember { mutableStateOf(initialDueAt != null) }
-    var dueMillis by remember { mutableStateOf(initialDueAt ?: buildDueMillis(0, 18, 0)) }
+    var dueMillis by remember { mutableStateOf(initialDueAt ?: initialReminderAt ?: buildDueMillis(0, 18, 0)) }
     var enableReminder by remember { mutableStateOf(initialReminderAt != null) }
     var priority by remember { mutableIntStateOf(initialPriority.coerceIn(0, 3)) }
     var repeatRule by remember { mutableStateOf(initialRepeatRule) }
@@ -171,22 +179,22 @@ fun ActionEditorSheet(
         }
     }
 
-    val pColor = priorityColor(priority)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            color = extra.groupedBg,
-            shape = RoundedCornerShape(26.dp),
-            shadowElevation = 18.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = maxHeightDp)
-        ) {
-            Column(modifier = Modifier.padding(bottom = 14.dp)) {
+    var section by remember { mutableStateOf("") }
+    val pColor = extra.note
+    @Composable fun disclosure(key: String, label: String, summary: String, icon: ImageVector) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).iosPressClickable {
+            section = if (section == key) "" else key
+        }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, Modifier.size(19.dp), tint = extra.mutedText)
+            Text(label, Modifier.weight(1f), fontFamily = Vazirmatn, fontSize = 15.sp)
+            Text(summary, fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
+            Icon(if (section == key) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(17.dp), tint = extra.mutedText)
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = extra.groupedBg,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeightDp).padding(bottom = 14.dp)) {
                 // هدر فشرده
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -199,12 +207,13 @@ fun ActionEditorSheet(
                     Text(title, fontFamily = Vazirmatn, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Button(
                         onClick = {
+                            addSubtask()
                             val finalDue = if (hasDue) dueMillis else null
                             onConfirm(
                                 ActionDraft(
                                     content = text.trim(),
                                     dueAt = finalDue,
-                                    reminderAt = if (enableReminder && finalDue != null) finalDue else null,
+                                    reminderAt = if (!enableReminder) null else if (finalDue == initialDueAt && initialReminderAt != null) initialReminderAt else finalDue,
                                     priority = priority,
                                     repeatRule = repeatRule,
                                     subtasks = subtasks.toList(),
@@ -251,7 +260,10 @@ fun ActionEditorSheet(
                         }
                     }
 
-                    // موعد و ریماندر اعلان
+                    Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp)) {
+                        Column {
+                            disclosure("time", "موعد و یادآوری", if (hasDue) PersianDate.formatShortDate(dueMillis) + " · " + PersianDate.formatTime(dueMillis) else "بدون موعد", Icons.Rounded.Schedule)
+                            androidx.compose.animation.AnimatedVisibility(visible = section == "time") {
                     Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -327,7 +339,14 @@ fun ActionEditorSheet(
                             }
                         }
                     }
-
+                            }
+                            HorizontalDivider(color = extra.hairline, thickness = 0.5.dp)
+                            disclosure("options", "اولویت و تکرار", listOfNotNull(
+                                if (priority > 0) ActionPriority.fromLevel(priority).label else null,
+                                if (repeatRule.isNotBlank()) ActionRepeat.fromKey(repeatRule).label else null
+                            ).joinToString(" · "), Icons.Rounded.Flag)
+                            androidx.compose.animation.AnimatedVisibility(visible = section == "options") {
+                                Column {
                     // اولویت لغزنده
                     Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -393,7 +412,11 @@ fun ActionEditorSheet(
                             }
                         }
                     }
-
+                                }
+                            }
+                            HorizontalDivider(color = extra.hairline, thickness = 0.5.dp)
+                            disclosure("steps", "زیرمراحل", if (subtasks.isEmpty()) "" else PersianDate.toPersianDigits(subtasks.size.toString()), Icons.Rounded.Checklist)
+                            androidx.compose.animation.AnimatedVisibility(visible = section == "steps") {
                     // زیرمراحل
                     Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -440,7 +463,9 @@ fun ActionEditorSheet(
                             }
                         }
                     }
-
+                            }
+                        }
+                    }
                     if (showSmsToggle) {
                         Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -454,7 +479,7 @@ fun ActionEditorSheet(
                     }
                 }
             }
-        }
+
     }
 }
 

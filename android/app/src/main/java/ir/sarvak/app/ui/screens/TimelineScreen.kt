@@ -1,5 +1,9 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -226,6 +230,9 @@ fun TimelineScreen(
     val extra = LocalSarvakColors.current
     val isDark = extra.groupedBg == Color(0xFF000000)
 
+    var more by remember { mutableStateOf(false) }
+    var createMenuOpen by remember { mutableStateOf(false) }
+    var profile by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(TimelineFilter.ALL) }
     var compText by remember { mutableStateOf("") }
     var directSmsMode by remember { mutableStateOf(false) }
@@ -360,7 +367,7 @@ fun TimelineScreen(
                                 if (contact.isPinned) Modifier.border(2.dp, extra.note, CircleShape).padding(2.dp) else Modifier
                             )
                         ) {
-                            ContactAvatar(name = contact.name, colorIndex = contact.avatarColor, size = 46.dp, photoUri = contact.avatarUri)
+                            ContactAvatar(name = contact.name, colorIndex = contact.avatarColor, size = 38.dp, photoUri = contact.avatarUri)
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
@@ -370,18 +377,7 @@ fun TimelineScreen(
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (contact.category.isNotBlank()) {
-                                    val lbl = ir.sarvak.app.ui.components.resolveCategoryLabel(contact.category, customCategories)
-                                    if (lbl.isNotBlank()) {
-                                        Text(
-                                            text = "· $lbl",
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 12.sp,
-                                            color = extra.mutedText,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
+
                             }
                             val sub = listOf(contact.company, contact.phone).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sub.isNotBlank()) {
@@ -397,8 +393,8 @@ fun TimelineScreen(
                                     balance.netBalance < 0L -> "بدهی ${PersianDate.formatMoney(-balance.netBalance)}"
                                     else -> "تسویه‌شده"
                                 }
-                            } else "خصوصی · پیامکی"
-                            Row(
+                            } else ""
+                            if (balanceMeta.isNotBlank()) Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.then(if (balance.dealCount > 0) Modifier.clickable { showBalanceDialog = true } else Modifier)
@@ -409,16 +405,13 @@ fun TimelineScreen(
                         }
                     }
 
-                    LiquidGlassSurface(shape = RoundedCornerShape(999.dp), elevation = 6.dp, modifier = Modifier.height(40.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 3.dp)) {
-                            if (contact.phone.isNotBlank()) {
-                                HeaderPillIcon(Icons.Rounded.Call, "تماس", MaterialTheme.colorScheme.onSurface) { PhoneUtils.openDialer(context, contact.phone) }
-                            }
-                            HeaderPillIcon(Icons.Rounded.Info, "پروفایل", MaterialTheme.colorScheme.onSurface, onEditContact)
-                            HeaderPillIcon(Icons.Rounded.PushPin, "سنجاق", if (contact.isPinned) extra.note else MaterialTheme.colorScheme.onSurface) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTogglePin()
-                            }
+                    if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { PhoneUtils.openDialer(context, contact.phone) }
+                    Box {
+                        HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
+                        DropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
+                            DropdownMenuItem(text = { Text("ویرایش مخاطب") }, onClick = { profile = false; onEditContact() })
+                            DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب") }, onClick = { profile = false; onTogglePin() })
+                            DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { profile = false; showBalanceDialog = true })
                         }
                     }
                 }
@@ -444,25 +437,26 @@ fun TimelineScreen(
                 }
             }
 
-            // نوار فیلتر افقی
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(TimelineFilter.entries) { f ->
-                    val active = filter == f
-                    val pillBg by animateColorAsState(
-                        if (active) (if (isDark) Color.White else Color(0xFF1C1C1E))
-                        else (if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)),
-                        tween(180), label = "fBg"
-                    )
-                    val pillFg by animateColorAsState(
-                        if (active) (if (isDark) Color.Black else Color.White)
-                        else (if (isDark) Color(0xFFEBEBF5) else Color(0xFF3A3A3C)),
-                        tween(180), label = "fFg"
-                    )
-                    Box(
-                        modifier = Modifier.height(34.dp).clip(RoundedCornerShape(999.dp)).background(pillBg).iosPressScale(pressedScale = 0.94f) { filter = f }.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(f.label, fontFamily = Vazirmatn, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, color = pillFg)
+            val primary = listOf(TimelineFilter.ALL, TimelineFilter.ACTION, TimelineFilter.NOTE)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                (primary + listOf(null)).forEach { f ->
+                    val active = if (f == null) filter !in primary else f == filter
+                    val ink by animateColorAsState(if (active) MaterialTheme.colorScheme.onSurface else extra.mutedText, tween(160), label = "filter")
+                    Box(Modifier.weight(1f)) {
+                        Column(Modifier.fillMaxWidth().iosPressScale { if (f == null) more = true else filter = f },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(Modifier.height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(f?.label ?: if (active) filter.label else "بیشتر", fontFamily = Vazirmatn, fontSize = 14.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, color = ink, maxLines = 1)
+                                if (f == null) Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp), tint = ink)
+                            }
+                            Box(Modifier.width(28.dp).height(2.dp).background(if (active) extra.note else Color.Transparent, CircleShape))
+                        }
+                        if (f == null) DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            TimelineFilter.entries.filter { it !in primary }.forEach { option ->
+                                DropdownMenuItem(text = { Text(option.label) }, onClick = { filter = option; more = false })
+                            }
+                        }
                     }
                 }
             }
@@ -474,32 +468,7 @@ fun TimelineScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ContactAvatar(name = contact.name, colorIndex = contact.avatarColor, size = 76.dp, photoUri = contact.avatarUri)
-                        Text(contact.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                        Spacer(Modifier.height(4.dp))
-                        // دکمه اصلی ثبت یادداشت دقیقاً در مرکز صفحه مخاطب (مطابق درخواست کاربر)
-                        Button(
-                            onClick = { showNoteDialog = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = extra.note,
-                                contentColor = if (isDark) Color.Black else Color.White
-                            ),
-                            shape = RoundedCornerShape(999.dp),
-                            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("نوشتن یادداشت جدید", fontFamily = Vazirmatn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        // دسترسی سریع آرام و تک‌رنگ به سایر بخش‌ها
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val monoFg = MaterialTheme.colorScheme.onSurface
-                            val softBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
-                            ComposerActionChip("اقدام", Icons.Rounded.Checklist, monoFg, softBg) { showActionDialog = true }
-                            ComposerActionChip("معامله", Icons.Rounded.Paid, monoFg, softBg) { showDealDialog = true }
-                            ComposerActionChip("بازخورد", Icons.Rounded.RateReview, monoFg, softBg) { showFeedbackDialog = true }
-                            ComposerActionChip("OKR", Icons.Rounded.TrackChanges, monoFg, softBg) { showOkrDialog = true }
-                        }
+                        Text("هنوز موردی در این بخش ثبت نشده", color = extra.mutedText)
                     }
                 }
             } else {
@@ -507,7 +476,7 @@ fun TimelineScreen(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     items(
                         count = rows.size,
@@ -598,34 +567,34 @@ fun TimelineScreen(
                     .imePadding()
                     .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 380f))
             ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     if (isRecordingVoice) {
                         VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
                     } else {
                         val monoFg = MaterialTheme.colorScheme.onSurface
-                        val subtleBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ComposerActionChip("یادداشت", Icons.Rounded.Description, monoFg, subtleBg, Modifier.weight(1f)) { showNoteDialog = true }
-                            ComposerActionChip("اقدام", Icons.Rounded.Checklist, monoFg, subtleBg, Modifier.weight(0.95f)) { showActionDialog = true }
-                            ComposerActionChip("معامله", Icons.Rounded.Paid, monoFg, subtleBg, Modifier.weight(1f)) { showDealDialog = true }
-                            ComposerActionChip("بازخورد", Icons.Rounded.RateReview, monoFg, subtleBg, Modifier.weight(1f)) { showFeedbackDialog = true }
-                            ComposerActionChip("OKR", Icons.Rounded.TrackChanges, monoFg, subtleBg, Modifier.weight(0.82f)) { showOkrDialog = true }
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            ComposerCircleBtn(Icons.Rounded.CameraAlt, "عکس", monoFg) { showMediaSheet = true }
-                            ComposerCircleBtn(Icons.Rounded.Mic, "ویس", monoFg) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onStartVoiceRecord() }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box {
+                                HeaderPillIcon(Icons.Rounded.Add, "افزودن", extra.note) { createMenuOpen = true }
+                                DropdownMenu(expanded = createMenuOpen, onDismissRequest = { createMenuOpen = false }) {
+                                    @Composable fun option(label: String, icon: ImageVector, open: () -> Unit) {
+                                        DropdownMenuItem(text = { Text(label, fontFamily = Vazirmatn) },
+                                            leadingIcon = { Icon(icon, null, Modifier.size(20.dp)) },
+                                            onClick = { createMenuOpen = false; keyboard?.hide(); open() })
+                                    }
+                                    option("اقدام جدید", Icons.Rounded.Checklist) { showActionDialog = true }
+                                    option("یادداشت کامل", Icons.Rounded.Description) { showNoteDialog = true }
+                                    option("عکس و دوربین", Icons.Rounded.CameraAlt) { showMediaSheet = true }
+                                    option("معامله", Icons.Rounded.Paid) { showDealDialog = true }
+                                    option("بازخورد", Icons.Rounded.RateReview) { showFeedbackDialog = true }
+                                    option("OKR", Icons.Rounded.TrackChanges) { showOkrDialog = true }
+                                    option(if (directSmsMode) "لغو حالت پیامک" else "ثبت همراه پیامک", Icons.Rounded.Sms) { directSmsMode = !directSmsMode }
+                                }
+                            }
                             Box(
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp)).background(subtleBg).padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                if (compText.isEmpty()) Text("یادداشت سریع...", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "یادداشت سریع...", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 BasicTextField(
                                     value = compText, onValueChange = { compText = it }, maxLines = 3,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -633,19 +602,12 @@ fun TimelineScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            val smsBg by animateColorAsState(if (directSmsMode) Color(0xFF34C759) else subtleBg, tween(160), label = "smsBg")
-                            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(smsBg).iosPressScale { directSmsMode = !directSmsMode }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Sms, contentDescription = "ارسال پیامک", tint = if (directSmsMode) Color.White else extra.mutedText, modifier = Modifier.size(18.dp))
-                            }
-                            val canQuickSend = compText.isNotBlank()
-                            val sendScale by animateFloatAsState(if (canQuickSend) 1f else 0.88f, IosPopSpring, label = "sendS")
-                            Box(
-                                modifier = Modifier.size(40.dp).scale(sendScale).clip(CircleShape)
-                                    .background(if (!canQuickSend) subtleBg else if (directSmsMode) Color(0xFF34C759) else extra.note)
-                                    .iosPressScale(enabled = canQuickSend) { submitQuickNote() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "ثبت", tint = if (canQuickSend) Color.White else extra.mutedText, modifier = Modifier.size(18.dp))
+                            if (directSmsMode) HeaderPillIcon(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
+                            if (compText.isNotBlank()) {
+                                HeaderPillIcon(Icons.Rounded.ArrowUpward, if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", if (directSmsMode) extra.sms else extra.note) { submitQuickNote() }
+                            } else {
+                                HeaderPillIcon(Icons.Rounded.Checklist, "اقدام جدید", monoFg) { keyboard?.hide(); showActionDialog = true }
+                                HeaderPillIcon(Icons.Rounded.Mic, "ضبط صدا", monoFg) { onStartVoiceRecord() }
                             }
                         }
                     }
@@ -696,6 +658,7 @@ fun TimelineScreen(
                 showNoteDialog = false
                 onAddEntry(EntryType.NOTE, txt, null, null, remAt, 0, "", null, sendSms)
                 compText = ""
+                directSmsMode = false
             }
         )
     }
@@ -714,6 +677,7 @@ fun TimelineScreen(
                 showActionDialog = false
                 onAddEntry(EntryType.ACTION, draft.content, null, draft.dueAt, draft.reminderAt, draft.priority, draft.repeatRule, ActionSubtaskCodec.encode(draft.subtasks), draft.sendSms)
                 compText = ""
+                directSmsMode = false
             }
         )
     }
@@ -727,6 +691,7 @@ fun TimelineScreen(
                 val content = if (desc.isBlank()) "$kind — ${PersianDate.formatMoney(amount)}" else "$kind\n$desc"
                 onAddEntry(EntryType.DEAL, content, amount, null, null, 0, "", null, sendSms)
                 compText = ""
+                directSmsMode = false
             }
         )
     }
@@ -738,6 +703,7 @@ fun TimelineScreen(
                 showFeedbackDialog = false
                 onAddEntry(EntryType.FEEDBACK, content, null, null, null, 0, "", null, sendSms)
                 compText = ""
+                directSmsMode = false
             }
         )
     }
@@ -750,6 +716,7 @@ fun TimelineScreen(
                 showOkrDialog = false
                 onAddEntry(EntryType.OKR, obj, null, remAt, remAt, 0, "", OkrCodec.encode(okrData), false)
                 compText = ""
+                directSmsMode = false
             }
         )
     }
@@ -866,7 +833,7 @@ private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: 
 
 @Composable
 private fun HeaderPillIcon(icon: ImageVector, desc: String, tint: Color, onClick: () -> Unit) {
-    Box(modifier = Modifier.size(34.dp).clip(CircleShape).iosPressScale(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(44.dp).clip(CircleShape).iosPressScale(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
@@ -952,15 +919,15 @@ private fun AppleTimelineCard(
     val isPaid = entry.content.startsWith("پرداخت") || entry.content.startsWith("فروش")
     val isReceived = entry.content.startsWith("دریافت") || entry.content.startsWith("خرید")
 
-    val lines = remember(entry.content) { entry.content.split("\n") }
+    val lines = remember(entry.content) { entry.content.lines().map { it.trim() }.filter { it.isNotEmpty() && it !in listOf("☐", "□", "|") } }
     val firstLine = lines.firstOrNull().orEmpty()
-    val restLines = if (lines.size > 1) lines.drop(1).joinToString("\n") else ""
+    val restLines = lines.drop(1).joinToString(" ")
     val subtlePillBg = if (extra.groupedBg == Color(0xFF000000)) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     val monoInk = MaterialTheme.colorScheme.onSurface
 
     Surface(
         modifier = Modifier.fillMaxWidth().iosPressClickable(baseColor = Color.Transparent, onLongClick = onOpenMenu, onClick = {
-            if (isAction || isOkr || entry.type == EntryType.NOTE) onEditDetails()
+            onEditDetails()
         }),
         shape = RoundedCornerShape(22.dp),
         color = extra.cardBg
@@ -998,7 +965,7 @@ private fun AppleTimelineCard(
                         Text("· پیامک‌شده", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                     }
                 }
-
+                Text(PersianDate.formatTime(entry.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                 Box(modifier = Modifier.size(28.dp).clip(CircleShape).iosPressScale(onClick = onOpenMenu), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MoreHoriz, contentDescription = "گزینه‌ها", tint = extra.mutedText, modifier = Modifier.size(20.dp))
                 }
@@ -1018,14 +985,14 @@ private fun AppleTimelineCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = firstLine, fontFamily = Vazirmatn, fontSize = if (isAction || isOkr) 16.sp else 15.5.sp, lineHeight = 24.sp,
+                        text = firstLine, maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = Vazirmatn, fontSize = if (isAction || isOkr) 16.sp else 15.5.sp, lineHeight = 24.sp,
                         fontWeight = if (isAction || isOkr || restLines.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                         textDecoration = if (isAction && entry.isDone) TextDecoration.LineThrough else TextDecoration.None,
                         color = if (isAction && entry.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface
                     )
                     if (restLines.isNotEmpty()) {
                         Spacer(Modifier.height(3.dp))
-                        Text(restLines, fontFamily = Vazirmatn, fontSize = 14.5.sp, lineHeight = 23.sp, color = if (isAction && entry.isDone) extra.mutedText else extra.bodyText)
+                        Text(restLines, maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = Vazirmatn, fontSize = 14.5.sp, lineHeight = 23.sp, color = if (isAction && entry.isDone) extra.mutedText else extra.bodyText)
                     }
                 }
             }
@@ -1102,36 +1069,7 @@ private fun AppleTimelineCard(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(PersianDate.formatTime(entry.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isAction || isOkr || entry.type == EntryType.NOTE) {
-                        val pillIcon = if (entry.type == EntryType.NOTE) Icons.Rounded.Edit else Icons.Rounded.Tune
-                        val pillLabel = when {
-                            isOkr -> "بروزرسانی"
-                            isAction -> "تنظیمات"
-                            else -> "ویرایش"
-                        }
-                        Row(
-                            modifier = Modifier.height(30.dp).clip(RoundedCornerShape(999.dp)).background(subtlePillBg).iosPressScale(pressedScale = 0.94f, onClick = onEditDetails).padding(horizontal = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(pillIcon, contentDescription = null, tint = monoInk, modifier = Modifier.size(13.dp))
-                            Text(pillLabel, fontFamily = Vazirmatn, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = monoInk)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.height(30.dp).clip(RoundedCornerShape(999.dp)).background(subtlePillBg).iosPressScale(pressedScale = 0.94f, onClick = onSendSms).padding(horizontal = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Rounded.Sms, contentDescription = null, tint = monoInk, modifier = Modifier.size(13.dp))
-                        Text(if (entry.sentViaSms && entry.smsStatus == SmsStatus.SENT) "ارسال مجدد" else "پیامک", fontFamily = Vazirmatn, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = monoInk)
-                    }
-                }
-            }
+
         }
     }
 }
