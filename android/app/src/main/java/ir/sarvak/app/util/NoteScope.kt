@@ -17,6 +17,6 @@ object NoteScope {
 
     /** متن‌های باز هر فرد، تا جست‌وجوی «آدم‌ها» داخلشان هم بگردد. */
     fun searchTexts(notes: List<NoteWithMeta>): Map<String, String> =
-        notes.filter { !isOwn(it) && !it.entry.isLocked }.groupBy({ it.entry.contactUuid }, { "${it.entry.title}\n${it.entry.content}" })
+        notes.filter { !isOwn(it) && !it.entry.hidden }.groupBy({ it.entry.contactUuid }, { "${it.entry.title}\n${it.entry.content}" })
             .mapValues { it.value.joinToString("\n").lowercase() }
 }

@@ -117,6 +117,15 @@ object PersianDate {
         }
     }
 
+    private val WEEK_DAYS = listOf("یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه")
+
+    /** «امروز · پنجشنبه ۴ دی ۱۴۰۵» */
+    fun formatFullDay(millis: Long): String {
+        val weekDay = WEEK_DAYS[Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.DAY_OF_WEEK) - 1]
+        val near = formatShortDate(millis).takeIf { it == "امروز" || it == "دیروز" }
+        return listOfNotNull(near, "$weekDay ${formatDate(millis)}").joinToString(" · ")
+    }
+
     fun formatTime(millis: Long): String {
         val cal = Calendar.getInstance()
         cal.timeInMillis = millis

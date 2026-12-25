@@ -173,6 +173,9 @@ import ir.sarvak.app.ui.theme.AvatarPalette
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.Ink
+import ir.sarvak.app.util.hidden
+import ir.sarvak.app.ui.components.InkThumb
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.RichNoteUtils
@@ -309,7 +312,7 @@ fun NotesBrowserScreen(
                 return@filter false
             }
             if (q.isEmpty()) return@filter true
-            if (e.isLocked) {
+            if (e.hidden) {
                 return@filter n.folderName.lowercase().contains(q)
             }
             listOf(e.title, e.content, e.tagsCsv, n.contactName, n.folderName).any {
@@ -986,7 +989,7 @@ fun NotesBrowserScreen(
                 peekNote = null
                 val txt = listOf(target.entry.title, target.entry.content).filter { it.isNotBlank() }.joinToString("\n")
                 if (txt.isNotBlank()) {
-                    if (target.entry.isLocked) onUnlockThen { PhoneUtils.shareText(context, txt) }
+                    if (target.entry.hidden) onUnlockThen { PhoneUtils.shareText(context, txt) }
                     else PhoneUtils.shareText(context, txt)
                 }
             },
@@ -1008,7 +1011,7 @@ fun NotesBrowserScreen(
             },
             onDuplicate = { target ->
                 peekNote = null
-                if (target.entry.isLocked) onUnlockThen { onDuplicateNote(target.entry) }
+                if (target.entry.hidden) onUnlockThen { onDuplicateNote(target.entry) }
                 else onDuplicateNote(target.entry)
             }
         )
@@ -1323,11 +1326,11 @@ private fun LazyGroupedNoteRow(
     ) {
         if (recent) {
             val e = note.entry
-            val title = remember(e) { if (e.isLocked) "یادداشت قفل‌شده" else RichNoteUtils.extractTitleAndPreview(e).first }
+            val title = remember(e) { if (e.hidden) "یادداشت قفل‌شده" else RichNoteUtils.extractTitleAndPreview(e).first }
             HubRecentRow(
                 title, PersianDate.formatShortDate(e.updatedAt),
                 onLongClick = { onLongClickNote(note, place[0]?.takeIf { it.isAttached }?.boundsInRoot()) }, onClick = { onOpenNote(e) }
-            ) { Icon(if (e.isLocked) NotesGlyphs.Lock else NotesGlyphs.Note, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(19.dp)) }
+            ) { Icon(if (e.hidden) NotesGlyphs.Lock else NotesGlyphs.Note, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(19.dp)) }
             if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 52.dp))
             return@SwipeRow
         }
@@ -1368,8 +1371,8 @@ private fun AppleNoteListRow(
     val extra = LocalSarvakColors.current
     val e = note.entry
     val secondary = listSecondary()
-    val (title, preview) = remember(e.title, e.content, e.mediaType, e.amount, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
+    val (title, preview) = remember(e.title, e.content, e.mediaType, e.amount, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val singleLinePreview = remember(preview) {
@@ -1382,12 +1385,13 @@ private fun AppleNoteListRow(
         if (short == "امروز") PersianDate.formatTime(e.updatedAt) else short
     }
     val localPath = e.mediaLocalPath
-    val bitmap = remember(localPath, e.mediaType, e.isLocked) {
-        if (!e.isLocked && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
+    val bitmap = remember(localPath, e.mediaType, e.hidden) {
+        if (!e.hidden && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
             MediaUtils.loadBitmapThumbnail(localPath, 160)
         } else null
     }
 
+    val ink = remember(e.uuid, e.updatedAt, e.hidden) { if (e.hidden) emptyList() else Ink.firstOf(e.richJson) }
     val isDark = extra.groupedBg == Color(0xFF000000)
     val rowBg = when {
         selectMode && selected -> if (isDark) Color(0xFF2C2C30) else Color(0xFFDCDCE2)
@@ -1418,7 +1422,7 @@ private fun AppleNoteListRow(
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+                if (e.hidden) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
                 Text(
                     text = title,
                     fontFamily = Vazirmatn,
@@ -1443,7 +1447,7 @@ private fun AppleNoteListRow(
                 fontSize = 15.5.sp, lineHeight = 21.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
+                modifier = if (e.hidden) Modifier.blur(4.dp) else Modifier
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = secondary, modifier = Modifier.size(17.dp))
@@ -1455,7 +1459,7 @@ private fun AppleNoteListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (e.mediaType == "audio" && !e.isLocked) {
+                if (e.mediaType == "audio" && !e.hidden) {
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.Mic, contentDescription = null, tint = extra.mediaOrange, modifier = Modifier.size(13.dp))
                 }
@@ -1472,6 +1476,8 @@ private fun AppleNoteListRow(
                 Spacer(Modifier.width(12.dp))
                 Icon(Icons.Rounded.DeleteForever, contentDescription = "حذف دائم", tint = extra.red, modifier = Modifier.size(22.dp).clickable(onClick = onDeleteForever))
             }
+        } else if (ink.isNotEmpty()) {
+            InkThumb(ink, Modifier.padding(start = 12.dp).size(57.dp))
         } else if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -1496,8 +1502,8 @@ private fun CompactNoteItemRow(
 ) {
     val extra = LocalSarvakColors.current
     val e = note.entry
-    val (title, _) = remember(e.title, e.content, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to ""
+    val (title, _) = remember(e.title, e.content, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to ""
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     Row(
@@ -1516,7 +1522,7 @@ private fun CompactNoteItemRow(
                 modifier = Modifier.size(20.dp)
             )
         }
-        if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+        if (e.hidden) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
         Text(
             text = title,
             fontFamily = Vazirmatn,
@@ -1548,16 +1554,17 @@ private fun GalleryNoteTile(
 ) {
     val extra = LocalSarvakColors.current
     val e = note.entry
-    val (title, preview) = remember(e.title, e.content, e.mediaType, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
+    val (title, preview) = remember(e.title, e.content, e.mediaType, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val localPath = e.mediaLocalPath
-    val bitmap = remember(localPath, e.mediaType, e.isLocked) {
-        if (!e.isLocked && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
+    val bitmap = remember(localPath, e.mediaType, e.hidden) {
+        if (!e.hidden && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
             MediaUtils.loadBitmapThumbnail(localPath, 300)
         } else null
     }
+    val ink = remember(e.uuid, e.updatedAt, e.hidden) { if (e.hidden) emptyList() else Ink.firstOf(e.richJson) }
     Surface(
         color = if (e.bgColor == 0) extra.cardBg else noteTintColor(e.bgColor),
         shape = RoundedCornerShape(20.dp),
@@ -1568,7 +1575,9 @@ private fun GalleryNoteTile(
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (bitmap != null) {
+                if (ink.isNotEmpty()) {
+                    InkThumb(ink, Modifier.fillMaxWidth().height(64.dp))
+                } else if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = null,
@@ -1592,9 +1601,9 @@ private fun GalleryNoteTile(
                     fontFamily = Vazirmatn,
                     fontSize = 12.sp,
                     color = extra.mutedText,
-                    maxLines = if (bitmap != null) 2 else 4,
+                    maxLines = if (bitmap != null || ink.isNotEmpty()) 2 else 4,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
+                    modifier = if (e.hidden) Modifier.blur(4.dp) else Modifier
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1604,7 +1613,7 @@ private fun GalleryNoteTile(
                         Icon(Icons.Rounded.Restore, contentDescription = null, tint = extra.feedback, modifier = Modifier.size(16.dp).clickable(onClick = onRestore))
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = extra.red, modifier = Modifier.size(16.dp).clickable(onClick = onDeleteForever))
                     }
-                } else if (e.isLocked) {
+                } else if (e.hidden) {
                     Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(13.dp))
                 }
             }

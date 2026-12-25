@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material.icons.outlined.LockOpen
+import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.ui.components.HubSectionHeader
 import ir.sarvak.app.ui.components.HubTitle
 import ir.sarvak.app.ui.components.HubDivider
@@ -145,6 +147,8 @@ import ir.sarvak.app.ui.components.resolveCategoryLabel
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.PersonLock
+import ir.sarvak.app.util.isLocked
 import ir.sarvak.app.util.PersianDate
 
 private sealed class ContactSubPage {
@@ -215,6 +219,7 @@ fun ContactsScreen(
     isCloudConnected: Boolean,
     onOpenContact: (String) -> Unit,
     onTogglePinContact: (String) -> Unit = {},
+    onToggleLockContact: (String) -> Unit,
     onDeleteContact: (String) -> Unit = {},
     onAddContact: () -> Unit,
     onImportPhoneContacts: () -> Unit,
@@ -331,8 +336,8 @@ fun ContactsScreen(
             s.contact.phone,
             s.contact.company,
             resolveCategoryLabel(s.contact.category, customCategories),
-            s.contact.tags,
-            s.contact.summaryNote,
+            PersonLock.visible(s.contact.tags),
+            if (s.contact.isLocked) "" else s.contact.summaryNote,
             personTexts[s.contact.uuid].orEmpty()
         ).any { it.lowercase().contains(q) }
     }
@@ -881,6 +886,14 @@ fun ContactsScreen(
                         peekContact = null
                         onTogglePinContact(target.contact.uuid)
                     }
+                    ContactsMenuRow(
+                        if (target.contact.isLocked) "برداشتن قفل" else "قفل کردن گفتگو",
+                        if (target.contact.isLocked) Icons.Outlined.LockOpen else NotesGlyphs.Lock,
+                        monoInk
+                    ) {
+                        peekContact = null
+                        onToggleLockContact(target.contact.uuid)
+                    }
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                     Row(
                         modifier = Modifier
@@ -1161,6 +1174,7 @@ private fun LazyGroupedContactRow(
 }
 
 private fun friendlyPreview(last: EntryEntity?, company: String): String {
+    if (last?.veiled == true) return "گفتگو قفل است"
     if (last == null) return company.ifBlank { "هنوز نکته‌ای نیست" }
     if (last.isLocked) return "نکته‌ی قفل‌شده"
     if (last.mediaType == "audio") return "پیام صوتی · ${MediaUtils.formatDuration(last.mediaDurationMs)}"
@@ -1168,6 +1182,16 @@ private fun friendlyPreview(last: EntryEntity?, company: String): String {
     val looksLikeFilename = !rawFirst.contains(' ') && (MEDIA_FILENAME_REGEX.matches(rawFirst) || (rawFirst.startsWith("img_") && rawFirst.endsWith(".jpg", ignoreCase = true)))
     if (last.mediaType == "image" || looksLikeFilename) return if (rawFirst.isBlank() || looksLikeFilename || rawFirst == "تصویر پیوست‌شده") "تصویر پیوست‌شده" else rawFirst
     return rawFirst.ifBlank { last.title.ifBlank { "نکته" } }
+}
+
+/** سنجاق و قفل کنار نام، تا معلوم باشد چرا این فرد بالاست یا متنش دیده نمی‌شود. */
+@Composable
+private fun PersonMarks(c: ContactEntity, modifier: Modifier = Modifier) {
+    val tint = LocalSarvakColors.current.note
+    Row(modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (c.isPinned) Icon(Icons.Rounded.PushPin, contentDescription = "سنجاق‌شده", tint = tint, modifier = Modifier.size(15.dp))
+        if (c.isLocked) Icon(NotesGlyphs.Lock, contentDescription = "قفل‌شده", tint = tint, modifier = Modifier.size(15.dp))
+    }
 }
 
 @Composable
@@ -1200,7 +1224,10 @@ private fun AppleContactListRow(
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    PersonMarks(c)
+                }
                 if (last != null) Text(PersianDate.formatShortDate(last.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
             }
             Spacer(Modifier.height(2.dp))
@@ -1228,7 +1255,7 @@ private fun AppleGalleryCard(summary: ContactSummary, onClick: () -> Unit, modif
     val extra = LocalSarvakColors.current
     val c = summary.contact
     val last = summary.lastEntry
-    val preview = remember(last, c.summaryNote) { if (last != null) friendlyPreview(last, c.company) else c.summaryNote.ifBlank { "هنوز نکته‌ای نیست" } }
+    val preview = remember(last, c.summaryNote) { if (last != null) friendlyPreview(last, c.company) else c.summaryNote.takeIf { !c.isLocked }.orEmpty().ifBlank { "هنوز نکته‌ای نیست" } }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             modifier = Modifier.fillMaxWidth().height(136.dp).iosPressScale(pressedScale = 0.96f, onClick = onClick),
@@ -1239,7 +1266,7 @@ private fun AppleGalleryCard(summary: ContactSummary, onClick: () -> Unit, modif
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     ContactAvatar(name = c.name, colorIndex = c.avatarColor, size = 34.dp, photoUri = c.avatarUri)
                     if (picked != null) SelectMark(picked)
-                    else if (c.isPinned) Icon(Icons.Rounded.PushPin, contentDescription = null, tint = extra.note, modifier = Modifier.size(15.dp))
+                    else PersonMarks(c)
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(preview, fontFamily = Vazirmatn, fontSize = 15.sp, lineHeight = 22.sp, color = extra.bodyText, maxLines = 4, overflow = TextOverflow.Ellipsis)

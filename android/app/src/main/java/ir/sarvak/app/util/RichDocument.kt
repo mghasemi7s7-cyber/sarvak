@@ -24,7 +24,11 @@ enum class RichBlockType(val key: String, val label: String) {
     BULLET("bullet", "فهرست نقطه‌ای"),
     NUMBERED("numbered", "فهرست شماره‌دار"),
     QUOTE("quote", "نقل‌قول"),
-    TABLE("table", "جدول");
+    TABLE("table", "جدول"),
+    DRAWING("drawing", "دست‌نوشته");
+
+    /** جدول و دست‌نوشته متن و سبک خط ندارند. */
+    val isObject: Boolean get() = this == TABLE || this == DRAWING
 
     companion object {
         fun fromKey(key: String?): RichBlockType =
@@ -62,7 +66,8 @@ data class RichBlock(
     val spans: List<InlineSpan> = emptyList(),
     val rows: List<List<String>> = emptyList(),
     val indent: Int = 0,
-    val highlightColorIndex: Int = 0
+    val highlightColorIndex: Int = 0,
+    val ink: String = ""
 )
 
 data class RichDocument(
@@ -277,7 +282,7 @@ object RichDocumentEngine {
      */
     fun changeBlockType(block: RichBlock, newType: RichBlockType): RichBlock {
         if (block.type == newType) return block
-        if (block.type == RichBlockType.TABLE) return block
+        if (block.type.isObject) return block
         return when (newType) {
             RichBlockType.TABLE -> RichBlock(
                 id = block.id,
@@ -299,7 +304,7 @@ object RichDocumentEngine {
     ): Pair<List<RichBlock>, Pair<Int, Int>> {
         if (index !in blocks.indices) return blocks to (index to cursorPos)
         val cur = blocks[index]
-        if (cur.type == RichBlockType.TABLE) {
+        if (cur.type.isObject) {
             val nextBlock = RichBlock(type = RichBlockType.BODY, text = "")
             val updated = blocks.toMutableList().apply { add(index + 1, nextBlock) }
             return updated to (index + 1 to 0)
@@ -375,7 +380,7 @@ object RichDocumentEngine {
 
         if (index == 0) return blocks to (0 to 0)
         val prev = blocks[index - 1]
-        if (prev.type == RichBlockType.TABLE) {
+        if (prev.type.isObject) {
             return if (cur.text.isEmpty() && blocks.size > 1) {
                 val updated = blocks.toMutableList().apply { removeAt(index) }
                 updated to (index - 1 to 0)
@@ -446,6 +451,8 @@ object RichDocumentEngine {
                     rArr.put(cArr)
                 }
                 obj.put("rows", rArr)
+            } else if (b.type == RichBlockType.DRAWING) {
+                obj.put("ink", b.ink)
             } else {
                 obj.put("text", b.text)
                 if (b.type == RichBlockType.CHECKLIST && b.checked) {
@@ -502,7 +509,9 @@ object RichDocumentEngine {
                 val o = arr.getJSONObject(i)
                 val type = RichBlockType.fromKey(o.optString("type", "body"))
                 val id = o.optString("id", "").ifBlank { UUID.randomUUID().toString() }
-                if (type == RichBlockType.TABLE) {
+                if (type == RichBlockType.DRAWING) {
+                    blocks.add(RichBlock(id = id, type = type, ink = o.optString("ink", "")))
+                } else if (type == RichBlockType.TABLE) {
                     val rArr = o.optJSONArray("rows") ?: JSONArray()
                     val rows = mutableListOf<List<String>>()
                     for (r in 0 until rArr.length()) {
@@ -672,7 +681,7 @@ object RichDocumentEngine {
     fun extractTitleAndPlainContent(doc: RichDocument): Pair<String, String> {
         val blocks = doc.blocks
         val firstNonEmptyIdx = blocks.indexOfFirst {
-            (it.type != RichBlockType.TABLE && it.text.isNotBlank()) ||
+            (!it.type.isObject && it.text.isNotBlank()) || (it.type == RichBlockType.DRAWING && it.ink.isNotBlank()) ||
                 (it.type == RichBlockType.TABLE && it.rows.any { r -> r.any { c -> c.isNotBlank() } })
         }
         if (firstNonEmptyIdx < 0) return "" to ""
@@ -691,6 +700,7 @@ object RichDocumentEngine {
                 RichBlockType.BULLET -> "• " + b.text
                 RichBlockType.NUMBERED -> "$numCounter. " + b.text
                 RichBlockType.QUOTE -> b.text
+                RichBlockType.DRAWING -> b.type.label
                 RichBlockType.TABLE -> b.rows.joinToString("\n") { row -> row.joinToString(" | ") }
                 else -> b.text
             }

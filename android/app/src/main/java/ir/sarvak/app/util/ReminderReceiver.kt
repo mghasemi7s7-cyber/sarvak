@@ -69,9 +69,9 @@ class ReminderReceiver : BroadcastReceiver() {
             val e = app.repository.db.getEntryByUuid(uuid) ?: return
             if (e.isDone || e.isDeleted) return
             if (expected != null && ReminderScheduler.moments(e).none { it.first == expected.first && abs(it.second - expected.second) < 1_000L }) return
-            val name = app.repository.getContact(e.contactUuid)?.name
-            title = titleOf(e, name, expected?.first == ReminderKind.NOTICE)
-            body = bodyOf(e)
+            val person = app.repository.getContact(e.contactUuid)
+            title = titleOf(e, person?.name, expected?.first == ReminderKind.NOTICE)
+            body = bodyOf(e.copy(veiled = person?.isLocked == true))
         }
         ensureChannels(app)
         val manager = NotificationManagerCompat.from(app)
@@ -111,6 +111,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun bodyOf(e: EntryEntity): String = when {
+        e.veiled -> "برای دیدن، قفل را باز کنید"
         e.isLocked -> "یادداشت قفل‌شده"
         Meeting.isMeeting(e) -> listOf("ساعت ${PersianDate.formatTime(e.dueAt!!)}", Meeting.topic(e)).filter { it.isNotBlank() }.joinToString(" · ")
         else -> e.content.ifBlank { "موعد ثبت‌شده در سروک" }

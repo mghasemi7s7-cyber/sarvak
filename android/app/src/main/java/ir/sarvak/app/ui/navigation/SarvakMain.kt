@@ -150,6 +150,10 @@ import ir.sarvak.app.ui.components.MoneyHost
 import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
+import ir.sarvak.app.util.PersonLock
+import ir.sarvak.app.util.hidden
+import ir.sarvak.app.util.isLocked
+import ir.sarvak.app.ui.components.LockedCover
 import ir.sarvak.app.util.NoteScope
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ReminderScheduler
@@ -171,6 +175,9 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 
 /** جلسه‌ای که از صفحه‌ی «جلسه‌ها» ساخته یا باز می‌شود. */
 private data class MeetingForm(val entry: EntryEntity?, val dayStart: Long?)
+
+/** بعد از این مدت دور بودن از برنامه، گفتگوی قفل دوباره رمز می‌خواهد. */
+internal var relockAfterMs = 60_000L
 
 @Composable
 fun SarvakMain(
@@ -239,6 +246,9 @@ fun SarvakMain(
     // وضعیت قفل یادداشت‌ها
     var showPinSheet by remember { mutableStateOf(false) }
     var pinMode by remember { mutableStateOf(PinSheetMode.UNLOCK) }
+    // فردِ قفل‌شده اگر باز بماند و برنامه مدتی کنار برود، دوباره پوشیده می‌شود
+    var personCovered by remember { mutableStateOf(false) }
+    var leftAt by remember { mutableLongStateOf(0L) }
     var pendingLockAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pinSheetTitle by remember { mutableStateOf("یادداشت قفل‌شده") }
 
@@ -295,13 +305,16 @@ fun SarvakMain(
     }
 
     suspend fun reloadAll() {
-        summaries = repository.getContactSummaries().filter { NoteScope.isPerson(it.contact.uuid) }
-        val everything = repository.getAllNotesWithMeta(includeDeleted = false)
+        val people = repository.getContactSummaries().filter { NoteScope.isPerson(it.contact.uuid) }
+        val locked = people.filter { it.contact.isLocked }.map { it.contact.uuid }.toSet()
+        fun EntryEntity.veil() = if (contactUuid in locked) copy(veiled = true) else this
+        summaries = people.map { if (it.contact.isLocked) it.copy(lastEntry = it.lastEntry?.copy(veiled = true)) else it }
+        val everything = repository.getAllNotesWithMeta(includeDeleted = false).map { it.copy(entry = it.entry.veil()) }
         allNotes = everything.filter { NoteScope.isOwn(it) && !Meeting.isMeeting(it.entry) && !ActionLanes.isSimple(it.entry) }
         personTexts = NoteScope.searchTexts(everything)
-        deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
+        deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true).map { it.copy(entry = it.entry.veil()) }
         folders = repository.getFolders()
-        overviewItems = repository.getOverviewItems("follow")
+        overviewItems = repository.getOverviewItems("follow").map { it.copy(entry = it.entry.veil()) }
         val cid = activeContactUuid
         if (cid != null) {
             activeContact = repository.getContact(cid)
@@ -371,8 +384,8 @@ fun SarvakMain(
         }
     }
 
-    fun requireUnlockOrRun(action: () -> Unit) {
-        pinSheetTitle = "یادداشت قفل‌شده"
+    fun requireUnlockOrRun(title: String = "یادداشت قفل‌شده", action: () -> Unit) {
+        pinSheetTitle = title
         if (!repository.prefs.hasPin) {
             pinMode = PinSheetMode.SETUP
             pendingLockAction = action
@@ -389,11 +402,12 @@ fun SarvakMain(
             scope.launch {
                 val c = repository.getContact(entry.contactUuid)
                 activeNotePhone = c?.phone ?: ""
-                lastDisplayedNote = entry
-                activeNote = entry
+                val open = entry.copy(veiled = false)
+                lastDisplayedNote = open
+                activeNote = open
             }
         }
-        if (entry.isLocked) {
+        if (entry.hidden) {
             requireUnlockOrRun { doOpen() }
         } else {
             doOpen()
@@ -709,6 +723,29 @@ fun SarvakMain(
         timelineEntries = repository.getEntriesForContact(contact.uuid)
         activeContact = contact
         activeContactUuid = contact.uuid
+        personCovered = false
+    }
+
+    fun openPerson(contact: ContactEntity) {
+        if (contact.isLocked && activeContactUuid != contact.uuid) requireUnlockOrRun("گفتگو با ${contact.name}") { scope.launch { showContact(contact) } }
+        else scope.launch { showContact(contact) }
+    }
+
+    fun togglePersonLock(uuid: String) {
+        scope.launch {
+            val c = repository.getContact(uuid) ?: return@launch
+            val lock = !c.isLocked
+            val apply: () -> Unit = {
+                hasPin = repository.prefs.hasPin
+                scope.launch {
+                    repository.saveContact(c.copy(tags = PersonLock.put(c.tags, lock)))
+                    reloadAll()
+                    withContext(Dispatchers.Main) { Toast.makeText(context, if (lock) "گفتگو با ${c.name} قفل شد." else "قفل ${c.name} برداشته شد.", Toast.LENGTH_SHORT).show() }
+                    if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                }
+            }
+            if (lock && repository.prefs.hasPin) apply() else requireUnlockOrRun("گفتگو با ${c.name}", apply)
+        }
     }
 
     fun saveMeeting(existing: EntryEntity?, draft: MeetingDraft) {
@@ -783,7 +820,7 @@ fun SarvakMain(
     fun openFollowItem(entry: EntryEntity) {
         scope.launch {
             val loaded = repository.getContact(entry.contactUuid)
-            if (loaded != null) showContact(loaded) else if (Meeting.isMeeting(entry)) meetingForm = MeetingForm(entry, null) else openNoteEditor(entry)
+            if (loaded != null) openPerson(loaded) else if (Meeting.isMeeting(entry)) meetingForm = MeetingForm(entry, null) else openNoteEditor(entry)
         }
     }
 
@@ -799,7 +836,7 @@ fun SarvakMain(
     LaunchedEffect(openContactUuid) {
         val contact = repository.getContact(openContactUuid ?: return@LaunchedEffect)
         if (contact != null && !contact.isDeleted) {
-            showContact(contact)
+            openPerson(contact)
             // یادداشت نیمه‌کاره را نمی‌بندیم؛ صفحه‌ی فرد زیر آن آماده است
             if (activeNote != null) Toast.makeText(context, "یادداشت را ببندید؛ صفحه‌ی ${contact.name} باز است.", Toast.LENGTH_LONG).show()
         }
@@ -815,6 +852,8 @@ fun SarvakMain(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) leftAt = System.currentTimeMillis()
+            if (event == Lifecycle.Event.ON_START && leftAt > 0 && System.currentTimeMillis() - leftAt > relockAfterMs && activeContact?.isLocked == true) personCovered = true
             if (event == Lifecycle.Event.ON_RESUME && awaitSmsReturn && pendingSmsEntryUuid != null) {
                 awaitSmsReturn = false
                 showSmsConfirmBanner = true
@@ -1010,7 +1049,7 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onUnlockThen = { action -> requireUnlockOrRun(action) }
+                            onUnlockThen = { action -> requireUnlockOrRun(action = action) }
                         )
 
                         MainTab.CONTACTS -> ContactsScreen(
@@ -1083,11 +1122,7 @@ fun SarvakMain(
                             isCloudConnected = isLoggedIn,
                             onOpenContact = { uuid ->
                                 scope.launch {
-                                    val loaded = repository.getContact(uuid)
-                                    val loadedEntries = repository.getEntriesForContact(uuid)
-                                    timelineEntries = loadedEntries
-                                    activeContact = loaded
-                                    activeContactUuid = uuid
+                                    repository.getContact(uuid)?.let { openPerson(it) }
                                 }
                             },
                             onTogglePinContact = { uuid ->
@@ -1097,6 +1132,7 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
+                            onToggleLockContact = { togglePersonLock(it) },
                             onDeleteContact = { uuid -> askDeleteContact(uuid) },
                             onAddContact = {
                                 editingContact = null
@@ -1112,7 +1148,11 @@ fun SarvakMain(
                             items = overviewItems,
                             onOpen = { openFollowItem(it) },
                             onAddMeeting = { meetingForm = MeetingForm(null, it) },
-                            onEditAction = { actionForm = it },
+                            onEditAction = { form ->
+                                val item = form.item
+                                if (item?.entry?.hidden != true) actionForm = form
+                                else requireUnlockOrRun("گفتگو با ${item.contactName}") { actionForm = form.copy(item = item.copy(entry = item.entry.copy(veiled = false))) }
+                            },
                             onOutcome = { entry, done, remindAt, result -> recordOutcome(entry, done, remindAt, result) },
                             onReopen = { entry ->
                                 scope.launch {
@@ -1331,7 +1371,7 @@ fun SarvakMain(
                                     showPinSheet = true
                                 }
                                 if (repository.prefs.hasPin) {
-                                    requireUnlockOrRun(startSetup)
+                                    requireUnlockOrRun(action = startSetup)
                                     pinSheetTitle = "رمز فعلی را وارد کنید"
                                 } else startSetup()
                             },
@@ -1522,6 +1562,7 @@ fun SarvakMain(
                             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
                         }
                     },
+                    onToggleLock = { togglePersonLock(currentContact.uuid) },
                     onEditContact = {
                         editingContact = currentContact
                         showContactSheet = true
@@ -1621,6 +1662,9 @@ fun SarvakMain(
                     onStopVoiceAndSave = { stopVoiceSave() },
                     onCancelVoiceRecord = { isRecordingVoice = false; scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() } }
                 )
+                if (personCovered && currentContact.isLocked) LockedCover(
+                    currentContact.name, onUnlock = { requireUnlockOrRun("گفتگو با ${currentContact.name}") { personCovered = false } }, onBack = { requestClose() }
+                )
             }
 
             // لایه ویرایشگر تمام‌صفحه Apple Notes با پارالاکس واقعی و Swipe-Back تعاملی 1:1
@@ -1645,7 +1689,7 @@ fun SarvakMain(
                     onNewNote = { createNewStandaloneNote(ed.folderUuid) },
                     onSave = { updated ->
                         val hasTable = updated.richJson?.contains("\"table\"") == true
-                        if (updated.title.isNotBlank() || updated.content.isNotBlank() || updated.mediaUuid != null || hasTable) {
+                        if (updated.title.isNotBlank() || updated.content.isNotBlank() || updated.mediaUuid != null || hasTable || updated.richJson?.contains("\"drawing\"") == true) {
                             scope.launch {
                                 val saved = repository.saveFullEntry(updated)
                                 if (activeNote?.uuid == saved.uuid) activeNote = saved
@@ -1721,7 +1765,7 @@ fun SarvakMain(
                 scope.launch {
                     val base = editingContact
                     val saved = if (base != null) {
-                        repository.saveContact(base.copy(name = name, phone = phone, company = company, category = category, tags = tags, summaryNote = summary, avatarUri = avatarUri))
+                        repository.saveContact(base.copy(name = name, phone = phone, company = company, category = category, tags = PersonLock.put(tags, base.isLocked), summaryNote = summary, avatarUri = avatarUri))
                     } else {
                         repository.saveContact(ContactEntity(name = name, phone = phone, company = company, category = category, tags = tags, summaryNote = summary, avatarColor = abs(name.hashCode()) % 7, avatarUri = avatarUri))
                     }

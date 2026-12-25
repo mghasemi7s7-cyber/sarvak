@@ -259,7 +259,9 @@ data class EntryEntity(
     val deletedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val needsSync: Boolean = true
+    val needsSync: Boolean = true,
+    /** فردِ این نوشته قفل است؛ فقط برای نمایش است و جایی ذخیره نمی‌شود. */
+    val veiled: Boolean = false
 )
 
 data class NoteWithMeta(

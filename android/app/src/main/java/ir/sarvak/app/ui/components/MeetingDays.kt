@@ -48,6 +48,7 @@ import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.OverviewEntryItem
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.Meeting
+import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.MeetingDay
 import ir.sarvak.app.util.PersianDate
 
@@ -113,7 +114,7 @@ private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity
             Text(PersianDate.formatTime(at), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = if (past) extra.mutedText else ink)
             if (e.isDone) Icon(Icons.Rounded.Check, contentDescription = "انجام‌شده", tint = extra.mutedText, modifier = Modifier.size(15.dp))
         }
-        val topic = if (e.isLocked) "" else Meeting.topic(e)
+        val topic = if (e.hidden) "" else Meeting.topic(e)
         // جلسه‌ی بدون مخاطب با موضوعش شناخته می‌شود
         ChipLine(item.contactName.ifBlank { topic.ifEmpty { "جلسه" } }, size = 13.5.sp, color = if (past) extra.mutedText else ink)
         if (topic.isNotEmpty() && item.contactName.isNotBlank()) ChipLine(topic, size = 12.sp, color = extra.mutedText)

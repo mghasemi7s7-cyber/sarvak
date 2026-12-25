@@ -181,6 +181,11 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.InlineStyleKind
 import ir.sarvak.app.util.MathEvaluator
+import ir.sarvak.app.ui.components.InkPad
+import ir.sarvak.app.ui.components.InkView
+import ir.sarvak.app.util.Ink
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -280,6 +285,7 @@ fun NoteEditorScreen(
     var showFolderSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var showColorSheet by remember { mutableStateOf(false) }
+    var inkId by remember(entry.uuid) { mutableStateOf<String?>(null) }
     var showTypeSheet by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
     var saveTick by remember { mutableIntStateOf(0) }
@@ -439,7 +445,7 @@ fun NoteEditorScreen(
         val updated = blocks.toMutableList()
         if (cur.type == listType) {
             updated[idx] = cur.copy(type = RichBlockType.BODY, checked = false)
-        } else if (cur.type == RichBlockType.TABLE) {
+        } else if (cur.type.isObject) {
             val newB = RichBlock(type = listType, text = "")
             updated.add(idx + 1, newB)
             pendingFocusId = newB.id
@@ -470,10 +476,33 @@ fun NoteEditorScreen(
         saveTick++
     }
 
+    /** کاغذ خالی چیزی به یادداشت اضافه نمی‌کند؛ با اولین خط ساخته و با پاک شدن آخرین خط برداشته می‌شود. */
+    fun putInk(id: String, ink: String) {
+        val at = blocks.indexOfFirst { it.id == id }
+        blocks = when {
+            at >= 0 && ink.isEmpty() -> blocks.filterIndexed { i, _ -> i != at }.ifEmpty { listOf(RichBlock()) }
+            at >= 0 -> blocks.toMutableList().also { it[at] = it[at].copy(ink = ink) }
+            ink.isEmpty() -> blocks
+            else -> blocks.toMutableList().also {
+                val spot = (focusedBlockIndex() + 1).coerceIn(0, it.size)
+                it.add(spot, RichBlock(id = id, type = RichBlockType.DRAWING, ink = ink))
+                if (spot == it.lastIndex) it.add(RichBlock())
+            }
+        }
+        saveTick++
+    }
+
+    fun openInk(id: String = java.util.UUID.randomUUID().toString()) {
+        pushUndoSnapshot(blocks)
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        inkId = id
+    }
+
     fun toggleInlineStyle(kind: InlineStyleKind) {
         val idx = focusedBlockIndex()
         val cur = blocks.getOrNull(idx) ?: return
-        if (cur.type == RichBlockType.TABLE) return
+        if (cur.type.isObject) return
         val sel = selectionMap[cur.id] ?: TextRange(cur.text.length)
         val hasSelection = sel.start != sel.end
         if (hasSelection) {
@@ -491,7 +520,7 @@ fun NoteEditorScreen(
     fun changeBlockIndent(delta: Int) {
         val idx = focusedBlockIndex()
         val cur = blocks.getOrNull(idx) ?: return
-        if (cur.type == RichBlockType.TABLE) return
+        if (cur.type.isObject) return
         val nextIndent = (cur.indent + delta).coerceIn(0, 4)
         if (nextIndent == cur.indent) return
         pushUndoSnapshot(blocks)
@@ -505,7 +534,7 @@ fun NoteEditorScreen(
     fun setBlockHighlightColor(colorIdx: Int) {
         val idx = focusedBlockIndex()
         val cur = blocks.getOrNull(idx) ?: return
-        if (cur.type == RichBlockType.TABLE) return
+        if (cur.type.isObject) return
         pushUndoSnapshot(blocks)
         val updated = blocks.toMutableList()
         val sel = selectionMap[cur.id] ?: TextRange(cur.text.length)
@@ -537,7 +566,7 @@ fun NoteEditorScreen(
     fun insertTagAtCursor() {
         val idx = focusedBlockIndex()
         val cur = blocks.getOrNull(idx) ?: return
-        if (cur.type == RichBlockType.TABLE) return
+        if (cur.type.isObject) return
         pushUndoSnapshot(blocks)
         val sel = selectionMap[cur.id] ?: TextRange(cur.text.length)
         val pos = sel.end.coerceIn(0, cur.text.length)
@@ -694,7 +723,12 @@ fun NoteEditorScreen(
                 if (block.type == RichBlockType.NUMBERED) numberedCounter++ else numberedCounter = 0
                 val displayNumber = numberedCounter
 
-                if (block.type == RichBlockType.TABLE) {
+                if (block.type == RichBlockType.DRAWING) {
+                    InkView(
+                        remember(block.ink) { Ink.decode(block.ink) },
+                        Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "دست‌نوشته" }.iosPressClickable { openInk(block.id) }
+                    )
+                } else if (block.type == RichBlockType.TABLE) {
                     RichTableEditorBlock(
                         block = block,
                         isDark = isDark,
@@ -1047,7 +1081,7 @@ fun NoteEditorScreen(
                     ) {
                         explicitEditing = true
                         val last = blocks.lastOrNull()
-                        if (last != null && last.type != RichBlockType.TABLE) {
+                        if (last != null && !last.type.isObject) {
                             pendingFocusId = last.id
                             pendingFocusCursor = last.text.length
                         } else {
@@ -1275,6 +1309,7 @@ fun NoteEditorScreen(
                     when (mode) {
                         DockMode.READ -> Row(Modifier.height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             DockIcon(NotesGlyphs.CheckList, "چک‌لیست", ink) { insertOrToggleListBlock(RichBlockType.CHECKLIST) }
+                            DockIcon(NotesGlyphs.Scribble, "نوشتن با قلم", ink) { openInk() }
                             DockIcon(NotesGlyphs.Clip, "پیوست", ink) { showAttachSheet = true }
                         }
                         DockMode.ATTACH -> AttachMenu(
@@ -1342,6 +1377,7 @@ fun NoteEditorScreen(
                                         )
                                     }
                                     item { ToolbarIconBtn(NotesGlyphs.CheckList, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                    item { Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "نوشتن با قلم" }) { ToolbarIconBtn(NotesGlyphs.Scribble, false, accentYellow, isDark) { openInk() } } }
                                     item { ToolbarIconBtn(NotesGlyphs.Table, false, accentYellow, isDark) { insertTableBlock() } }
                                     item { ToolbarIconBtn(NotesGlyphs.Clip, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
                                     item {
@@ -1415,6 +1451,18 @@ fun NoteEditorScreen(
     if (showTypeSheet) GlassCard(onLeave = { showTypeSheet = false }) {
         CardQuestion("این نوشته چیست؟")
         CardPills(EntryType.entries.map { it.label }, EntryType.entries.indexOf(type)) { type = EntryType.entries[it]; showTypeSheet = false; onSave(buildCurrentEntry()) }
+    }
+
+    inkId?.let { id ->
+        androidx.compose.runtime.key(id) {
+            InkPad(
+                initial = remember { blocks.firstOrNull { it.id == id }?.ink.orEmpty() },
+                paper = canvasBg,
+                onChange = { putInk(id, it) },
+                onFull = { android.widget.Toast.makeText(context, "این کاغذ پر شد؛ ادامه را در یک دست‌نوشته‌ی تازه بنویسید.", android.widget.Toast.LENGTH_LONG).show() },
+                onClose = { inkId = null }
+            )
+        }
     }
 
     lightboxPath?.let { p -> ImageLightboxDialog(imagePath = p, onDismiss = { lightboxPath = null }) }

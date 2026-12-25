@@ -599,7 +599,7 @@ fun ContactEditorSheet(
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var company by remember { mutableStateOf(existing?.company ?: "") }
     var category by remember { mutableStateOf(existing?.category ?: "") }
-    var tags by remember { mutableStateOf(existing?.tags ?: "") }
+    var tags by remember { mutableStateOf(ir.sarvak.app.util.PersonLock.visible(existing?.tags ?: "")) }
     var summary by remember { mutableStateOf(existing?.summaryNote ?: "") }
     var avatarUri by remember { mutableStateOf(existing?.avatarUri) }
     var showNewCatDialog by remember { mutableStateOf(false) }

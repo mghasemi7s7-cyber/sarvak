@@ -55,7 +55,7 @@ object Meeting {
         val at = next.entry.dueAt!!
         val day = NEAR_DAYS.indices.firstOrNull { at < FollowUps.startOfDay(now, it + 1) }?.let { NEAR_DAYS[it] } ?: dayLabel(at)
         return "بعدی: $day ساعت ${PersianDate.formatTime(at)}".let {
-            val topic = if (next.entry.isLocked) "" else topic(next.entry)
+            val topic = if (next.entry.hidden) "" else topic(next.entry)
             if (next.contactName.isNotBlank()) "$it با ${next.contactName}" else if (topic.isNotEmpty()) "$it · $topic" else it
         }
     }

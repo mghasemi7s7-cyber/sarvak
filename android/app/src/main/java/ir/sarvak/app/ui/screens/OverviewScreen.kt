@@ -111,6 +111,7 @@ import ir.sarvak.app.util.FollowFilter
 import ir.sarvak.app.util.FollowSection
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
+import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.PersianDate
 
 private const val DONE_PAGE = "DONE"
@@ -388,7 +389,7 @@ private fun FollowRow(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 // طلب و بدهی با نام فرد شناخته می‌شود؛ مبلغ در خط زیرش است
-                val byName = e.type == EntryType.DEAL && !e.isLocked && item.contactName.isNotBlank()
+                val byName = e.type == EntryType.DEAL && !e.hidden && item.contactName.isNotBlank()
                 val about = if (byName) e.content.substringAfter('\n', "").replace('\n', ' ').trim() else ""
                 Text(
                     if (byName) item.contactName else followTitle(e), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -400,7 +401,7 @@ private fun FollowRow(
                     fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,
                     color = if (!e.isDone && due < now) extra.red else extra.mutedText
                 )
-                val amount = if (e.type == EntryType.DEAL && !e.isLocked) {
+                val amount = if (e.type == EntryType.DEAL && !e.hidden) {
                     val owed = BalanceCalculator.compute(listOf(e.copy(isDone = false))).receivedTotal == 0L
                     "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}"
                 } else null
@@ -418,6 +419,6 @@ private fun FollowRow(
 }
 
 private fun followTitle(e: EntryEntity): String =
-    if (e.isLocked) "یادداشت قفل‌شده"
+    if (e.hidden) (if (e.veiled) "گفتگوی قفل‌شده" else "یادداشت قفل‌شده")
     else if (Meeting.isMeeting(e)) e.content
     else e.title.ifBlank { e.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { e.type.label }

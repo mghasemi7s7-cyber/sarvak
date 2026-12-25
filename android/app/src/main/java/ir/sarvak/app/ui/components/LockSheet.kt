@@ -199,7 +199,7 @@ fun PinLockSheet(
             } else {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (mode == PinSheetMode.SETUP) "این رمز برای باز کردن یادداشت‌های قفل‌شده استفاده می‌شود."
+                    if (mode == PinSheetMode.SETUP) "با این رمز، یادداشت‌ها و گفتگوهای قفل‌شده باز می‌شوند."
                     else "برای مشاهده یا ویرایش، رمز را وارد کنید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = extra.mutedText

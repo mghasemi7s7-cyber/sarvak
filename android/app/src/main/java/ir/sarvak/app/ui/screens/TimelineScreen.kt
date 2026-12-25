@@ -152,6 +152,10 @@ import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.ui.theme.colorFor
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
+import ir.sarvak.app.ui.components.InkThumb
+import ir.sarvak.app.util.Ink
+import ir.sarvak.app.util.isLocked
+import androidx.compose.runtime.derivedStateOf
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.OkrCodec
 import ir.sarvak.app.util.ChatChannel
@@ -202,7 +206,7 @@ private enum class TimelineFilter(val label: String) {
 }
 
 private sealed class TimelineRow {
-    data class DateHeader(val label: String) : TimelineRow()
+    data class DateHeader(val day: Long) : TimelineRow()
     data class EntryItem(val entry: EntryEntity) : TimelineRow()
 }
 
@@ -217,6 +221,7 @@ fun TimelineScreen(
     recordingSeconds: Int,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleLock: () -> Unit,
     onEditContact: () -> Unit,
     onOpenNoteEditor: (EntryEntity) -> Unit = {},
     onSaveAction: (existing: EntryEntity?, plan: ActionPlan) -> Unit,
@@ -353,24 +358,22 @@ fun TimelineScreen(
     }
 
     val rows = remember(filteredEntries) {
+        // مثل گفتگوی واتس‌اپ: قدیمی بالا، تازه پایین. فهرست از پایین چیده می‌شود، پس تازه‌ترین اول می‌آید و تاریخ بعد از نوشته‌های همان روز
         val out = mutableListOf<TimelineRow>()
-        var lastDateLabel = ""
-        // تازه‌ترین بالای صفحه
-        for (e in filteredEntries.sortedByDescending { it.createdAt }) {
-            val lbl = PersianDate.formatShortDate(e.createdAt)
-            if (lbl != lastDateLabel) {
-                out.add(TimelineRow.DateHeader(lbl))
-                lastDateLabel = lbl
-            }
+        val sorted = filteredEntries.sortedByDescending { it.createdAt }
+        sorted.forEachIndexed { i, e ->
             out.add(TimelineRow.EntryItem(e))
+            val older = sorted.getOrNull(i + 1)
+            if (older == null || PersianDate.fromMillis(older.createdAt) != PersianDate.fromMillis(e.createdAt)) out.add(TimelineRow.DateHeader(e.createdAt))
         }
         out
     }
 
     val needsNextStep = filter == TimelineFilter.ALL && entries.none { !it.isDone && (it.type == EntryType.ACTION || it.type == EntryType.OKR) }
-    val listState = rememberLazyListState()
-    val newest = (rows.getOrNull(1) as? TimelineRow.EntryItem)?.entry?.uuid
-    LaunchedEffect(newest, filter) { if (rows.isNotEmpty()) listState.animateScrollToItem(0) }
+    // هر فرد و هر دسته از پایین، یعنی از تازه‌ترین، باز می‌شود
+    val listState = key(contact.uuid, filter) { rememberLazyListState() }
+    val newest = (rows.firstOrNull() as? TimelineRow.EntryItem)?.entry?.uuid
+    LaunchedEffect(newest, needsNextStep) { if (rows.isNotEmpty()) listState.animateScrollToItem(0) }
 
     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
         Column(
@@ -418,7 +421,7 @@ fun TimelineScreen(
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-
+                                if (contact.isLocked) Icon(NotesGlyphs.Lock, contentDescription = "قفل‌شده", tint = extra.note, modifier = Modifier.size(14.dp))
                             }
                             if (contact.company.isNotBlank()) {
                                 Text(
@@ -446,6 +449,7 @@ fun TimelineScreen(
                     ContactActions(hasPhone = contact.phone.isNotBlank(), chosen = chatChoice, onReach = onReach) { changeApp, dismiss ->
                         DropdownMenuItem(text = { Text("ویرایش مشخصات") }, onClick = { dismiss(); onEditContact() })
                         DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق") }, onClick = { dismiss(); onTogglePin() })
+                        DropdownMenuItem(text = { Text(if (contact.isLocked) "برداشتن قفل" else "قفل کردن گفتگو") }, onClick = { dismiss(); onToggleLock() })
                         DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { dismiss(); showBalanceDialog = true })
                         if (changeApp != null) DropdownMenuItem(text = { Text("تغییر پیام‌رسان") }, onClick = changeApp)
                     }
@@ -519,11 +523,13 @@ fun TimelineScreen(
                 }
             } else {
                 val swipeGroup = rememberSwipeGroup(listState)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.Bottom)
                 ) {
                     if (needsNextStep) item(key = "next_step") {
                         HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
@@ -532,7 +538,7 @@ fun TimelineScreen(
                         count = rows.size,
                         key = { idx ->
                             when (val r = rows[idx]) {
-                                is TimelineRow.DateHeader -> "hdr_${idx}_${r.label}"
+                                is TimelineRow.DateHeader -> "day_${PersianDate.formatDate(r.day)}"
                                 is TimelineRow.EntryItem -> "ent_${r.entry.uuid}"
                             }
                         }
@@ -540,7 +546,7 @@ fun TimelineScreen(
                         when (val row = rows[idx]) {
                             is TimelineRow.DateHeader -> {
                                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(row.label, fontFamily = Vazirmatn, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = extra.mutedText)
+                                    DayChip(row.day)
                                 }
                             }
                             is TimelineRow.EntryItem -> {
@@ -583,6 +589,26 @@ fun TimelineScreen(
                                 }
                             }
                         }
+                    }
+                }
+                    // هنگام ورق زدن، تاریخ همان جایی که می‌بینیم بالای صفحه می‌ماند
+                    val topDay by remember(rows, needsNextStep, listState) {
+                        derivedStateOf {
+                            val top = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.minus(if (needsNextStep) 1 else 0) ?: return@derivedStateOf null
+                            when (val r = rows.getOrNull(top)) {
+                                is TimelineRow.EntryItem -> r.entry.createdAt
+                                else -> null
+                            }
+                        }
+                    }
+                    var shownDay by remember { mutableStateOf<Long?>(null) }
+                    LaunchedEffect(topDay, listState.isScrollInProgress) {
+                        if (listState.isScrollInProgress) shownDay = topDay else { delay(900); shownDay = null }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(shownDay != null, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(120)), exit = fadeOut(tween(260))) {
+                        var last by remember { mutableStateOf(shownDay ?: 0L) }
+                        shownDay?.let { last = it }
+                        DayChip(last, Modifier.padding(top = 8.dp), floating = true)
                     }
                 }
             }
@@ -886,6 +912,15 @@ private fun VoiceRecordingBar(seconds: Int, onCancel: () -> Unit, onStopAndSave:
     }
 }
 
+/** «پنجشنبه ۴ دی ۱۴۰۵» وسط صفحه، مثل جداکننده‌ی روزها در پیام‌رسان. */
+@Composable
+private fun DayChip(day: Long, modifier: Modifier = Modifier, floating: Boolean = false) {
+    val extra = LocalSarvakColors.current
+    Surface(modifier, shape = CircleShape, color = extra.cardBg, shadowElevation = if (floating) 4.dp else 0.dp) {
+        Text(PersianDate.formatFullDay(day), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = extra.mutedText, modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp))
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppleTimelineCard(
@@ -1057,6 +1092,9 @@ private fun AppleTimelineCard(
                     }
                 }
             }
+
+            val ink = remember(entry.richJson) { Ink.firstOf(entry.richJson) }
+            if (ink.isNotEmpty()) InkThumb(ink, Modifier.padding(top = 10.dp).fillMaxWidth().height(130.dp))
 
             if (isAction && subtasks.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
