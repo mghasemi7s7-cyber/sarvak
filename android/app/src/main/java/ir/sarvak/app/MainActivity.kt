@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import ir.sarvak.app.data.model.ThemeMode
+import ir.sarvak.app.ui.components.MoneyUi
 import ir.sarvak.app.ui.navigation.SarvakMain
 import ir.sarvak.app.ui.theme.SarvakTheme
 
@@ -51,10 +52,20 @@ class MainActivity : FragmentActivity() {
     private fun readTarget(intent: Intent) {
         intent.getStringExtra(EXTRA_OPEN_ENTRY)?.let { openEntryUuid = it }
         intent.getStringExtra(EXTRA_OPEN_CONTACT)?.let { openContactUuid = it }
+        intent.getStringExtra(EXTRA_OPEN_MONEY)?.let { target ->
+            when (target) {
+                NEW_EXPENSE -> MoneyUi.add(false)
+                NEW_INCOME -> MoneyUi.add(true)
+                else -> (application as SarvakApp).ledger.find(target)?.let { MoneyUi.edit(it) }
+            }
+        }
     }
 
     companion object {
         const val EXTRA_OPEN_ENTRY = "open_entry"
         const val EXTRA_OPEN_CONTACT = "open_contact"
+        const val EXTRA_OPEN_MONEY = "open_money"
+        const val NEW_EXPENSE = "new_expense"
+        const val NEW_INCOME = "new_income"
     }
 }

@@ -80,6 +80,7 @@ fun SheetFrame(
     action: String,
     enabled: Boolean = true,
     scroll: ScrollState = rememberScrollState(),
+    cancel: Boolean = true,
     onDismiss: () -> Unit,
     onAction: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
@@ -88,7 +89,7 @@ fun SheetFrame(
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = extra.groupedBg, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.86f).dp).imePadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart)) { Text("انصراف", fontSize = 16.sp, color = extra.mutedText) }
+                if (cancel) TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart)) { Text("انصراف", fontSize = 16.sp, color = extra.mutedText) }
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 84.dp))
             }
             Column(

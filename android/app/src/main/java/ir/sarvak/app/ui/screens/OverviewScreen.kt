@@ -16,6 +16,7 @@ import ir.sarvak.app.ui.components.HubRecentRow
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.MeetingDays
+import ir.sarvak.app.ui.components.MoneyPanel
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clipToBounds
@@ -244,7 +245,7 @@ private fun FollowList(
         else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
     }
     val title = filter?.label ?: "انجام‌شده‌ها"
-    val subtitle = if (filter == FollowFilter.MEETING) Meeting.nextLabel(items, now) else "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val subtitle = if (filter == FollowFilter.MEETING) Meeting.nextLabel(items, now) else if (filter == FollowFilter.MONEY) PersianDate.formatDate(now) else "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
     val nearDays = remember(items, filter) { if (filter == FollowFilter.MEETING) Meeting.nearDays(items, now) else emptyList() }
     val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
     val state = rememberLazyListState()
@@ -259,7 +260,9 @@ private fun FollowList(
     Box(Modifier.fillMaxSize().background(extra.groupedBg)) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)) {
             item(key = "title") { HubTitle(title, subtitle) }
+            if (filter == FollowFilter.MONEY) item(key = "ledger") { Column { MoneyPanel(now) } }
             if (filter == FollowFilter.MONEY) item(key = "money") {
+                HubSectionHeader("طلب و بدهی آدم‌ها")
                 HubCard {
                     Row(Modifier.padding(vertical = 14.dp)) {
                         MoneyCell("طلب شما", money.paidTotal, extra.deal, Modifier.weight(1f))
@@ -279,7 +282,7 @@ private fun FollowList(
                 }
                 item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
             }
-            if (groups.isEmpty() && nearDays.all { it.items.isEmpty() }) item(key = "empty") {
+            if (groups.isEmpty() && nearDays.all { it.items.isEmpty() } && filter != FollowFilter.MONEY) item(key = "empty") {
                 Text(
                     if (filter == null) "هنوز موردی انجام نشده است."
                     else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، + زیر همان روز را بزنید."

@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.ContactSummary
+import ir.sarvak.app.data.MoneyTx
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.FolderEntity
@@ -19,7 +20,7 @@ import ir.sarvak.app.data.repo.SyncMerge
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
-    SQLiteOpenHelper(context, "sarvak.db", null, 6) {
+    SQLiteOpenHelper(context, "sarvak.db", null, 7) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -106,6 +107,7 @@ class SarvakDatabase(context: Context) :
         db.execSQL("CREATE INDEX idx_entries_media ON entries(media_type, is_deleted)")
         db.execSQL("CREATE INDEX idx_entries_folder ON entries(folder_uuid, is_deleted)")
 
+        createMoney(db)
         seedDefaultFolders(db)
     }
 
@@ -162,6 +164,67 @@ class SarvakDatabase(context: Context) :
             runCatching { db.execSQL("ALTER TABLE contacts ADD COLUMN category TEXT NOT NULL DEFAULT ''") }
             runCatching { db.execSQL("ALTER TABLE entries ADD COLUMN reminder_at INTEGER") }
         }
+        if (oldVersion < 7) createMoney(db)
+    }
+
+    private fun createMoney(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS money (
+                uuid TEXT PRIMARY KEY,
+                amount INTEGER NOT NULL,
+                is_in INTEGER NOT NULL,
+                transfer INTEGER NOT NULL DEFAULT 0,
+                kind TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                account TEXT NOT NULL DEFAULT '',
+                at INTEGER NOT NULL,
+                from_sms INTEGER NOT NULL DEFAULT 0,
+                ref TEXT,
+                is_deleted INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_money_at ON money(is_deleted, at)")
+    }
+
+    // ---------- Money ----------
+    fun getMoney(uuid: String? = null): List<MoneyTx> {
+        val list = mutableListOf<MoneyTx>()
+        val where = if (uuid == null) "" else " AND uuid = ?"
+        readableDatabase.rawQuery(
+            "SELECT uuid, amount, is_in, transfer, kind, note, account, at, from_sms, ref FROM money WHERE is_deleted = 0$where ORDER BY at DESC",
+            uuid?.let { arrayOf(it) }
+        ).use { c ->
+            while (c.moveToNext()) list.add(
+                MoneyTx(
+                    c.getString(0), c.getLong(1), c.getInt(2) == 1, c.getInt(3) == 1, c.getString(4), c.getString(5),
+                    c.getString(6), c.getLong(7), c.getInt(8) == 1, c.getString(9)
+                )
+            )
+        }
+        return list
+    }
+
+    fun saveMoney(t: MoneyTx) {
+        val cv = ContentValues().apply {
+            put("uuid", t.uuid); put("amount", t.amount); put("is_in", if (t.isIn) 1 else 0); put("transfer", if (t.transfer) 1 else 0)
+            put("kind", t.kind); put("note", t.note); put("account", t.accountId); put("at", t.at)
+            put("from_sms", if (t.fromSms) 1 else 0); put("ref", t.ref); put("is_deleted", 0)
+        }
+        writableDatabase.insertWithOnConflict("money", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteMoney(uuid: String) {
+        writableDatabase.execSQL("UPDATE money SET is_deleted = 1 WHERE uuid = ?", arrayOf(uuid))
+    }
+
+    /** پیامک حذف‌شده هم اگر دوباره برسد ثبت نمی‌شود. */
+    fun hasMoneyRef(ref: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM money WHERE ref = ? LIMIT 1", arrayOf(ref)).use { it.moveToFirst() }
+
+    fun renameMoneyKind(isIn: Boolean, old: String, new: String) {
+        writableDatabase.execSQL("UPDATE money SET kind = ? WHERE kind = ? AND is_in = ?", arrayOf(new, old, if (isIn) 1 else 0))
     }
 
     private fun seedDefaultFolders(db: SQLiteDatabase) {

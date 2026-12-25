@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import ir.sarvak.app.util.UpdateStep
 import ir.sarvak.app.util.Updater
 import ir.sarvak.app.util.CallNotice
@@ -532,6 +533,12 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(18.dp))
         ReminderCard()
+
+        Spacer(Modifier.height(18.dp))
+        IosSettingsCard {
+            IosSettingsRow(icon = Icons.Rounded.AccountBalanceWallet, badgeColor = Color(0xFF14A08A), label = "حسابداری") { ir.sarvak.app.ui.components.MoneyUi.accounting = true }
+        }
+        IosSettingsFootnote("پیامک بانک، حساب‌ها، انواع هزینه و انواع درآمد.")
 
         Spacer(Modifier.height(18.dp))
         CallCard()

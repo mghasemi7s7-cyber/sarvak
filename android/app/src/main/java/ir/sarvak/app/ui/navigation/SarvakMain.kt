@@ -140,6 +140,7 @@ import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.ui.components.MeetingDraft
 import ir.sarvak.app.ui.components.MeetingSheet
+import ir.sarvak.app.ui.components.MoneyHost
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.NoteScope
 import ir.sarvak.app.util.PhoneUtils
@@ -1769,6 +1770,8 @@ fun SarvakMain(
             onDismiss = { contactPendingDelete = null }
         )
     }
+
+    MoneyHost { message, back -> undo = message to back }
 
     meetingForm?.let { form ->
         val now = remember(form) { System.currentTimeMillis() }

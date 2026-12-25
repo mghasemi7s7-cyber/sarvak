@@ -841,6 +841,7 @@ class SarvakRepository(private val context: Context) {
         root.put("folders", fArr)
         root.put("contacts", cArr)
         root.put("entries", eArr)
+        root.put("money", ir.sarvak.app.data.Ledger(db, prefs).exportJson())
         root.toString(2)
     }
 
