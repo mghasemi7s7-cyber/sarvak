@@ -3,6 +3,7 @@ package ir.sarvak.app.data.remote
 import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
+import ir.sarvak.app.data.model.FolderEntity
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.UserProfile
 import ir.sarvak.app.util.PhoneUtils
@@ -25,6 +26,7 @@ data class SyncResponse(
     val serverTime: Long,
     val pushedContacts: Int,
     val pushedEntries: Int,
+    val folders: List<FolderEntity>,
     val contacts: List<ContactEntity>,
     val entries: List<EntryEntity>
 )
@@ -34,7 +36,9 @@ class ApiException(message: String) : Exception(message)
 class ApiClient {
 
     private fun buildUrl(baseUrl: String, action: String, extraQuery: String = ""): String {
-        val clean = baseUrl.trim().trimEnd('/')
+        val typed = baseUrl.trim().trimEnd('/')
+        // کاربر معمولاً فقط نام دامنه را می‌نویسد
+        val clean = if (typed.startsWith("http://") || typed.startsWith("https://")) typed else "https://$typed"
         val base = if (clean.endsWith("api.php")) "$clean?action=$action" else "$clean/api.php?action=$action"
         return if (extraQuery.isNotEmpty()) "$base&$extraQuery" else base
     }
@@ -88,6 +92,13 @@ class ApiClient {
     fun ping(baseUrl: String): Long {
         val json = request(baseUrl, "ping", "GET")
         return json.optLong("server_time", System.currentTimeMillis())
+    }
+
+    /** سرور قدیمی بخشی از فیلدها را دور می‌ریزد، پس نباید با آن همگام شد. */
+    fun requireCurrentServer(baseUrl: String) {
+        if (request(baseUrl, "ping", "GET").optInt("schema", 0) < 3) {
+            throw ApiException("نسخه‌ی فایل‌های سرور قدیمی است. پوشه‌ی backend جدید را روی هاست آپلود کنید.")
+        }
     }
 
     fun login(baseUrl: String, email: String, password: String): AuthResponse {
@@ -210,9 +221,24 @@ class ApiClient {
         baseUrl: String,
         token: String,
         since: Long,
+        folders: List<FolderEntity>,
         contacts: List<ContactEntity>,
         entries: List<EntryEntity>
     ): SyncResponse {
+        val fArr = JSONArray()
+        for (f in folders) {
+            fArr.put(
+                JSONObject().apply {
+                    put("uuid", f.uuid)
+                    put("name", f.name)
+                    put("color_index", f.colorIndex)
+                    put("sort_order", f.sortOrder)
+                    put("is_deleted", f.isDeleted)
+                    put("created_at", f.createdAt)
+                    put("updated_at", f.updatedAt)
+                }
+            )
+        }
         val cArr = JSONArray()
         for (c in contacts) {
             cArr.put(
@@ -221,6 +247,7 @@ class ApiClient {
                     put("name", c.name)
                     put("phone", c.phone)
                     put("company", c.company)
+                    put("category", c.category)
                     put("tags", c.tags)
                     put("summary_note", c.summaryNote)
                     put("is_pinned", c.isPinned)
@@ -239,6 +266,18 @@ class ApiClient {
                     put("contact_uuid", e.contactUuid)
                     put("type", e.type.key)
                     put("content", e.content)
+                    put("title", e.title)
+                    put("rich_json", e.richJson ?: JSONObject.NULL)
+                    put("folder_uuid", e.folderUuid ?: JSONObject.NULL)
+                    put("tags_csv", e.tagsCsv)
+                    put("is_pinned", e.isPinned)
+                    put("is_locked", e.isLocked)
+                    put("bg_color", e.bgColor)
+                    put("reminder_at", e.reminderAt ?: JSONObject.NULL)
+                    put("priority", e.priority)
+                    put("repeat_rule", e.repeatRule)
+                    put("subtasks_json", e.subtasksJson ?: JSONObject.NULL)
+                    put("deleted_at", e.deletedAt ?: JSONObject.NULL)
                     if (e.amount != null) put("amount", e.amount) else put("amount", JSONObject.NULL)
                     if (e.dueAt != null) put("due_at", e.dueAt) else put("due_at", JSONObject.NULL)
                     put("is_done", e.isDone)
@@ -258,10 +297,28 @@ class ApiClient {
         }
         val body = JSONObject().apply {
             put("since", since)
+            put("folders", fArr)
             put("contacts", cArr)
             put("entries", eArr)
         }
         val json = request(baseUrl, "sync", "POST", body, token)
+        val pulledFolders = mutableListOf<FolderEntity>()
+        val rfArr = json.optJSONArray("folders") ?: JSONArray()
+        for (i in 0 until rfArr.length()) {
+            val o = rfArr.getJSONObject(i)
+            pulledFolders.add(
+                FolderEntity(
+                    uuid = o.getString("uuid"),
+                    name = o.optString("name", ""),
+                    colorIndex = o.optInt("color_index", 0),
+                    sortOrder = o.optInt("sort_order", 0),
+                    isDeleted = o.optBoolean("is_deleted", false),
+                    createdAt = o.optLong("created_at", 0L),
+                    updatedAt = o.optLong("updated_at", 0L),
+                    needsSync = false
+                )
+            )
+        }
         val pulledContacts = mutableListOf<ContactEntity>()
         val rcArr = json.optJSONArray("contacts") ?: JSONArray()
         for (i in 0 until rcArr.length()) {
@@ -274,6 +331,7 @@ class ApiClient {
                     phone = phone,
                     phoneNormalized = PhoneUtils.normalizePhone(phone),
                     company = o.optString("company", ""),
+                    category = o.optString("category", ""),
                     tags = o.optString("tags", ""),
                     summaryNote = o.optString("summary_note", ""),
                     isPinned = o.optBoolean("is_pinned", false),
@@ -295,6 +353,18 @@ class ApiClient {
                     contactUuid = o.getString("contact_uuid"),
                     type = EntryType.fromKey(o.optString("type", "note")),
                     content = o.optString("content", ""),
+                    title = o.optString("title", ""),
+                    richJson = if (o.isNull("rich_json")) null else o.optString("rich_json"),
+                    folderUuid = if (o.isNull("folder_uuid")) null else o.optString("folder_uuid"),
+                    tagsCsv = o.optString("tags_csv", ""),
+                    isPinned = o.optBoolean("is_pinned", false),
+                    isLocked = o.optBoolean("is_locked", false),
+                    bgColor = o.optInt("bg_color", 0),
+                    reminderAt = if (o.isNull("reminder_at")) null else o.optLong("reminder_at"),
+                    priority = o.optInt("priority", 0),
+                    repeatRule = o.optString("repeat_rule", ""),
+                    subtasksJson = if (o.isNull("subtasks_json")) null else o.optString("subtasks_json"),
+                    deletedAt = if (o.isNull("deleted_at")) null else o.optLong("deleted_at"),
                     amount = if (o.isNull("amount")) null else o.optLong("amount"),
                     dueAt = if (o.isNull("due_at")) null else o.optLong("due_at"),
                     isDone = o.optBoolean("is_done", false),
@@ -318,6 +388,7 @@ class ApiClient {
             serverTime = json.optLong("server_time", System.currentTimeMillis()),
             pushedContacts = json.optInt("pushed_contacts", 0),
             pushedEntries = json.optInt("pushed_entries", 0),
+            folders = pulledFolders,
             contacts = pulledContacts,
             entries = pulledEntries
         )

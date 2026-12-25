@@ -490,6 +490,8 @@ class SarvakRepository(private val context: Context) {
                 prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
+                // حساب یا سرور ممکن است عوض شده باشد
+                prefs.lastSyncTime = 0L
                 resp
             }
         }
@@ -501,6 +503,8 @@ class SarvakRepository(private val context: Context) {
                 prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
+                // حساب یا سرور ممکن است عوض شده باشد
+                prefs.lastSyncTime = 0L
                 resp
             }
         }
@@ -596,6 +600,10 @@ class SarvakRepository(private val context: Context) {
         }
         try {
             var uploadedMedia = 0
+            api.requireCurrentServer(prefs.serverUrl)
+            // اولین همگام‌سازی بعد از ورود: همه‌ی داده‌ی گوشی ارسال می‌شود
+            if (prefs.lastSyncTime == 0L) db.markAllForFullSync()
+
             val pendingMedia = db.getPendingMediaUploads()
             for (pm in pendingMedia) {
                 val mUuid = pm.mediaUuid ?: continue
@@ -606,13 +614,16 @@ class SarvakRepository(private val context: Context) {
                 }
             }
 
+            val dirtyFolders = db.getDirtyFolders()
             val dirtyContacts = db.getDirtyContacts()
             val dirtyEntries = db.getDirtyEntries()
-            val resp = api.sync(prefs.serverUrl, prefs.authToken, prefs.lastSyncTime, dirtyContacts, dirtyEntries)
-            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
-            for (rc in resp.contacts) db.upsertContactFromServer(rc)
+            val resp = api.sync(prefs.serverUrl, prefs.authToken, prefs.lastSyncTime, dirtyFolders, dirtyContacts, dirtyEntries)
+            db.clearDirtyFolderFlags(dirtyFolders)
+            db.clearDirtyFlags(dirtyContacts, dirtyEntries)
+            for (rf in resp.folders) db.upsertFolderFromServer(rf)
+            for (rc in resp.contacts) db.upsertContactFromServer(rc, remoteHasCategory = true)
             for (re in resp.entries) {
-                db.upsertEntryFromServer(re, authoritativeV3 = false)
+                db.upsertEntryFromServer(re, remoteHasActionFields = true)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
                     val existingPath = local?.mediaLocalPath
@@ -682,8 +693,8 @@ class SarvakRepository(private val context: Context) {
             supabase.pushContacts(url, key, token, uid, dirtyContacts)
             supabase.pushEntries(url, key, token, uid, dirtyEntries)
 
-            db.clearDirtyFolderFlags(dirtyFolders.map { it.uuid })
-            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
+            db.clearDirtyFolderFlags(dirtyFolders)
+            db.clearDirtyFlags(dirtyContacts, dirtyEntries)
 
             // ۳) دریافت تغییرات جدید از Supabase
             val pullSince = if (prevSync > 5_000L) prevSync - 5_000L else 0L
@@ -692,9 +703,9 @@ class SarvakRepository(private val context: Context) {
             val remoteEntries = supabase.pullEntries(url, key, token, pullSince)
 
             for (rf in remoteFolders) db.upsertFolderFromServer(rf)
-            for (rc in remoteContacts) db.upsertContactFromServer(rc)
+            for (rc in remoteContacts) db.upsertContactFromServer(rc, remoteHasCategory = false)
             for (re in remoteEntries) {
-                db.upsertEntryFromServer(re, authoritativeV3 = true)
+                db.upsertEntryFromServer(re, remoteHasActionFields = false)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
                     val existingPath = local?.mediaLocalPath

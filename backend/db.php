@@ -58,7 +58,17 @@ function sarvak_db(): PDO {
         ]);
     }
     sarvak_migrate_schema($pdo, $driver === 'sqlite');
+    if (sarvak_table_exists($pdo, 'sarvak_entries', $driver === 'sqlite')) {
+        sarvak_upgrade_v3($pdo, $driver === 'sqlite');
+    }
     return $pdo;
+}
+
+function sarvak_table_exists(PDO $pdo, string $table, bool $isSqlite): bool {
+    $sql = $isSqlite
+        ? "SELECT name FROM sqlite_master WHERE type = 'table' AND name = " . $pdo->quote($table)
+        : 'SHOW TABLES LIKE ' . $pdo->quote($table);
+    return (bool)$pdo->query($sql)->fetch();
 }
 
 function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
@@ -152,6 +162,59 @@ function sarvak_ensure_schema(PDO $pdo, bool $isSqlite): void {
             }
         }
     }
+    sarvak_upgrade_v3($pdo, $isSqlite);
+}
+
+/**
+ * ستون‌ها و جدول‌هایی که برای همگام‌سازی کامل اپ (نسخه ۳) لازم‌اند.
+ * تکرارپذیر است و داده‌ی موجود را تغییر نمی‌دهد. خطاها عمداً پنهان نمی‌شوند.
+ */
+function sarvak_upgrade_v3(PDO $pdo, bool $isSqlite): void {
+    $columns = [
+        'sarvak_contacts' => [
+            'category' => ["TEXT NOT NULL DEFAULT ''", "VARCHAR(64) NOT NULL DEFAULT ''"],
+        ],
+        'sarvak_entries' => [
+            'title'         => ['TEXT', 'TEXT NULL'],
+            'rich_json'     => ['TEXT', 'MEDIUMTEXT NULL'],
+            'folder_uuid'   => ['TEXT', 'VARCHAR(64) NULL'],
+            'tags_csv'      => ['TEXT', 'TEXT NULL'],
+            'is_pinned'     => ['INTEGER NOT NULL DEFAULT 0', 'TINYINT(1) NOT NULL DEFAULT 0'],
+            'is_locked'     => ['INTEGER NOT NULL DEFAULT 0', 'TINYINT(1) NOT NULL DEFAULT 0'],
+            'bg_color'      => ['INTEGER NOT NULL DEFAULT 0', 'INT NOT NULL DEFAULT 0'],
+            'reminder_at'   => ['INTEGER', 'BIGINT NULL'],
+            'priority'      => ['INTEGER NOT NULL DEFAULT 0', 'INT NOT NULL DEFAULT 0'],
+            'repeat_rule'   => ['TEXT', 'VARCHAR(16) NULL'],
+            'subtasks_json' => ['TEXT', 'MEDIUMTEXT NULL'],
+            'deleted_at'    => ['INTEGER', 'BIGINT NULL'],
+        ],
+    ];
+    foreach ($columns as $table => $defs) {
+        $existing = $isSqlite
+            ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name')
+            : array_column($pdo->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(), 'Field');
+        foreach ($defs as $name => [$sqliteType, $mysqlType]) {
+            if (in_array($name, $existing, true)) continue;
+            $type = $isSqlite ? $sqliteType : $mysqlType;
+            $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$name} {$type}");
+            // متن‌های بلند فارسی در TEXT جا نمی‌شوند
+            if (!$isSqlite && $name === 'rich_json') {
+                $pdo->exec('ALTER TABLE sarvak_entries MODIFY content MEDIUMTEXT NOT NULL');
+            }
+        }
+    }
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sarvak_folders (
+        user_id BIGINT NOT NULL,
+        uuid VARCHAR(64) NOT NULL,
+        name VARCHAR(180) NOT NULL,
+        color_index INT NOT NULL DEFAULT 0,
+        sort_order INT NOT NULL DEFAULT 0,
+        is_deleted INT NOT NULL DEFAULT 0,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        server_updated_at BIGINT NOT NULL,
+        PRIMARY KEY (user_id, uuid)
+    )' . ($isSqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'));
 }
 
 /**

@@ -14,6 +14,7 @@ import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.data.model.OverviewEntryItem
 import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.data.model.SmsStatus
+import ir.sarvak.app.data.repo.SyncMerge
 import ir.sarvak.app.util.PhoneUtils
 
 class SarvakDatabase(context: Context) :
@@ -165,11 +166,11 @@ class SarvakDatabase(context: Context) :
     private fun seedDefaultFolders(db: SQLiteDatabase) {
         val now = System.currentTimeMillis()
         val defaults = listOf(
-            FolderEntity("folder-personal", "شخصی", 0, 1, false, now, now, false),
-            FolderEntity("folder-work", "کاری و فروش", 1, 2, false, now, now, false),
-            FolderEntity("folder-ideas", "ایده‌ها", 3, 3, false, now, now, false),
-            FolderEntity("folder-apple-notes", "یادداشت‌های اپل", 4, 4, false, now, now, false),
-            FolderEntity("folder-google-keep", "گوگل کیپ", 2, 5, false, now, now, false)
+            FolderEntity("folder-personal", "شخصی", 0, 1, false, now, 0L, false),
+            FolderEntity("folder-work", "کاری و فروش", 1, 2, false, now, 0L, false),
+            FolderEntity("folder-ideas", "ایده‌ها", 3, 3, false, now, 0L, false),
+            FolderEntity("folder-apple-notes", "یادداشت‌های اپل", 4, 4, false, now, 0L, false),
+            FolderEntity("folder-google-keep", "گوگل کیپ", 2, 5, false, now, 0L, false)
         )
         for (f in defaults) {
             val cv = ContentValues().apply {
@@ -269,13 +270,20 @@ class SarvakDatabase(context: Context) :
         upsertFolder(remote.copy(needsSync = false))
     }
 
-    fun clearDirtyFolderFlags(folderUuids: List<String>) {
-        if (folderUuids.isEmpty()) return
+    fun clearDirtyFolderFlags(sent: List<FolderEntity>) {
+        clearDirty("folders", sent.map { it.uuid to it.updatedAt })
+    }
+
+    /** ردیفی که هنگام همگام‌سازی دوباره ویرایش شده باشد، در صف ارسال می‌ماند. */
+    private fun clearDirty(table: String, rows: List<Pair<String, Long>>) {
+        if (rows.isEmpty()) return
         val db = writableDatabase
         db.beginTransaction()
         try {
             val cv = ContentValues().apply { put("needs_sync", 0) }
-            for (u in folderUuids) db.update("folders", cv, "uuid = ?", arrayOf(u))
+            for ((uuid, updatedAt) in rows) {
+                db.update(table, cv, "uuid = ? AND updated_at = ?", arrayOf(uuid, updatedAt.toString()))
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -348,10 +356,9 @@ class SarvakDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("contacts", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun upsertContactFromServer(remote: ContactEntity) {
-        val local = getContactByUuid(remote.uuid)
-        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
-        upsertContact(remote.copy(needsSync = false), markNeedsSync = false)
+    fun upsertContactFromServer(remote: ContactEntity, remoteHasCategory: Boolean) {
+        val merged = SyncMerge.contact(getContactByUuid(remote.uuid), remote, remoteHasCategory) ?: return
+        upsertContact(merged, markNeedsSync = false)
     }
 
     fun getContactByUuid(uuid: String): ContactEntity? {
@@ -498,29 +505,8 @@ class SarvakDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("entries", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun upsertEntryFromServer(remote: EntryEntity, authoritativeV3: Boolean = false) {
-        val local = getEntryByUuid(remote.uuid)
-        if (local != null && local.needsSync && local.updatedAt > remote.updatedAt) return
-        val merged = if (authoritativeV3) {
-            remote.copy(
-                mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
-                mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
-                needsSync = false
-            )
-        } else {
-            remote.copy(
-                title = remote.title.ifBlank { local?.title ?: "" },
-                richJson = remote.richJson ?: local?.richJson,
-                folderUuid = remote.folderUuid ?: local?.folderUuid,
-                tagsCsv = remote.tagsCsv.ifBlank { local?.tagsCsv ?: "" },
-                isPinned = remote.isPinned || (local?.isPinned ?: false),
-                isLocked = remote.isLocked || (local?.isLocked ?: false),
-                bgColor = if (remote.bgColor != 0) remote.bgColor else (local?.bgColor ?: 0),
-                mediaLocalPath = remote.mediaLocalPath ?: local?.mediaLocalPath,
-                mediaUploaded = if (remote.mediaUuid != null) true else (local?.mediaUploaded ?: false),
-                needsSync = false
-            )
-        }
+    fun upsertEntryFromServer(remote: EntryEntity, remoteHasActionFields: Boolean) {
+        val merged = SyncMerge.entry(getEntryByUuid(remote.uuid), remote, remoteHasActionFields) ?: return
         upsertEntry(merged, markNeedsSync = false)
     }
 
@@ -618,17 +604,9 @@ class SarvakDatabase(context: Context) :
         writableDatabase.update("entries", cv, "uuid = ?", arrayOf(entryUuid))
     }
 
-    fun clearDirtyFlags(contactUuids: List<String>, entryUuids: List<String>) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            val cv = ContentValues().apply { put("needs_sync", 0) }
-            for (u in contactUuids) db.update("contacts", cv, "uuid = ?", arrayOf(u))
-            for (u in entryUuids) db.update("entries", cv, "uuid = ?", arrayOf(u))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+    fun clearDirtyFlags(sentContacts: List<ContactEntity>, sentEntries: List<EntryEntity>) {
+        clearDirty("contacts", sentContacts.map { it.uuid to it.updatedAt })
+        clearDirty("entries", sentEntries.map { it.uuid to it.updatedAt })
     }
 
     fun softDeleteContact(uuid: String, now: Long) {

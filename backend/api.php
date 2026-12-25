@@ -16,7 +16,8 @@ try {
         sarvak_json([
             'ok' => true,
             'app' => 'sarvak',
-            'version' => '2.0.0',
+            'version' => '2.1.0',
+            'schema' => 3,
             'server_time' => sarvak_now_ms(),
         ]);
     }
@@ -458,6 +459,7 @@ try {
         $since = isset($in['since']) ? max(0, (int)$in['since']) : 0;
         $contactsIn = is_array($in['contacts'] ?? null) ? $in['contacts'] : [];
         $entriesIn = is_array($in['entries'] ?? null) ? $in['entries'] : [];
+        $foldersIn = is_array($in['folders'] ?? null) ? $in['folders'] : [];
         $serverTime = sarvak_now_ms();
 
         $pushedContacts = 0;
@@ -465,6 +467,9 @@ try {
 
         $pdo->beginTransaction();
         try {
+            foreach ($foldersIn as $f) {
+                if (is_array($f)) sarvak_upsert_folder($pdo, $userId, $f, $serverTime);
+            }
             foreach ($contactsIn as $c) {
                 if (is_array($c) && sarvak_upsert_contact($pdo, $userId, $c, $serverTime)) {
                     $pushedContacts++;
@@ -493,8 +498,14 @@ try {
         $eStmt->execute([$userId, $since]);
         $entriesOut = array_map('sarvak_format_entry', $eStmt->fetchAll());
 
+        $fStmt = $pdo->prepare('SELECT * FROM sarvak_folders WHERE user_id = ? AND server_updated_at > ?');
+        $fStmt->execute([$userId, $since]);
+        $foldersOut = array_map('sarvak_format_folder', $fStmt->fetchAll());
+
         sarvak_json([
             'ok' => true,
+            'schema' => 3,
+            'folders' => $foldersOut,
             'server_time' => $serverTime,
             'pushed_contacts' => $pushedContacts,
             'pushed_entries' => $pushedEntries,

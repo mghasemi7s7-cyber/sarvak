@@ -119,7 +119,7 @@ function sarvak_normalize_phone(string $phone): string {
 }
 
 function sarvak_valid_entry_type(string $type): string {
-    $allowed = ['note', 'action', 'feedback', 'deal'];
+    $allowed = ['note', 'action', 'feedback', 'deal', 'okr'];
     return in_array($type, $allowed, true) ? $type : 'note';
 }
 
@@ -178,6 +178,7 @@ function sarvak_format_contact(array $row): array {
         'phone' => (string)($row['phone'] ?? ''),
         'company' => (string)($row['company'] ?? ''),
         'tags' => (string)($row['tags'] ?? ''),
+        'category' => (string)($row['category'] ?? ''),
         'summary_note' => (string)($row['summary_note'] ?? ''),
         'is_pinned' => (bool)((int)($row['is_pinned'] ?? 0)),
         'avatar_color' => (int)($row['avatar_color'] ?? 0),
@@ -194,6 +195,18 @@ function sarvak_format_entry(array $row): array {
         'contact_uuid' => (string)$row['contact_uuid'],
         'type' => (string)($row['type'] ?? 'note'),
         'content' => (string)($row['content'] ?? ''),
+        'title' => (string)($row['title'] ?? ''),
+        'rich_json' => $row['rich_json'] ?? null,
+        'folder_uuid' => $row['folder_uuid'] ?? null,
+        'tags_csv' => (string)($row['tags_csv'] ?? ''),
+        'is_pinned' => (bool)((int)($row['is_pinned'] ?? 0)),
+        'is_locked' => (bool)((int)($row['is_locked'] ?? 0)),
+        'bg_color' => (int)($row['bg_color'] ?? 0),
+        'reminder_at' => isset($row['reminder_at']) ? (int)$row['reminder_at'] : null,
+        'priority' => (int)($row['priority'] ?? 0),
+        'repeat_rule' => (string)($row['repeat_rule'] ?? ''),
+        'subtasks_json' => $row['subtasks_json'] ?? null,
+        'deleted_at' => isset($row['deleted_at']) ? (int)$row['deleted_at'] : null,
         'amount' => $row['amount'] !== null ? (int)$row['amount'] : null,
         'due_at' => $row['due_at'] !== null ? (int)$row['due_at'] : null,
         'is_done' => (bool)((int)($row['is_done'] ?? 0)),
@@ -209,6 +222,77 @@ function sarvak_format_entry(array $row): array {
         'created_at' => (int)($row['created_at'] ?? 0),
         'updated_at' => (int)($row['updated_at'] ?? 0),
         'server_updated_at' => (int)($row['server_updated_at'] ?? 0),
+    ];
+}
+
+/**
+ * فقط فیلدهایی را می‌نویسد که در درخواست آمده‌اند؛ پنل وب و کلاینت‌های قدیمی
+ * که این فیلدها را نمی‌فرستند، مقدار قبلی را پاک نمی‌کنند.
+ */
+function sarvak_save_optional(PDO $pdo, string $table, int $userId, string $uuid, array $in, array $fields): void {
+    $set = [];
+    $values = [];
+    foreach ($fields as $name => $kind) {
+        if (!array_key_exists($name, $in)) continue;
+        $v = $in[$name];
+        $set[] = "{$name} = ?";
+        if ($kind === 'bool') $values[] = !empty($v) ? 1 : 0;
+        elseif ($kind === 'int') $values[] = (int)$v;
+        elseif ($kind === 'nint') $values[] = ($v === null || $v === '') ? null : (int)$v;
+        elseif ($kind === 'nstr') $values[] = ($v === null || $v === '') ? null : (string)$v;
+        else $values[] = (string)$v;
+    }
+    if (!$set) return;
+    $values[] = $userId;
+    $values[] = mb_substr($uuid, 0, 64);
+    $pdo->prepare("UPDATE {$table} SET " . implode(', ', $set) . ' WHERE user_id = ? AND uuid = ?')
+        ->execute($values);
+}
+
+function sarvak_save_contact_extra(PDO $pdo, int $userId, string $uuid, array $c): void {
+    sarvak_save_optional($pdo, 'sarvak_contacts', $userId, $uuid, $c, ['category' => 'str']);
+}
+
+function sarvak_save_entry_extra(PDO $pdo, int $userId, string $uuid, array $e): void {
+    sarvak_save_optional($pdo, 'sarvak_entries', $userId, $uuid, $e, [
+        'title' => 'str', 'rich_json' => 'nstr', 'folder_uuid' => 'nstr', 'tags_csv' => 'str',
+        'is_pinned' => 'bool', 'is_locked' => 'bool', 'bg_color' => 'int',
+        'reminder_at' => 'nint', 'priority' => 'int', 'repeat_rule' => 'str',
+        'subtasks_json' => 'nstr', 'deleted_at' => 'nint',
+    ]);
+}
+
+function sarvak_upsert_folder(PDO $pdo, int $userId, array $f, int $serverTime): bool {
+    $uuid = mb_substr(trim((string)($f['uuid'] ?? '')), 0, 64);
+    if ($uuid === '') return false;
+    $name = mb_substr(trim((string)($f['name'] ?? '')), 0, 180);
+    if ($name === '') $name = 'پوشه';
+    $updatedAt = max(0, (int)($f['updated_at'] ?? 0));
+    $values = [$name, (int)($f['color_index'] ?? 0), (int)($f['sort_order'] ?? 0), !empty($f['is_deleted']) ? 1 : 0, $updatedAt, $serverTime];
+
+    $stmt = $pdo->prepare('SELECT updated_at FROM sarvak_folders WHERE user_id = ? AND uuid = ?');
+    $stmt->execute([$userId, $uuid]);
+    $existing = $stmt->fetch();
+    if ($existing) {
+        if ($updatedAt < (int)$existing['updated_at']) return false;
+        $pdo->prepare('UPDATE sarvak_folders SET name = ?, color_index = ?, sort_order = ?, is_deleted = ?, updated_at = ?, server_updated_at = ? WHERE user_id = ? AND uuid = ?')
+            ->execute(array_merge($values, [$userId, $uuid]));
+    } else {
+        $pdo->prepare('INSERT INTO sarvak_folders (name, color_index, sort_order, is_deleted, updated_at, server_updated_at, user_id, uuid, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute(array_merge($values, [$userId, $uuid, (int)($f['created_at'] ?? 0)]));
+    }
+    return true;
+}
+
+function sarvak_format_folder(array $row): array {
+    return [
+        'uuid' => (string)$row['uuid'],
+        'name' => (string)$row['name'],
+        'color_index' => (int)$row['color_index'],
+        'sort_order' => (int)$row['sort_order'],
+        'is_deleted' => (bool)((int)$row['is_deleted']),
+        'created_at' => (int)$row['created_at'],
+        'updated_at' => (int)$row['updated_at'],
     ];
 }
 
@@ -262,6 +346,7 @@ function sarvak_upsert_contact(PDO $pdo, int $userId, array $c, int $serverTime)
             $serverTime,
             (int)$existing['id'],
         ]);
+        sarvak_save_contact_extra($pdo, $userId, $uuid, $c);
         return true;
     }
 
@@ -287,6 +372,7 @@ function sarvak_upsert_contact(PDO $pdo, int $userId, array $c, int $serverTime)
         $updatedAt,
         $serverTime,
     ]);
+    sarvak_save_contact_extra($pdo, $userId, $uuid, $c);
     return true;
 }
 
@@ -350,6 +436,7 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
             $serverTime,
             (int)$existing['id'],
         ]);
+        sarvak_save_entry_extra($pdo, $userId, $uuid, $e);
         return true;
     }
 
@@ -383,6 +470,7 @@ function sarvak_upsert_entry(PDO $pdo, int $userId, array $e, int $serverTime): 
         $updatedAt,
         $serverTime,
     ]);
+    sarvak_save_entry_extra($pdo, $userId, $uuid, $e);
     return true;
 }
 
