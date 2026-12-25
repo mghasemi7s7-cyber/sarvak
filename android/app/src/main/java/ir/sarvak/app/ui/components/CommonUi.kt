@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -343,6 +342,10 @@ fun VoiceNoteBubble(
     }
 }
 
+// همه‌ی عکس‌ها یک اندازه‌اند، هر ابعادی که داشته باشند؛ عکس کامل با لمس باز می‌شود
+private val PHOTO_WIDTH = 196.dp
+private val PHOTO_HEIGHT = 147.dp
+
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun PhotoBubble(localPath: String?, onClick: (String) -> Unit, onLongClick: () -> Unit) {
@@ -351,15 +354,15 @@ fun PhotoBubble(localPath: String?, onClick: (String) -> Unit, onLongClick: () -
         value = withContext(Dispatchers.IO) { localPath?.takeIf { it.isNotBlank() }?.let { MediaUtils.loadBitmapThumbnail(it, 900) } }
     }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val touch = Modifier.fillMaxWidth(0.74f).clip(RoundedCornerShape(22.dp)).combinedClickable(
+    val touch = Modifier.size(PHOTO_WIDTH, PHOTO_HEIGHT).clip(RoundedCornerShape(20.dp)).combinedClickable(
         onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongClick() },
         onClick = { if (bitmap != null && localPath != null) onClick(localPath) }
     )
     val bmp = bitmap
     if (bmp != null) Image(
         bitmap = bmp.asImageBitmap(), contentDescription = "عکس", contentScale = ContentScale.Crop,
-        modifier = touch.aspectRatio((bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.72f, 1.9f))
-    ) else Box(touch.background(extra.searchBg).height(120.dp), contentAlignment = Alignment.Center) {
+        modifier = touch
+    ) else Box(touch.background(extra.searchBg), contentAlignment = Alignment.Center) {
         Text("عکس روی این گوشی نیست", fontSize = 14.sp, color = extra.mutedText)
     }
 }

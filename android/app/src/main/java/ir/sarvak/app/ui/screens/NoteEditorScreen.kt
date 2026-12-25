@@ -233,7 +233,9 @@ fun NoteEditorScreen(
     val initialDoc = remember(entry.uuid) {
         val isBrandNew = entry.title.isBlank() && entry.content.isBlank() && entry.richJson.isNullOrBlank()
         if (isBrandNew) RichDocument(listOf(RichBlock(type = startBlockType, text = "")))
-        else RichDocumentEngine.loadDocument(entry.title, entry.content, entry.richJson)
+        else RichDocumentEngine.loadDocument(entry.title, entry.content, entry.richJson).let {
+            if (ir.sarvak.app.util.NoteScope.isOwn(entry.contactUuid)) RichDocumentEngine.withTitleSlot(it) else it
+        }
     }
 
     var blocks by remember(entry.uuid) { mutableStateOf(initialDoc.blocks) }
@@ -373,6 +375,14 @@ fun NoteEditorScreen(
             bgColor = bgColor,
             amount = parsedAmount
         )
+    }
+
+    // فقط دیدن یادداشت نباید تاریخ و جایش در فهرست را عوض کند
+    val opened = remember(entry.uuid) { buildCurrentEntry() }
+    fun saveIfChanged(cur: EntryEntity) {
+        val same = saveTick == 0 && cur.title == opened.title && cur.content == opened.content && cur.richJson == opened.richJson && cur.type == opened.type &&
+            cur.folderUuid == opened.folderUuid && cur.isPinned == opened.isPinned && cur.bgColor == opened.bgColor && cur.amount == opened.amount
+        if (!same) onSave(cur)
     }
 
     LaunchedEffect(saveTick, autoSaveEnabled) {
@@ -550,7 +560,7 @@ fun NoteEditorScreen(
             showMenu = false
         } else {
             val cur = buildCurrentEntry()
-            onSave(cur)
+            saveIfChanged(cur)
             onBack(cur)
         }
     }
@@ -1067,7 +1077,7 @@ fun NoteEditorScreen(
             ) {
                 EditorGlassCircle(onClick = {
                     val cur = buildCurrentEntry()
-                    onSave(cur)
+                    saveIfChanged(cur)
                     onBack(cur)
                 }) {
                     Icon(

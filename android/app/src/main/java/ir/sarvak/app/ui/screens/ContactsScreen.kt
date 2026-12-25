@@ -195,6 +195,7 @@ private data class FolderRowItem(
 @Composable
 fun ContactsScreen(
     summaries: List<ContactSummary>,
+    personTexts: Map<String, String> = emptyMap(),
     contactTouches: Map<String, Long> = emptyMap(),
     customCategories: List<CustomContactCategory>,
     onCreateCustomCategory: (String, Int) -> String,
@@ -308,16 +309,16 @@ fun ContactsScreen(
             resolveCategoryLabel(s.contact.category, customCategories),
             s.contact.tags,
             s.contact.summaryNote,
-            s.lastEntry?.takeUnless { it.isLocked }?.content ?: ""
+            personTexts[s.contact.uuid].orEmpty()
         ).any { it.lowercase().contains(q) }
     }
 
-    val hubSearchResults = remember(summaries, hubQuery, customCategories) {
+    val hubSearchResults = remember(summaries, personTexts, hubQuery, customCategories) {
         if (hubQuery.isBlank()) emptyList()
         else summaries.filter { matchesQuery(it, hubQuery) }
     }
 
-    val pageFiltered = remember(summaries, activePage, pageQuery, customCategories) {
+    val pageFiltered = remember(summaries, personTexts, activePage, pageQuery, customCategories) {
         val page = activePage ?: return@remember emptyList()
         summaries.filter { s ->
             val match = when (page) {

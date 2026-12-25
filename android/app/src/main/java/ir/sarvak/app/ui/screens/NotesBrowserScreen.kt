@@ -176,7 +176,6 @@ import kotlin.math.abs
 
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
     ALL("all", "همه یادداشت‌ها", NotesGlyphs.Note),
-    SHARED("shared", "یادداشت‌های آدم‌ها", NotesGlyphs.People),
     LOCKED("locked", "قفل‌شده", NotesGlyphs.Lock),
     MEDIA("media", "عکس و ویس", Icons.Outlined.PermMedia),
     TRASH("trash", "حذف‌شده‌های اخیر", NotesGlyphs.Trash)
@@ -296,7 +295,6 @@ fun NotesBrowserScreen(
             if (!isTrash && selectedFolderUuid == null) {
                 val smartOk = when (selectedSmart) {
                     SmartCategory.ALL -> true
-                    SmartCategory.SHARED -> isLinkedToContact(e.contactUuid)
                     SmartCategory.LOCKED -> e.isLocked
                     SmartCategory.MEDIA -> e.mediaType == "image" || e.mediaType == "audio"
                     SmartCategory.TRASH -> true
@@ -1180,12 +1178,6 @@ fun NotesBrowserScreen(
     }
 }
 
-private fun isLinkedToContact(contactUuid: String): Boolean =
-    contactUuid.isNotBlank() &&
-        contactUuid != "standalone-notes" &&
-        contactUuid != "apple-notes-import" &&
-        contactUuid != "google-keep-import"
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FoldersHubContent(
@@ -1215,7 +1207,6 @@ private fun FoldersHubContent(
     val extra = LocalSarvakColors.current
     val yellow = extra.note
     var tagsCollapsed by remember { mutableStateOf(false) }
-    val sharedCount = remember(notes) { notes.count { isLinkedToContact(it.entry.contactUuid) } }
 
     val recents = remember(notes) {
         notes.filter { it.entry.type == EntryType.NOTE }.sortedByDescending { it.entry.updatedAt }.take(8)
@@ -1294,8 +1285,6 @@ private fun FoldersHubContent(
                         count = notes.size,
                         onClick = { onSelectSmart(SmartCategory.ALL) }
                     )
-                    HubDivider()
-                    HubRow(NotesGlyphs.People, "یادداشت‌های آدم‌ها", sharedCount) { onSelectSmart(SmartCategory.SHARED) }
                     if (folders.isNotEmpty()) HubDivider()
                     folders.forEachIndexed { idx, f ->
                         val cnt = notes.count { it.entry.folderUuid == f.uuid }

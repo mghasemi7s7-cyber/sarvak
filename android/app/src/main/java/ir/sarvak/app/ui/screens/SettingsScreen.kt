@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.util.UpdateStep
+import ir.sarvak.app.util.Updater
 import ir.sarvak.app.util.CallNotice
 import androidx.compose.material.icons.rounded.Call
 import ir.sarvak.app.util.ReminderScheduler
@@ -33,8 +35,6 @@ import ir.sarvak.app.SarvakApp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.NotificationsActive
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ir.sarvak.app.util.UpdateChecker
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -662,48 +662,58 @@ private fun CallCard() {
     )
 }
 
-private enum class UpdateState { IDLE, CHECKING, LATEST, FAILED }
-
-/** یک ردیف: بزن تا بررسی کند؛ اگر نسخه‌ی تازه بود همان ردیف دکمه‌ی دانلود می‌شود. */
+/** یک ردیف: بررسی، بعد دانلود، بعد نصب؛ همه از همین‌جا. */
 @Composable
 private fun UpdateCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var state by remember { mutableStateOf(UpdateState.IDLE) }
-    var newVersion by remember { mutableStateOf<String?>(null) }
-    val fresh = newVersion
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) Updater.onResume(context) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val step = Updater.step
+    val name = Updater.version?.let { PersianDate.toPersianDigits(it) }.orEmpty()
+    val percent = PersianDate.toPersianDigits((Updater.progress * 100).toInt().toString())
+    val fresh = step >= UpdateStep.AVAILABLE
     IosSettingsCard {
         IosSettingsRow(
             icon = Icons.Rounded.SystemUpdate,
-            badgeColor = if (fresh != null) Color(0xFF34C759) else Color(0xFF8E8E93),
-            label = if (fresh != null) "دانلود نسخه ${PersianDate.toPersianDigits(fresh)}" else "بررسی به‌روزرسانی",
-            value = when {
-                fresh != null -> null
-                state == UpdateState.CHECKING -> "در حال بررسی…"
-                state == UpdateState.LATEST -> "به‌روز است"
-                state == UpdateState.FAILED -> "دوباره بزنید"
+            badgeColor = if (fresh) Color(0xFF34C759) else Color(0xFF8E8E93),
+            label = when (step) {
+                UpdateStep.AVAILABLE, UpdateStep.DOWNLOAD_FAILED -> "دانلود و نصب نسخه $name"
+                UpdateStep.DOWNLOADING -> "در حال دانلود نسخه $name"
+                UpdateStep.NEEDS_PERMISSION, UpdateStep.READY -> "نصب نسخه $name"
+                else -> "بررسی به‌روزرسانی"
+            },
+            value = when (step) {
+                UpdateStep.CHECKING -> "در حال بررسی…"
+                UpdateStep.LATEST -> "به‌روز است"
+                UpdateStep.CHECK_FAILED, UpdateStep.DOWNLOAD_FAILED -> "دوباره بزنید"
+                UpdateStep.DOWNLOADING -> "$percent٪"
                 else -> null
             },
-            onClick = {
-                if (fresh != null) {
-                    runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateChecker.downloadUrl(fresh))))
-                    }.onFailure { android.widget.Toast.makeText(context, "مرورگری برای دانلود پیدا نشد.", android.widget.Toast.LENGTH_SHORT).show() }
-                } else if (state != UpdateState.CHECKING) {
-                    state = UpdateState.CHECKING
-                    scope.launch {
-                        val latest = runCatching { withContext(Dispatchers.IO) { UpdateChecker.latestVersion() } }.getOrNull()
-                        if (latest != null && UpdateChecker.isNewer(latest, BuildConfig.VERSION_NAME)) newVersion = latest
-                        state = if (latest == null) UpdateState.FAILED else UpdateState.LATEST
-                    }
-                }
-            }
+            onClick = { Updater.next(context) }
         )
+        if (step == UpdateStep.DOWNLOADING) androidx.compose.material3.LinearProgressIndicator(
+            progress = { Updater.progress }, color = LocalSarvakColors.current.note, trackColor = LocalSarvakColors.current.hairline,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(5.dp).clip(RoundedCornerShape(99.dp))
+        )
+        if (step == UpdateStep.DOWNLOAD_FAILED) {
+            IosSettingsDivider()
+            IosSettingsRow(icon = Icons.Rounded.CloudDownload, badgeColor = Color(0xFF007AFF), label = "دانلود با مرورگر") {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateChecker.downloadUrl(Updater.version.orEmpty())))) }
+            }
+        }
     }
     IosSettingsFootnote(
-        when {
-            fresh != null -> "بعد از دانلود، فایل را باز کنید و «نصب» را بزنید. اطلاعات شما سر جایش می‌ماند؛ برنامه را حذف نکنید."
-            state == UpdateState.FAILED -> "به صفحه‌ی انتشار سروک وصل نشدیم. اینترنت را بررسی کنید."
+        when (step) {
+            UpdateStep.AVAILABLE -> "یک بار بزنید؛ خودش دانلود می‌کند و صفحه‌ی نصب را می‌آورد. اطلاعات شما سر جایش می‌ماند."
+            UpdateStep.DOWNLOADING -> "می‌توانید در برنامه بگردید؛ دانلود ادامه دارد."
+            UpdateStep.NEEDS_PERMISSION -> "گوشی یک بار اجازه می‌خواهد. گزینه‌ی سروک را روشن کنید و برگردید."
+            UpdateStep.READY -> "در صفحه‌ی باز شده «نصب» یا «به‌روزرسانی» را بزنید. اطلاعات شما سر جایش می‌ماند."
+            UpdateStep.DOWNLOAD_FAILED -> "دانلود کامل نشد. اینترنت را بررسی کنید یا با مرورگر دانلود کنید."
+            UpdateStep.CHECK_FAILED -> "به صفحه‌ی انتشار سروک وصل نشدیم. اینترنت را بررسی کنید."
             else -> "نسخه‌ی نصب‌شده: ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}"
         }
     )

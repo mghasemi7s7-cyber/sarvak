@@ -488,6 +488,11 @@ object RichDocumentEngine {
         return parseLegacyToDocument(title, content)
     }
 
+    /** یادداشت بی‌عنوان هم جای خالی عنوان را بالای خودش دارد تا هر وقت خواستند بنویسند. */
+    fun withTitleSlot(doc: RichDocument): RichDocument =
+        if (doc.blocks.firstOrNull()?.type == RichBlockType.TITLE) doc
+        else RichDocument(listOf(RichBlock(type = RichBlockType.TITLE, text = "")) + doc.blocks)
+
     private fun parseJson(jsonStr: String): RichDocument? {
         return try {
             val root = JSONObject(jsonStr)

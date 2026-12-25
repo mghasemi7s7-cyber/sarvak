@@ -21,8 +21,8 @@ android {
         applicationId = "ir.sarvak.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 37
-        versionName = "6.13.0"
+        versionCode = 38
+        versionName = "6.14.0"
 
         vectorDrawables {
             useSupportLibrary = true

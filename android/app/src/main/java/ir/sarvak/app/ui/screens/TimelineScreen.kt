@@ -169,6 +169,10 @@ import ir.sarvak.app.ui.components.GlassDock
 import ir.sarvak.app.ui.components.DockMode
 import ir.sarvak.app.ui.components.AttachMenu
 import ir.sarvak.app.ui.components.PhotoBubble
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.material3.CircularProgressIndicator
+import ir.sarvak.app.data.model.OkrData
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -179,7 +183,7 @@ private enum class TimelineFilter(val label: String) {
     ALL("همه"),
     ACTION("اقدام"),
     MEETING("جلسه"),
-    NOTE("یادداشت"),
+    NOTE("نکته"),
     DEAL("معامله"),
     OKR("OKR"),
     FEEDBACK("بازخورد"),
@@ -340,7 +344,8 @@ fun TimelineScreen(
     val rows = remember(filteredEntries) {
         val out = mutableListOf<TimelineRow>()
         var lastDateLabel = ""
-        for (e in filteredEntries) {
+        // تازه‌ترین بالای صفحه
+        for (e in filteredEntries.sortedByDescending { it.createdAt }) {
             val lbl = PersianDate.formatShortDate(e.createdAt)
             if (lbl != lastDateLabel) {
                 out.add(TimelineRow.DateHeader(lbl))
@@ -353,9 +358,8 @@ fun TimelineScreen(
 
     val needsNextStep = filter == TimelineFilter.ALL && entries.none { !it.isDone && (it.type == EntryType.ACTION || it.type == EntryType.OKR) }
     val listState = rememberLazyListState()
-    LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.animateScrollToItem(if (needsNextStep) rows.size else rows.lastIndex)
-    }
+    val newest = (rows.getOrNull(1) as? TimelineRow.EntryItem)?.entry?.uuid
+    LaunchedEffect(newest, filter) { if (rows.isNotEmpty()) listState.animateScrollToItem(0) }
 
     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
         Column(
@@ -491,7 +495,7 @@ fun TimelineScreen(
                         Text("با ${contact.name} از کجا شروع کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                         Text("یکی را انتخاب کنید", fontSize = 15.sp, color = extra.mutedText, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
                         HubCard {
-                            HubActionRow(NotesGlyphs.Compose, "یک یادداشت بنویسید", "چیزی که باید یادتان بماند") { writeHere() }
+                            HubActionRow(NotesGlyphs.Compose, "یک نکته بنویسید", "چیزی که باید درباره‌اش یادتان بماند") { writeHere() }
                             HubDivider()
                             HubActionRow(Icons.Rounded.Checklist, "یک کار مشخص کنید", "کاری که باید برایش انجام دهید") { showActionDialog = true }
                             HubDivider()
@@ -510,6 +514,9 @@ fun TimelineScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
+                    if (needsNextStep) item(key = "next_step") {
+                        HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
+                    }
                     items(
                         count = rows.size,
                         key = { idx ->
@@ -566,9 +573,6 @@ fun TimelineScreen(
                             }
                         }
                     }
-                    if (needsNextStep) item(key = "next_step") {
-                        HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
-                    }
                 }
             }
         }
@@ -612,7 +616,7 @@ fun TimelineScreen(
                     if (directSmsMode) DockButton(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
                     AnimatedVisibility(visible = compText.isNotBlank(), enter = scaleIn(spring(0.7f, 420f), initialScale = 0.4f) + fadeIn(tween(140)), exit = scaleOut(tween(120)) + fadeOut(tween(100))) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(if (directSmsMode) extra.sms else extra.note).iosPressScale { submitQuickNote() }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.ArrowUpward, contentDescription = if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", tint = if (directSmsMode) Color.White else onAccent(), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = if (directSmsMode) "ثبت و پیامک" else "ثبت نکته", tint = if (directSmsMode) Color.White else onAccent(), modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -642,7 +646,7 @@ fun TimelineScreen(
                             TimelineContextRow("اشتراک‌گذاری", Icons.Rounded.Share, monoInk) { contextEntry = null; PhoneUtils.shareFile(context, target.mediaLocalPath, if (isImage) "image/*" else "audio/*") }
                         } else {
                         when (target.type) {
-                            EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                            EntryType.NOTE -> TimelineContextRow("ویرایش نکته", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
                             EntryType.ACTION -> if (Meeting.isMeeting(target)) TimelineContextRow("تغییر جلسه", Icons.Rounded.CalendarMonth, monoInk) { contextEntry = null; editingMeeting = target } else TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
                             EntryType.OKR -> TimelineContextRow("ویرایش OKR", Icons.Rounded.TrackChanges, monoInk) { contextEntry = null; editingOkrEntry = target }
                             else -> TimelineContextRow("ویرایش", Icons.Rounded.Edit, monoInk) { contextEntry = null; editingEntry = target }
@@ -675,7 +679,7 @@ fun TimelineScreen(
                 Text("چه چیزی اضافه کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
                 @Composable fun option(icon: ImageVector, label: String, hint: String, open: () -> Unit) = HubActionRow(icon, label, hint) { createMenuOpen = false; open() }
                 HubCard {
-                    option(NotesGlyphs.Compose, "یادداشت", "چیزی که باید یادتان بماند") { showNoteDialog = true }
+                    option(NotesGlyphs.Compose, "نکته", "چیزی که باید درباره‌اش یادتان بماند") { showNoteDialog = true }
                     HubDivider()
                     option(Icons.Rounded.Checklist, "اقدام", "کاری که باید انجام شود") { showActionDialog = true }
                     HubDivider()
@@ -1047,13 +1051,18 @@ private fun AppleTimelineCard(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("یادداشت قفل‌شده", fontFamily = Vazirmatn, fontSize = 15.sp, color = monoInk, modifier = Modifier.weight(1f))
+                Text("نکته‌ی قفل‌شده", fontFamily = Vazirmatn, fontSize = 15.sp, color = monoInk, modifier = Modifier.weight(1f))
                 Text(PersianDate.formatTime(entry.createdAt), fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                 Box(modifier = Modifier.size(28.dp).clip(CircleShape).iosPressScale(onClick = onOpenMenu), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MoreHoriz, contentDescription = "گزینه‌ها", tint = extra.mutedText, modifier = Modifier.size(20.dp))
                 }
             }
         }
+        return
+    }
+
+    if (isOkr && okrData != null) {
+        GoalCard(entry, okrData, onOpenMenu, onEditDetails)
         return
     }
 
@@ -1066,17 +1075,34 @@ private fun AppleTimelineCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                // هر نوع نشان و رنگ خودش را دارد تا هنگام مرور، چشم زود پیدایش کند
+                val kindColor = when {
+                    isMeeting -> Color(0xFFFF3B30)
+                    entry.type == EntryType.NOTE -> extra.noteText
+                    entry.type == EntryType.ACTION -> Color(0xFF007AFF)
+                    entry.type == EntryType.DEAL -> extra.deal
+                    else -> extra.feedback
+                }
+                Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(kindColor.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Icon(
+                        when {
+                            isMeeting -> Icons.Rounded.CalendarMonth
+                            entry.type == EntryType.NOTE -> NotesGlyphs.Note
+                            entry.type == EntryType.ACTION -> Icons.Rounded.Checklist
+                            entry.type == EntryType.DEAL -> Icons.Rounded.Paid
+                            else -> Icons.Rounded.RateReview
+                        }, contentDescription = null, tint = kindColor, modifier = Modifier.size(17.dp)
+                    )
+                }
+                Spacer(Modifier.width(9.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isMeeting) Meeting.TITLE else entry.type.label,
+                        text = if (isMeeting) Meeting.TITLE else if (entry.type == EntryType.NOTE) TimelineFilter.NOTE.label else entry.type.label,
                         fontFamily = Vazirmatn,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = extra.mutedText
+                        color = kindColor
                     )
-                    if (isOkr && okrData != null) {
-                        Text("· ${okrData.period} · ${PersianDate.toPersianDigits(okrData.overallProgress.toString())}٪", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
-                    }
                     if (isAction && entry.priority > 0) {
                         val pr = ActionPriority.fromLevel(entry.priority)
                         Text("· ${pr.label}", fontFamily = Vazirmatn, fontSize = 12.sp, color = if (entry.priority >= 2) extra.red else extra.mutedText)
@@ -1125,22 +1151,6 @@ private fun AppleTimelineCard(
                     if (restLines.isNotEmpty()) {
                         Spacer(Modifier.height(3.dp))
                         Text(restLines, maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = Vazirmatn, fontSize = 14.5.sp, lineHeight = 23.sp, color = if (isAction && entry.isDone) extra.mutedText else extra.bodyText)
-                    }
-                }
-            }
-
-            if (isOkr && okrData != null) {
-                Spacer(Modifier.height(10.dp))
-                val overall = okrData.overallProgress
-                val animOv by animateFloatAsState(overall / 100f, spring(dampingRatio = 0.8f, stiffness = 360f), label = "okrProg")
-                LinearProgressIndicator(progress = { animOv }, color = extra.note, trackColor = extra.hairline, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)))
-                if (okrData.keyResults.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    okrData.keyResults.forEach { kr ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("• ${kr.title}", fontFamily = Vazirmatn, fontSize = 13.sp, color = extra.bodyText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${PersianDate.toPersianDigits(kr.progress.toString())}٪", fontFamily = Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = extra.mutedText)
-                        }
                     }
                 }
             }
@@ -1201,5 +1211,47 @@ private fun AppleTimelineCard(
 
 
         }
+    }
+}
+
+/** هدف تنها کارت رنگی پر صفحه است تا بین ماه‌ها نوشته یک نگاه برای پیدا کردنش کافی باشد. */
+@Composable
+private fun GoalCard(entry: EntryEntity, data: OkrData, onOpenMenu: () -> Unit, onEdit: () -> Unit) {
+    val soft = Color.White.copy(alpha = 0.80f)
+    val progress by animateFloatAsState(data.overallProgress / 100f, spring(dampingRatio = 0.8f, stiffness = 360f), label = "goalRing")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF6361DE), Color(0xFF4745B8))))
+            .iosPressClickable(pressColor = Color.White.copy(alpha = 0.10f), onLongClick = onOpenMenu, onClick = onEdit)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.TrackChanges, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text("OKR", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 7.dp))
+            Text(data.period, fontSize = 13.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Text(PersianDate.formatTime(entry.createdAt), fontSize = 12.sp, color = soft)
+            Box(Modifier.size(28.dp).iosPressScale(onClick = onOpenMenu), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "گزینه‌ها", tint = soft, modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { 1f }, color = Color.White.copy(alpha = 0.22f), strokeWidth = 6.dp, trackColor = Color.Transparent, modifier = Modifier.fillMaxSize())
+                CircularProgressIndicator(progress = { progress }, color = Color.White, strokeWidth = 6.dp, trackColor = Color.Transparent, strokeCap = StrokeCap.Round, modifier = Modifier.fillMaxSize())
+                Text("${PersianDate.toPersianDigits(data.overallProgress.toString())}٪", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            Text(
+                entry.content.trim(), fontSize = 17.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                color = Color.White, modifier = Modifier.weight(1f).padding(start = 14.dp)
+            )
+        }
+        if (data.keyResults.isNotEmpty()) Spacer(Modifier.height(10.dp))
+        data.keyResults.forEach { kr ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(kr.title, fontSize = 14.sp, lineHeight = 22.sp, color = Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("${PersianDate.toPersianDigits(kr.progress.toString())}٪", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+        if (entry.reminderAt != null) Text("یادآوری · ${PersianDate.formatShortDate(entry.reminderAt)} · ${PersianDate.formatTime(entry.reminderAt)}", fontSize = 12.sp, color = soft, modifier = Modifier.padding(top = 8.dp))
     }
 }

@@ -139,6 +139,7 @@ import ir.sarvak.app.ui.components.onAccent
 import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.util.Meeting
+import ir.sarvak.app.util.NoteScope
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ReminderScheduler
 import ir.sarvak.app.util.VoiceRecorder
@@ -177,6 +178,7 @@ fun SarvakMain(
     var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
     var notesSelectionMode by remember { mutableStateOf(false) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
+    var personTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderEntity>>(emptyList()) }
@@ -277,7 +279,9 @@ fun SarvakMain(
 
     suspend fun reloadAll() {
         summaries = repository.getContactSummaries()
-        allNotes = repository.getAllNotesWithMeta(includeDeleted = false)
+        val everything = repository.getAllNotesWithMeta(includeDeleted = false)
+        allNotes = everything.filter { NoteScope.isOwn(it) }
+        personTexts = NoteScope.searchTexts(everything)
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
         overviewItems = repository.getOverviewItems("follow")
@@ -927,6 +931,7 @@ fun SarvakMain(
                         MainTab.CONTACTS -> ContactsScreen(
                             navigationEnabled = currentTab == MainTab.CONTACTS && !isShowingTimeline && !isShowingNoteEditor,
                             summaries = summaries,
+                            personTexts = personTexts,
                             contactTouches = contactTouches,
                             customCategories = customCategories,
                             onCreateCustomCategory = { label, colorIdx ->
