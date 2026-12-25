@@ -848,12 +848,12 @@ class SarvakRepository(private val context: Context) {
         if (db.getAllContacts(includeDeleted = true).isNotEmpty()) return@withContext
         val now = System.currentTimeMillis()
         val sample = ContactEntity(
-            name = "مخاطب نمونه سروک",
+            name = "نمونه سروک",
             phone = "09120000000",
             phoneNormalized = "09120000000",
             company = "راهنمای سریع",
             tags = "نمونه",
-            summaryNote = "این مخاطب را می‌توانید هر زمان حذف کنید.",
+            summaryNote = "این نمونه را می‌توانید هر زمان حذف کنید.",
             isPinned = true,
             avatarColor = 0,
             createdAt = now - 60_000L,

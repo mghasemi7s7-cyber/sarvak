@@ -8,11 +8,9 @@ import ir.sarvak.app.ui.components.SarvakDropdownMenu
 import ir.sarvak.app.ui.components.NotesBackButton
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,47 +44,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RateReview
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -136,19 +122,16 @@ import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.ui.components.ActionEditorSheet
+import ir.sarvak.app.ui.components.MeetingDraft
+import ir.sarvak.app.ui.components.MeetingSheet
 import ir.sarvak.app.ui.components.BalanceSummaryDialog
 import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.DealQuickDialog
 import ir.sarvak.app.ui.components.FeedbackQuickDialog
 import ir.sarvak.app.ui.components.ImageLightboxDialog
-import ir.sarvak.app.ui.components.ImageNotePreview
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NoteQuickDialog
-import ir.sarvak.app.ui.components.OkrQuickDialog
-import ir.sarvak.app.ui.components.SmallBadge
-import ir.sarvak.app.ui.components.TypePill
 import ir.sarvak.app.ui.components.VoiceNoteBubble
-import ir.sarvak.app.ui.components.categoryColor
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.priorityColor
@@ -156,11 +139,37 @@ import ir.sarvak.app.ui.theme.IosPopSpring
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.ui.theme.colorFor
-import ir.sarvak.app.ui.theme.softFor
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.OkrCodec
+import ir.sarvak.app.util.ChatChannel
+import ir.sarvak.app.util.ChatLauncher
+import ir.sarvak.app.ui.components.NotesGlyphs
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.rememberModalBottomSheetState
+import ir.sarvak.app.ui.components.GoalSheet
+import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.HubActionRow
+import ir.sarvak.app.ui.components.HubDivider
+import ir.sarvak.app.ui.components.onAccent
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.material.icons.outlined.Mic
+import ir.sarvak.app.ui.components.GlassDock
+import ir.sarvak.app.ui.components.DockMode
+import ir.sarvak.app.ui.components.AttachMenu
+import ir.sarvak.app.ui.components.PhotoBubble
+import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.VoicePlayer
@@ -169,6 +178,7 @@ import kotlinx.coroutines.delay
 private enum class TimelineFilter(val label: String) {
     ALL("همه"),
     ACTION("اقدام"),
+    MEETING("جلسه"),
     NOTE("یادداشت"),
     DEAL("معامله"),
     OKR("OKR"),
@@ -218,6 +228,9 @@ fun TimelineScreen(
     ) -> Unit,
     onConvertEntryType: (entry: EntryEntity, newType: EntryType) -> Unit = { _, _ -> },
     onToggleDone: (EntryEntity) -> Unit,
+    onSaveMeeting: (existing: EntryEntity?, draft: MeetingDraft) -> Unit,
+    chatChoice: ChatChannel?,
+    onReach: (ChatChannel) -> Unit,
     onSendEntrySms: (EntryEntity) -> Unit,
     onConfirmSmsStatus: (EntryEntity, SmsStatus) -> Unit,
     onDeleteEntry: (EntryEntity) -> Unit,
@@ -235,14 +248,18 @@ fun TimelineScreen(
 
     var more by remember { mutableStateOf(false) }
     var createMenuOpen by remember { mutableStateOf(false) }
-    var profile by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(TimelineFilter.ALL) }
-    var compText by remember { mutableStateOf("") }
+    // متن نیمه‌کاره‌ی هر فرد برای خودش می‌ماند، حتی اگر از اعلان به صفحه‌ی کس دیگری برویم
+    val drafts = remember { mutableMapOf<String, String>() }
+    var compText by remember(contact.uuid) { mutableStateOf(drafts[contact.uuid].orEmpty()) }
+    LaunchedEffect(contact.uuid, compText) { drafts[contact.uuid] = compText }
     var directSmsMode by remember { mutableStateOf(false) }
 
     // پنجره‌های جمع‌وجور و شناور برای همه بخش‌ها (غیر تمام‌صفحه)
     var showNoteDialog by remember { mutableStateOf(false) }
     var showActionDialog by remember { mutableStateOf(false) }
+    var showMeeting by remember { mutableStateOf(false) }
+    var editingMeeting by remember { mutableStateOf<EntryEntity?>(null) }
     var showDealDialog by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showOkrDialog by remember { mutableStateOf(false) }
@@ -252,7 +269,7 @@ fun TimelineScreen(
     var editingOkrEntry by remember { mutableStateOf<EntryEntity?>(null) }
     var editingEntry by remember { mutableStateOf<EntryEntity?>(null) }
     var contextEntry by remember { mutableStateOf<EntryEntity?>(null) }
-    var showMediaSheet by remember { mutableStateOf(false) }
+    var attachOpen by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
 
     val balance = remember(entries) { BalanceCalculator.compute(entries) }
@@ -260,6 +277,20 @@ fun TimelineScreen(
     val okrCount = remember(entries) { entries.count { it.type == EntryType.OKR } }
     val smsCount = remember(entries) { entries.count { it.sentViaSms && it.smsStatus != SmsStatus.CANCELLED } }
     val isEmployee = contact.category == ContactCategory.EMPLOYEE.key
+
+    val noteFocus = remember { FocusRequester() }
+    fun writeHere() { runCatching { noteFocus.requestFocus() }; keyboard?.show() }
+
+    fun createFor(f: TimelineFilter): (() -> Unit)? = when (f) {
+        TimelineFilter.NOTE -> ({ writeHere() })
+        TimelineFilter.ACTION -> ({ showActionDialog = true })
+        TimelineFilter.MEETING -> ({ showMeeting = true })
+        TimelineFilter.DEAL -> ({ showDealDialog = true })
+        TimelineFilter.FEEDBACK -> ({ showFeedbackDialog = true })
+        TimelineFilter.OKR -> ({ showOkrDialog = true })
+        TimelineFilter.MEDIA -> ({ attachOpen = true })
+        else -> null
+    }
 
     fun submitQuickNote() {
         val txt = compText.trim()
@@ -295,7 +326,8 @@ fun TimelineScreen(
             when (filter) {
                 TimelineFilter.ALL -> true
                 TimelineFilter.NOTE -> e.type == EntryType.NOTE
-                TimelineFilter.ACTION -> e.type == EntryType.ACTION
+                TimelineFilter.ACTION -> e.type == EntryType.ACTION && !Meeting.isMeeting(e)
+                TimelineFilter.MEETING -> Meeting.isMeeting(e)
                 TimelineFilter.FEEDBACK -> e.type == EntryType.FEEDBACK
                 TimelineFilter.DEAL -> e.type == EntryType.DEAL
                 TimelineFilter.OKR -> e.type == EntryType.OKR
@@ -319,15 +351,18 @@ fun TimelineScreen(
         out
     }
 
+    val needsNextStep = filter == TimelineFilter.ALL && entries.none { !it.isDone && (it.type == EntryType.ACTION || it.type == EntryType.OKR) }
     val listState = rememberLazyListState()
     LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
+        if (rows.isNotEmpty()) listState.animateScrollToItem(if (needsNextStep) rows.size else rows.lastIndex)
     }
 
     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
                 .then(if (contextEntry != null) Modifier.blur(18.dp) else Modifier)
         ) {
             // هدر غنی با عکس واقعی مخاطب + دسته + مانده مالی بدهی/طلب
@@ -347,10 +382,10 @@ fun TimelineScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.Start,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 10.dp)
+                            .padding(start = 10.dp, end = 4.dp)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onEditContact)
                     ) {
                         Box(
@@ -388,20 +423,16 @@ fun TimelineScreen(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.then(if (balance.dealCount > 0) Modifier.clickable { showBalanceDialog = true } else Modifier)
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(10.dp))
-                                Text(balanceMeta, fontFamily = Vazirmatn, fontSize = 10.5.sp, color = extra.mutedText, maxLines = 1)
+                                Text(balanceMeta.removeSuffix(" تومان"), fontFamily = Vazirmatn, fontSize = 11.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
 
-                    if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { PhoneUtils.openDialer(context, contact.phone) }
-                    Box {
-                        HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
-                        SarvakDropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
-                            DropdownMenuItem(text = { Text("ویرایش مخاطب") }, onClick = { profile = false; onEditContact() })
-                            DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب") }, onClick = { profile = false; onTogglePin() })
-                            DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { profile = false; showBalanceDialog = true })
-                        }
+                    ContactActions(hasPhone = contact.phone.isNotBlank(), chosen = chatChoice, onReach = onReach) { changeApp, dismiss ->
+                        DropdownMenuItem(text = { Text("ویرایش مشخصات") }, onClick = { dismiss(); onEditContact() })
+                        DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق") }, onClick = { dismiss(); onTogglePin() })
+                        DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { dismiss(); showBalanceDialog = true })
+                        if (changeApp != null) DropdownMenuItem(text = { Text("تغییر پیام‌رسان") }, onClick = changeApp)
                     }
                 }
             }
@@ -452,12 +483,23 @@ fun TimelineScreen(
 
             // لیست تایم‌لاین با فاصله‌گذاری سخاوتمندانه
             if (rows.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("هنوز موردی در این بخش ثبت نشده", color = extra.mutedText)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (filter == TimelineFilter.ALL) {
+                        Text("با ${contact.name} از کجا شروع کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text("یکی را انتخاب کنید", fontSize = 15.sp, color = extra.mutedText, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                        HubCard {
+                            HubActionRow(NotesGlyphs.Compose, "یک یادداشت بنویسید", "چیزی که باید یادتان بماند") { writeHere() }
+                            HubDivider()
+                            HubActionRow(Icons.Rounded.Checklist, "یک کار مشخص کنید", "کاری که باید برایش انجام دهید") { showActionDialog = true }
+                            HubDivider()
+                            HubActionRow(Icons.Rounded.CalendarMonth, "یک جلسه بگذارید", "با روز، ساعت و یادآوری") { showMeeting = true }
+                        }
+                    } else {
+                        Text("اینجا هنوز خالی است", fontSize = 17.sp, color = extra.mutedText, modifier = Modifier.padding(top = 60.dp))
+                        createFor(filter)?.let { create -> TextButton(onClick = create) { Text("افزودن ${filter.label}", fontSize = 17.sp, color = extra.noteText) } }
                     }
                 }
             } else {
@@ -465,7 +507,7 @@ fun TimelineScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     items(
@@ -512,7 +554,7 @@ fun TimelineScreen(
                                         onEditDetails = {
                                             if (e.isLocked) onOpenNoteEditor(e) else when (e.type) {
                                                 EntryType.NOTE -> onOpenNoteEditor(e)
-                                                EntryType.ACTION -> editingActionEntry = e
+                                                EntryType.ACTION -> if (Meeting.isMeeting(e)) editingMeeting = e else editingActionEntry = e
                                                 EntryType.OKR -> editingOkrEntry = e
                                                 else -> editingEntry = e
                                             }
@@ -524,65 +566,53 @@ fun TimelineScreen(
                             }
                         }
                     }
+                    if (needsNextStep) item(key = "next_step") {
+                        HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
+                    }
                 }
             }
+        }
 
-            // داک شیشه‌ای آرام و تک‌رنگ پایین (بدون شلوغی رنگی)
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 12.dp,
-                alphaLight = 0.94f,
-                alphaDark = 0.90f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 10.dp)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 380f))
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    if (isRecordingVoice) {
-                        VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
-                    } else {
-                        val monoFg = MaterialTheme.colorScheme.onSurface
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box {
-                                HeaderPillIcon(Icons.Rounded.Add, "افزودن", extra.note) { createMenuOpen = true }
-                                SarvakDropdownMenu(expanded = createMenuOpen, onDismissRequest = { createMenuOpen = false }) {
-                                    @Composable fun option(label: String, icon: ImageVector, open: () -> Unit) {
-                                        DropdownMenuItem(text = { Text(label, fontFamily = Vazirmatn) },
-                                            leadingIcon = { Icon(icon, null, Modifier.size(20.dp)) },
-                                            onClick = { createMenuOpen = false; keyboard?.hide(); open() })
-                                    }
-                                    option("اقدام جدید", Icons.Rounded.Checklist) { showActionDialog = true }
-                                    option("یادداشت کامل", Icons.Rounded.Description) { showNoteDialog = true }
-                                    option("عکس و دوربین", Icons.Rounded.CameraAlt) { showMediaSheet = true }
-                                    option("معامله", Icons.Rounded.Paid) { showDealDialog = true }
-                                    option("بازخورد", Icons.Rounded.RateReview) { showFeedbackDialog = true }
-                                    option("OKR", Icons.Rounded.TrackChanges) { showOkrDialog = true }
-                                    option(if (directSmsMode) "لغو حالت پیامک" else "ثبت همراه پیامک", Icons.Rounded.Sms) { directSmsMode = !directSmsMode }
-                                }
-                            }
-                            Box(
-                                modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "یادداشت سریع...", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                BasicTextField(
-                                    value = compText, onValueChange = { compText = it }, maxLines = 3,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                    cursorBrush = SolidColor(extra.note),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (directSmsMode) HeaderPillIcon(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
-                            if (compText.isNotBlank()) {
-                                HeaderPillIcon(Icons.Rounded.ArrowUpward, if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", if (directSmsMode) extra.sms else extra.note) { submitQuickNote() }
-                            } else {
-                                HeaderPillIcon(Icons.Rounded.Checklist, "اقدام جدید", monoFg) { keyboard?.hide(); showActionDialog = true }
-                                HeaderPillIcon(Icons.Rounded.Mic, "ضبط صدا", monoFg) { onStartVoiceRecord() }
-                            }
+        if (attachOpen) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { attachOpen = false })
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            GlassDock(if (attachOpen) DockMode.ATTACH else DockMode.EDIT, Modifier.align(Alignment.BottomStart)) { mode ->
+                if (mode == DockMode.ATTACH) AttachMenu(
+                    onCamera = { attachOpen = false; onCaptureCamera() },
+                    onGallery = { attachOpen = false; onPickGallery() },
+                    onRecord = { attachOpen = false; onStartVoiceRecord() }
+                ) else if (isRecordingVoice) {
+                    VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
+                } else Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(extra.note).iosPressScale { keyboard?.hide(); createMenuOpen = true }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = onAccent(), modifier = Modifier.size(26.dp))
+                    }
+                    // با شروع نوشتن، گیره و میکروفون جمع می‌شوند تا همه‌ی جا برای متن باشد
+                    AnimatedVisibility(
+                        visible = compText.isEmpty(),
+                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.Start) + scaleIn(spring(0.75f, 420f), initialScale = 0.5f) + fadeIn(tween(160)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 480f), shrinkTowards = Alignment.Start) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
+                    ) {
+                        Row(Modifier.padding(start = 4.dp)) {
+                            DockButton(NotesGlyphs.Clip, "پیوست", ink) { keyboard?.hide(); attachOpen = true }
+                            DockButton(Icons.Outlined.Mic, "ضبط صدا", ink) { onStartVoiceRecord() }
+                        }
+                    }
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                        if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontSize = 16.sp, lineHeight = 26.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicTextField(
+                            value = compText, onValueChange = { compText = it }, maxLines = 5,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp, color = ink),
+                            cursorBrush = SolidColor(extra.note),
+                            modifier = Modifier.fillMaxWidth().focusRequester(noteFocus)
+                        )
+                    }
+                    if (directSmsMode) DockButton(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
+                    AnimatedVisibility(visible = compText.isNotBlank(), enter = scaleIn(spring(0.7f, 420f), initialScale = 0.4f) + fadeIn(tween(140)), exit = scaleOut(tween(120)) + fadeOut(tween(100))) {
+                        Box(Modifier.size(42.dp).clip(CircleShape).background(if (directSmsMode) extra.sms else extra.note).iosPressScale { submitQuickNote() }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", tint = if (directSmsMode) Color.White else onAccent(), modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -601,10 +631,19 @@ fun TimelineScreen(
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
                         if (target.isLocked) {
                             TimelineContextRow("باز کردن", Icons.Rounded.Lock, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                        } else if (target.mediaType == "image" || target.mediaType == "audio") {
+                            val isImage = target.mediaType == "image"
+                            if (isImage && !target.mediaLocalPath.isNullOrBlank()) {
+                                TimelineContextRow("دیدن عکس", Icons.Rounded.PhotoLibrary, monoInk) { contextEntry = null; lightboxPath = target.mediaLocalPath }
+                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                            TimelineContextRow("نوشتن توضیح", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                            TimelineContextRow("اشتراک‌گذاری", Icons.Rounded.Share, monoInk) { contextEntry = null; PhoneUtils.shareFile(context, target.mediaLocalPath, if (isImage) "image/*" else "audio/*") }
                         } else {
                         when (target.type) {
                             EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
-                            EntryType.ACTION -> TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
+                            EntryType.ACTION -> if (Meeting.isMeeting(target)) TimelineContextRow("تغییر جلسه", Icons.Rounded.CalendarMonth, monoInk) { contextEntry = null; editingMeeting = target } else TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
                             EntryType.OKR -> TimelineContextRow("ویرایش OKR", Icons.Rounded.TrackChanges, monoInk) { contextEntry = null; editingOkrEntry = target }
                             else -> TimelineContextRow("ویرایش", Icons.Rounded.Edit, monoInk) { contextEntry = null; editingEntry = target }
                         }
@@ -622,6 +661,35 @@ fun TimelineScreen(
                         HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
                         TimelineContextRow("حذف", Icons.Rounded.Delete, extra.red, extra.red) { contextEntry = null; onDeleteEntry(target) }
                     }
+                }
+            }
+        }
+    }
+
+    if (createMenuOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { createMenuOpen = false }, containerColor = extra.groupedBg,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                Text("چه چیزی اضافه کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
+                @Composable fun option(icon: ImageVector, label: String, hint: String, open: () -> Unit) = HubActionRow(icon, label, hint) { createMenuOpen = false; open() }
+                HubCard {
+                    option(NotesGlyphs.Compose, "یادداشت", "چیزی که باید یادتان بماند") { showNoteDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.Checklist, "اقدام", "کاری که باید انجام شود") { showActionDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.CalendarMonth, "جلسه", "روز و ساعت، با یادآوری") { showMeeting = true }
+                    HubDivider()
+                    option(Icons.Rounded.Paid, "معامله", "پولی که گرفتید یا دادید") { showDealDialog = true }
+                }
+                Spacer(Modifier.height(14.dp))
+                HubCard {
+                    option(Icons.Rounded.TrackChanges, "OKR", "هدف سه‌ماهه و نشانه‌های رسیدن به آن") { showOkrDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.RateReview, "بازخورد", "نظر شما درباره‌ی کار این فرد") { showFeedbackDialog = true }
+                    HubDivider()
+                    option(Icons.Rounded.Sms, if (directSmsMode) "لغو حالت پیامک" else "پیامک", "متن را بفرستید و همین‌جا نگه دارید") { directSmsMode = !directSmsMode; if (directSmsMode) writeHere() }
                 }
             }
         }
@@ -659,6 +727,22 @@ fun TimelineScreen(
             }
         )
     }
+    if (showMeeting || editingMeeting != null) {
+        val existing = editingMeeting
+        fun close() { showMeeting = false; editingMeeting = null }
+        MeetingSheet(
+            initialAt = existing?.dueAt,
+            initialTopic = existing?.let { Meeting.topic(it) } ?: compText.replace('\n', ' ').trim(),
+            initialRemind = existing == null || existing.reminderAt != null,
+            canSms = contact.phone.isNotBlank(),
+            onDismiss = { close() },
+            onConfirm = { draft ->
+                close()
+                if (existing == null) { compText = ""; directSmsMode = false }
+                onSaveMeeting(existing, draft)
+            }
+        )
+    }
     if (showDealDialog) {
         DealQuickDialog(
             currentBalance = balance,
@@ -686,8 +770,9 @@ fun TimelineScreen(
         )
     }
     if (showOkrDialog) {
-        OkrQuickDialog(
-            title = "OKR جدید · ${contact.name}",
+        GoalSheet(
+            title = "هدف ${contact.name}",
+            isNew = true,
             initialObjective = compText,
             onDismiss = { showOkrDialog = false },
             onConfirm = { obj, okrData, remAt ->
@@ -721,8 +806,9 @@ fun TimelineScreen(
     }
 
     editingOkrEntry?.let { target ->
-        OkrQuickDialog(
-            title = "ویرایش OKR",
+        GoalSheet(
+            title = "ویرایش هدف",
+            isNew = false,
             initialObjective = target.content,
             initialData = OkrCodec.decode(target.subtasksJson),
             initialReminderAt = target.reminderAt,
@@ -732,27 +818,6 @@ fun TimelineScreen(
                 onUpdateEntry(target, obj, target.amount, remAt, remAt, 0, "", OkrCodec.encode(okrData))
             }
         )
-    }
-
-    if (showMediaSheet) {
-        ModalBottomSheet(onDismissRequest = { showMediaSheet = false }, containerColor = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("افزودن تصویر", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-                Surface(color = extra.groupedBg, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth().iosPressClickable { showMediaSheet = false; onPickGallery() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = extra.note)
-                            Text("انتخاب عکس از گالری", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 50.dp))
-                        Row(modifier = Modifier.fillMaxWidth().iosPressClickable { showMediaSheet = false; onCaptureCamera() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = extra.note)
-                            Text("عکاسی با دوربین", style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     lightboxPath?.let { path -> ImageLightboxDialog(imagePath = path, onDismiss = { lightboxPath = null }) }
@@ -809,10 +874,63 @@ private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: 
     }
 }
 
+/** تماس، گفتگو و گزینه‌ها در یک کپسول. گفتگو پیام‌رسان انتخاب‌شده‌ی همین فرد را باز می‌کند؛ نگه‌داشتن، فهرست را. */
 @Composable
-private fun HeaderPillIcon(icon: ImageVector, desc: String, tint: Color, onClick: () -> Unit) {
-    Box(modifier = Modifier.size(44.dp).clip(CircleShape).iosPressScale(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(18.dp))
+private fun ContactActions(
+    hasPhone: Boolean,
+    chosen: ChatChannel?,
+    onReach: (ChatChannel) -> Unit,
+    options: @Composable (changeApp: (() -> Unit)?, dismiss: () -> Unit) -> Unit
+) {
+    val context = LocalContext.current
+    val ink = MaterialTheme.colorScheme.onSurface
+    val chats = remember { ChatLauncher.available(context) - ChatChannel.CALL }
+    val direct = chats.singleOrNull() ?: chosen?.takeIf { it in chats }
+    var picking by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    LiquidGlassSurface(shape = RoundedCornerShape(999.dp), elevation = 5.dp, modifier = Modifier.height(45.dp)) {
+        Row(Modifier.height(45.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hasPhone) {
+                CapsuleIcon(NotesGlyphs.Phone, "تماس", ink) { onReach(ChatChannel.CALL) }
+                Box {
+                    CapsuleIcon(NotesGlyphs.Bubble, "گفتگو", ink, onLongClick = { picking = true }) { if (direct != null) onReach(direct) else picking = true }
+                    SarvakDropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        chats.forEach { channel ->
+                            val icon = remember(channel) { ChatLauncher.icon(context, channel)?.let { runCatching { it.toBitmap(96, 96).asImageBitmap() }.getOrNull() } }
+                            DropdownMenuItem(
+                                text = { Text(channel.label, fontSize = 17.sp, fontWeight = FontWeight.Normal) },
+                                leadingIcon = {
+                                    if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
+                                    else Icon(NotesGlyphs.Bubble, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+                                },
+                                trailingIcon = if (channel == chosen) ({ Icon(Icons.Rounded.Check, contentDescription = "انتخاب‌شده", tint = LocalSarvakColors.current.note, modifier = Modifier.size(20.dp)) }) else null,
+                                onClick = { picking = false; onReach(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+            Box {
+                CapsuleIcon(NotesGlyphs.More, "گزینه‌ها", ink) { more = true }
+                SarvakDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    options(if (hasPhone && chats.size > 1 && direct != null) ({ more = false; picking = true }) else null) { more = false }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleIcon(icon: ImageVector, label: String, tint: Color, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(Modifier.width(42.dp).height(45.dp).clip(CircleShape).iosPressClickable(onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun DockButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).iosPressScale(pressedScale = 1.16f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
 
@@ -877,6 +995,7 @@ private fun AppleTimelineCard(
 ) {
     val extra = LocalSarvakColors.current
     val isAction = entry.type == EntryType.ACTION
+    val isMeeting = Meeting.isMeeting(entry)
     val isOkr = entry.type == EntryType.OKR
     val okrColor = Color(0xFF5856D6)
     val pColor = if (isAction) { if (entry.isDone) extra.mutedText.copy(alpha = 0.4f) else priorityColor(entry.priority) } else extra.colorFor(entry.type)
@@ -898,10 +1017,26 @@ private fun AppleTimelineCard(
     val isReceived = entry.content.startsWith("دریافت") || entry.content.startsWith("خرید")
 
     val lines = remember(entry.content) { entry.content.lines().map { it.trim() }.filter { it.isNotEmpty() && it !in listOf("☐", "□", "|") } }
-    val firstLine = lines.firstOrNull().orEmpty()
+    val firstLine = if (isMeeting) Meeting.topic(entry).ifBlank { "جلسه" } else lines.firstOrNull().orEmpty()
     val restLines = lines.drop(1).joinToString(" ")
     val subtlePillBg = if (extra.groupedBg == Color(0xFF000000)) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     val monoInk = MaterialTheme.colorScheme.onSurface
+
+    if (!entry.isLocked && (entry.mediaType == "image" || entry.mediaType == "audio")) {
+        // عکس و صدا کارت سفید نیستند تا از یادداشت و کار قبل و بعدشان جدا دیده شوند
+        val isImage = entry.mediaType == "image"
+        val caption = entry.content.trim().takeIf { it.isNotEmpty() && it != "تصویر پیوست‌شده" && it != "یادداشت صوتی" }
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            if (isImage) PhotoBubble(entry.mediaLocalPath, onClick = onOpenImage, onLongClick = onOpenMenu)
+            else Box(Modifier.fillMaxWidth(0.86f).clip(RoundedCornerShape(14.dp)).iosPressClickable(onLongClick = onOpenMenu, onClick = onToggleVoicePlay)) {
+                VoiceNoteBubble(isPlaying = isPlayingVoice, progress = voiceProgress, durationMs = entry.mediaDurationMs, onTogglePlay = onToggleVoicePlay)
+            }
+            if (caption != null) Text(caption, fontSize = 15.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.iosPressClickable(onLongClick = onOpenMenu, onClick = onEditDetails).padding(start = 6.dp, top = 6.dp))
+            Text("${if (isImage) "عکس" else "صدا"} · ${PersianDate.formatTime(entry.createdAt)}", fontSize = 12.sp, color = extra.mutedText, modifier = Modifier.padding(start = 6.dp, top = 5.dp))
+        }
+        return
+    }
 
     if (entry.isLocked) {
         Surface(
@@ -933,7 +1068,7 @@ private fun AppleTimelineCard(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                     Text(
-                        text = entry.type.label,
+                        text = if (isMeeting) Meeting.TITLE else entry.type.label,
                         fontFamily = Vazirmatn,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1032,8 +1167,6 @@ private fun AppleTimelineCard(
                 }
             }
 
-            if (entry.mediaType == "image") { Spacer(Modifier.height(10.dp)); ImageNotePreview(localPath = entry.mediaLocalPath, onClick = onOpenImage) }
-            if (entry.mediaType == "audio") { Spacer(Modifier.height(10.dp)); VoiceNoteBubble(isPlaying = isPlayingVoice, progress = voiceProgress, durationMs = entry.mediaDurationMs, onTogglePlay = onToggleVoicePlay) }
 
             if (entry.amount != null) {
                 Spacer(Modifier.height(10.dp))
@@ -1048,7 +1181,7 @@ private fun AppleTimelineCard(
                 }
             }
 
-            val displayTime = entry.reminderAt ?: entry.dueAt
+            val displayTime = if (isMeeting) entry.dueAt else entry.reminderAt ?: entry.dueAt
             if (displayTime != null) {
                 Spacer(Modifier.height(8.dp))
                 val dueFg = when { entry.isDone -> extra.mutedText; isOverdue -> extra.red; else -> extra.mutedText }
@@ -1059,7 +1192,7 @@ private fun AppleTimelineCard(
                 ) {
                     Icon(if (entry.reminderAt != null && !entry.isDone) Icons.Rounded.NotificationsActive else Icons.Rounded.Schedule, contentDescription = null, tint = dueFg, modifier = Modifier.size(13.5.dp))
                     Text(
-                        text = (if (isOverdue) "گذشته از موعد · " else if (entry.reminderAt != null) "یادآوری · " else "موعد · ") +
+                        text = if (isMeeting) Meeting.whenLabel(displayTime) else (if (isOverdue) "گذشته از موعد · " else if (entry.reminderAt != null) "یادآوری · " else "موعد · ") +
                             "${PersianDate.formatShortDate(displayTime)} · ${PersianDate.formatTime(displayTime)}",
                         fontFamily = Vazirmatn, fontSize = 12.sp, color = dueFg
                     )

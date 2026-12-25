@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -342,6 +344,27 @@ fun VoiceNoteBubble(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun PhotoBubble(localPath: String?, onClick: (String) -> Unit, onLongClick: () -> Unit) {
+    val extra = LocalSarvakColors.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = localPath) {
+        value = withContext(Dispatchers.IO) { localPath?.takeIf { it.isNotBlank() }?.let { MediaUtils.loadBitmapThumbnail(it, 900) } }
+    }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val touch = Modifier.fillMaxWidth(0.74f).clip(RoundedCornerShape(22.dp)).combinedClickable(
+        onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongClick() },
+        onClick = { if (bitmap != null && localPath != null) onClick(localPath) }
+    )
+    val bmp = bitmap
+    if (bmp != null) Image(
+        bitmap = bmp.asImageBitmap(), contentDescription = "عکس", contentScale = ContentScale.Crop,
+        modifier = touch.aspectRatio((bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.72f, 1.9f))
+    ) else Box(touch.background(extra.searchBg).height(120.dp), contentAlignment = Alignment.Center) {
+        Text("عکس روی این گوشی نیست", fontSize = 14.sp, color = extra.mutedText)
+    }
+}
+
+@Composable
 fun ImageNotePreview(
     localPath: String?,
     onClick: (String) -> Unit
@@ -461,7 +484,7 @@ fun NewCategoryDialog(
     var colorIdx by remember { mutableStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("دسته جدید مخاطبان", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
+        title = { Text("دسته جدید", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -508,7 +531,7 @@ fun EditCategoryDialog(
     var colorIdx by remember(initialColorIndex) { mutableStateOf(initialColorIndex) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ویرایش دسته مخاطبان", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
+        title = { Text("ویرایش دسته", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -794,7 +817,7 @@ fun ContactEditorSheet(
             ) {
                 TextButton(onClick = onDismiss) { Text("انصراف") }
                 Text(
-                    text = if (existing == null) "مخاطب جدید" else "پروفایل مخاطب",
+                    text = if (existing == null) "فرد جدید" else "مشخصات",
                     style = MaterialTheme.typography.titleMedium
                 )
                 TextButton(
@@ -805,7 +828,7 @@ fun ContactEditorSheet(
                 }
             }
 
-            // پیش‌نمایش و انتخاب عکس پروفایل مخاطب
+            // پیش‌نمایش و انتخاب عکس مشخصات
             Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -835,7 +858,7 @@ fun ContactEditorSheet(
                 }
             }
 
-            // نمایش مانده حساب در پروفایل مخاطب (در صورت ثبت معامله)
+            // نمایش مانده حساب در مشخصات (در صورت ثبت معامله)
             if (balance != null && balance.dealCount > 0) {
                 val net = balance.netBalance
                 val bCol = when {
@@ -844,8 +867,8 @@ fun ContactEditorSheet(
                     else -> extra.mutedText
                 }
                 val bLbl = when {
-                    net > 0L -> "طلب از مخاطب: ${PersianDate.formatMoney(net)}"
-                    net < 0L -> "بدهی به مخاطب: ${PersianDate.formatMoney(-net)}"
+                    net > 0L -> "طلب از این فرد: ${PersianDate.formatMoney(net)}"
+                    net < 0L -> "بدهی به این فرد: ${PersianDate.formatMoney(-net)}"
                     else -> "حساب تسویه‌شده"
                 }
                 Surface(
@@ -866,8 +889,8 @@ fun ContactEditorSheet(
                 }
             }
 
-            // انتخاب دسته‌بندی مخاطب (پیش‌فرض + دسته‌های سفارشی کاربر + گزینه «کارمند» برای OKR)
-            Text("دسته‌بندی مخاطب", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
+            // انتخاب دسته (پیش‌فرض + دسته‌های سفارشی کاربر + گزینه «کارمند» برای OKR)
+            Text("دسته", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val overriddenKeys = customCategories.map { it.key }.toSet()
                 val builtIns = ir.sarvak.app.data.model.ContactCategory.entries.filter { it.key !in overriddenKeys }
@@ -923,7 +946,7 @@ fun ContactEditorSheet(
             if (showGalleryPermDialog) {
                 PermissionSettingsDialog(
                     title = "دسترسی به گالری",
-                    message = "برای انتخاب عکس مخاطب، اجازه دسترسی به گالری را از تنظیمات گوشی فعال کنید یا از پنجره انتخاب سیستم استفاده کنید.",
+                    message = "برای انتخاب عکس این فرد، اجازه دسترسی به گالری را از تنظیمات گوشی فعال کنید یا از پنجره انتخاب سیستم استفاده کنید.",
                     fallbackLabel = "انتخاب با پنجره سیستم",
                     onFallback = {
                         showGalleryPermDialog = false
@@ -995,7 +1018,7 @@ fun ContactEditorSheet(
                     onClick = onDelete,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text("حذف مخاطب و تمام یادداشت‌هایش", color = MaterialTheme.colorScheme.error)
+                    Text("حذف این فرد و همه یادداشت‌هایش", color = MaterialTheme.colorScheme.error)
                 }
             }
         }

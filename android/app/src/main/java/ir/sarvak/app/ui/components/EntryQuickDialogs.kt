@@ -1,7 +1,6 @@
 package ir.sarvak.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
@@ -35,7 +31,6 @@ import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
@@ -43,8 +38,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -52,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,7 +55,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -71,13 +62,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ir.sarvak.app.data.model.ContactBalance
-import ir.sarvak.app.data.model.OkrData
-import ir.sarvak.app.data.model.OkrKeyResult
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.PersianDate
 import java.util.Calendar
-import java.util.UUID
 
 /**
  * پنجره جمع‌وجور ثبت/ویرایش یادداشت همراه با ریماندر (اعلان)
@@ -333,166 +321,6 @@ fun FeedbackQuickDialog(
 }
 
 /**
- * پنجره جمع‌وجور ثبت و ویرایش OKR کارمندان (هدف کلیدی + نتایج کلیدی با اسلایدر پیشرفت)
- */
-@Composable
-fun OkrQuickDialog(
-    title: String = "OKR جدید کارمند",
-    initialObjective: String = "",
-    initialData: OkrData = OkrData(),
-    initialReminderAt: Long? = null,
-    onDismiss: () -> Unit,
-    onConfirm: (objective: String, okrData: OkrData, reminderAt: Long?) -> Unit
-) {
-    val extra = LocalSarvakColors.current
-    val okrColor = Color(0xFF5856D6)
-    val maxHeightDp = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
-
-    var objective by remember { mutableStateOf(initialObjective) }
-    var period by remember { mutableStateOf(initialData.period.ifBlank { "زمستان ۱۴۰۵" }) }
-    val keyResults = remember { mutableStateListOf<OkrKeyResult>().apply { addAll(initialData.keyResults) } }
-    var newKrTitle by remember { mutableStateOf("") }
-    var hasReminder by remember { mutableStateOf(initialReminderAt != null) }
-    var reminderMillis by remember { mutableStateOf(initialReminderAt ?: buildDueMillis(7, 10, 0)) }
-
-    val overall = if (keyResults.isEmpty()) 0 else keyResults.sumOf { it.progress } / keyResults.size
-
-    fun addKr() {
-        val cleaned = newKrTitle.trim()
-        if (cleaned.isNotEmpty()) {
-            keyResults.add(OkrKeyResult(id = UUID.randomUUID().toString(), title = cleaned, progress = 0))
-            newKrTitle = ""
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            color = extra.groupedBg,
-            shape = RoundedCornerShape(26.dp),
-            shadowElevation = 18.dp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = maxHeightDp)
-        ) {
-            Column(modifier = Modifier.padding(bottom = 14.dp)) {
-                CompactDialogHeader(
-                    title = title,
-                    accent = okrColor,
-                    enabled = objective.isNotBlank(),
-                    onDismiss = onDismiss,
-                    onSave = {
-                        onConfirm(
-                            objective.trim(),
-                            OkrData(period = period, keyResults = keyResults.toList()),
-                            if (hasReminder) reminderMillis else null
-                        )
-                    }
-                )
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // عنوان هدف + میانگین پیشرفت
-                    Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Rounded.TrackChanges, contentDescription = null, tint = okrColor, modifier = Modifier.size(18.dp))
-                                    Text("هدف کلیدی (Objective)", fontFamily = Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = okrColor)
-                                }
-                                Text(
-                                    "پیشرفت: ${PersianDate.toPersianDigits(overall.toString())}٪",
-                                    fontFamily = Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                    color = if (overall >= 80) extra.sms else okrColor
-                                )
-                            }
-                            BasicTextField(
-                                value = objective,
-                                onValueChange = { objective = it },
-                                maxLines = 2,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Vazirmatn, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface),
-                                cursorBrush = SolidColor(okrColor),
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(extra.searchBg).padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(listOf("پاییز ۱۴۰۵", "زمستان ۱۴۰۵", "بهار ۱۴۰۶", "تابستان ۱۴۰۶")) { p ->
-                                    val active = period == p
-                                    Box(
-                                        modifier = Modifier
-                                            .height(28.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (active) okrColor else extra.searchBg)
-                                            .iosPressScale { period = p }
-                                            .padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(p, fontFamily = Vazirmatn, fontSize = 11.5.sp, color = if (active) Color.White else extra.bodyText)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // نتایج کلیدی (Key Results) با اسلایدر درصد
-                    Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("نتایج کلیدی (${PersianDate.toPersianDigits(keyResults.size.toString())})", fontFamily = Vazirmatn, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                            keyResults.forEachIndexed { idx, kr ->
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(extra.searchBg.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(kr.title, fontFamily = Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                        Text("${PersianDate.toPersianDigits(kr.progress.toString())}٪", fontFamily = Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = okrColor)
-                                        Spacer(Modifier.width(6.dp))
-                                        Icon(Icons.Rounded.Close, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(16.dp).clickable { keyResults.removeAt(idx) })
-                                    }
-                                    Slider(
-                                        value = kr.progress.toFloat(),
-                                        onValueChange = { v -> keyResults[idx] = kr.copy(progress = v.toInt()) },
-                                        valueRange = 0f..100f,
-                                        colors = SliderDefaults.colors(thumbColor = okrColor, activeTrackColor = okrColor),
-                                        modifier = Modifier.height(26.dp)
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(extra.searchBg).padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (newKrTitle.isEmpty()) Text("نتیجه کلیدی جدید (مثلاً افزایش ۲۰٪ فروش)...", fontFamily = Vazirmatn, fontSize = 12.5.sp, color = extra.mutedText)
-                                    BasicTextField(
-                                        value = newKrTitle, onValueChange = { newKrTitle = it }, singleLine = true,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(onDone = { addKr() }),
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                        cursorBrush = SolidColor(okrColor),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.size(26.dp).clip(CircleShape).background(if (newKrTitle.isNotBlank()) okrColor else extra.mutedText.copy(alpha = 0.25f)).clickable(enabled = newKrTitle.isNotBlank()) { addKr() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    CompactReminderCard(
-                        enabled = hasReminder,
-                        millis = reminderMillis,
-                        accent = okrColor,
-                        onEnabledChange = { hasReminder = it },
-                        onMillisChange = { reminderMillis = it; hasReminder = true }
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * پنجره جمع‌وجور جزئیات مانده مالی مخاطب (بدهی / طلب)
  */
 @Composable
@@ -510,8 +338,8 @@ fun BalanceSummaryDialog(
         else -> extra.mutedText
     }
     val netLabel = when {
-        net > 0L -> "طلب از مخاطب"
-        net < 0L -> "بدهی به مخاطب"
+        net > 0L -> "طلب از این فرد"
+        net < 0L -> "بدهی به این فرد"
         else -> "حساب تسویه‌شده"
     }
 
@@ -604,7 +432,8 @@ private fun CompactDialogHeader(title: String, accent: Color, enabled: Boolean, 
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = Vazirmatn, color = extra.mutedText) }
-        Text(title, fontFamily = Vazirmatn, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(title, fontFamily = Vazirmatn, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
         Button(
             onClick = onSave,
             enabled = enabled,
@@ -627,7 +456,7 @@ private fun CompactSwitchRow(label: String, icon: androidx.compose.ui.graphics.v
 }
 
 @Composable
-private fun CompactReminderCard(
+internal fun CompactReminderCard(
     enabled: Boolean,
     millis: Long,
     accent: Color,

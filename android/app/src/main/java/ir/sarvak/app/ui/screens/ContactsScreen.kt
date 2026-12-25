@@ -4,6 +4,9 @@ import ir.sarvak.app.ui.components.HubSectionHeader
 import ir.sarvak.app.ui.components.HubTitle
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.HubQuietHeader
+import ir.sarvak.app.ui.components.HubRecentRow
+import ir.sarvak.app.ui.components.HubActionRow
 import ir.sarvak.app.ui.components.HubRow
 import ir.sarvak.app.ui.components.rowPressColor
 import ir.sarvak.app.ui.components.rememberSwipeGroup
@@ -122,7 +125,6 @@ import ir.sarvak.app.data.model.ContactCategory
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.CustomContactCategory
 import ir.sarvak.app.data.model.EntryEntity
-import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.EditCategoryDialog
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
@@ -147,38 +149,26 @@ private sealed class ContactSubPage {
 
     data object All : ContactSubPage() {
         override val id = "sys_all"
-        override val title = "همه مخاطبان"
-        override val subtitleSuffix = "مخاطب"
+        override val title = "همه آدم‌ها"
+        override val subtitleSuffix = "نفر"
     }
 
     data object Pinned : ContactSubPage() {
         override val id = "sys_pinned"
         override val title = "سنجاق‌شده‌ها"
-        override val subtitleSuffix = "مخاطب سنجاق‌شده"
-    }
-
-    data object OpenAction : ContactSubPage() {
-        override val id = "sys_action"
-        override val title = "اقدامات باز"
-        override val subtitleSuffix = "مخاطب دارای اقدام باز"
-    }
-
-    data object Deal : ContactSubPage() {
-        override val id = "sys_deal"
-        override val title = "معاملات"
-        override val subtitleSuffix = "مخاطب دارای معامله"
+        override val subtitleSuffix = "نفر"
     }
 
     data object Sms : ContactSubPage() {
         override val id = "sys_sms"
         override val title = "پیامک‌دار"
-        override val subtitleSuffix = "مخاطب دارای سابقه پیامک"
+        override val subtitleSuffix = "نفر"
     }
 
     data object Media : ContactSubPage() {
         override val id = "sys_media"
         override val title = "عکس و ویس"
-        override val subtitleSuffix = "مخاطب دارای تصویر یا صوت"
+        override val subtitleSuffix = "نفر"
     }
 
     data class Category(
@@ -187,9 +177,12 @@ private sealed class ContactSubPage {
         val isCustom: Boolean
     ) : ContactSubPage() {
         override val id = "cat_$key"
-        override val subtitleSuffix = "مخاطب"
+        override val subtitleSuffix = "نفر"
     }
 }
+
+/** پوشه‌هایی که حتی خالی هم دیده می‌شوند. */
+private val DEFAULT_FOLDERS = setOf("customer", "employee", "friend", "family")
 
 private data class FolderRowItem(
     val page: ContactSubPage.Category?,
@@ -202,7 +195,7 @@ private data class FolderRowItem(
 @Composable
 fun ContactsScreen(
     summaries: List<ContactSummary>,
-    stats: OverviewStats,
+    contactTouches: Map<String, Long> = emptyMap(),
     customCategories: List<CustomContactCategory>,
     onCreateCustomCategory: (String, Int) -> String,
     onRenameCustomCategory: (key: String, newLabel: String, newColorIdx: Int) -> Unit = { _, _, _ -> },
@@ -249,17 +242,20 @@ fun ContactsScreen(
         }
     }
 
-    val pinnedCount = remember(summaries) { summaries.count { it.contact.isPinned } }
+    val recents = remember(summaries, contactTouches) {
+        summaries.map { it to maxOf(it.lastEntry?.createdAt ?: 0L, contactTouches[it.contact.uuid] ?: 0L) }
+            .filter { it.second > 0L }.sortedByDescending { it.second }.take(8)
+    }
     val categoryCounts = remember(summaries) {
         summaries.filter { it.contact.category.isNotBlank() }
             .groupingBy { it.contact.category }
             .eachCount()
     }
 
-    // پوشه‌های دسته‌بندی مخاطبین (مطابق دقیق الگوی مینیمال iOS 26 Folders)
+    // پوشه‌های دستهین (مطابق دقیق الگوی مینیمال iOS 26 Folders)
     val folderItems = remember(summaries.size, categoryCounts, customCategories) {
         val list = mutableListOf<FolderRowItem>()
-        list.add(FolderRowItem(page = null, title = "همه مخاطبان", count = summaries.size, isCustom = false))
+        list.add(FolderRowItem(page = null, title = "همه آدم‌ها", count = summaries.size, isCustom = false))
 
         val customKeys = customCategories.map { it.key }.toSet()
         customCategories.forEach { cc ->
@@ -277,7 +273,7 @@ fun ContactsScreen(
 
         val builtInKeysToShow = ContactCategory.entries
             .filter { it.key.isNotEmpty() && it.key !in customKeys }
-            .filter { it.key == "employee" || it.key == "customer" || (categoryCounts[it.key] ?: 0) > 0 }
+            .filter { it.key in DEFAULT_FOLDERS || (categoryCounts[it.key] ?: 0) > 0 }
         builtInKeysToShow.forEach { cat ->
             val displayTitle = cat.label
             list.add(
@@ -327,8 +323,6 @@ fun ContactsScreen(
             val match = when (page) {
                 ContactSubPage.All -> true
                 ContactSubPage.Pinned -> s.contact.isPinned
-                ContactSubPage.OpenAction -> s.openActionsCount > 0
-                ContactSubPage.Deal -> s.dealsCount > 0
                 ContactSubPage.Sms -> s.smsCount > 0
                 ContactSubPage.Media -> s.mediaCount > 0
                 is ContactSubPage.Category -> s.contact.category == page.key
@@ -341,7 +335,7 @@ fun ContactsScreen(
     categoryToDelete?.let { key ->
         ConfirmDeleteDialog(
             title = "حذف دسته",
-            message = "دسته حذف می‌شود. مخاطبان آن حذف نمی‌شوند.",
+            message = "دسته حذف می‌شود. آدم‌های داخل آن حذف نمی‌شوند.",
             onConfirm = {
                 categoryToDelete = null
                 if ((activePage as? ContactSubPage.Category)?.key == key) activePage = null
@@ -361,7 +355,7 @@ fun ContactsScreen(
             if (currentPage == null) {
                 // ===============================================================
                 // صفحه اصلی فوق‌مینیمال مشابه Apple Notes iOS 26 (Folders View)
-                // تمرکز ۱۰۰٪ روی پوشه‌های دسته‌بندی مخاطبین
+                // تمرکز ۱۰۰٪ روی پوشه‌های دستهین
                 // ===============================================================
                 Column(modifier = Modifier.fillMaxSize().then(underPageDim()).background(extra.groupedBg)) {
                     // نوار شناور بالا: فقط دکمه‌های تمیز و شیشه‌ای مشابه مرجع
@@ -459,7 +453,7 @@ fun ContactsScreen(
                         ) {
                             // تیتر بزرگ و تمیز سروک
                             item(key = "large_title") {
-                                HubTitle("سروک", if (isCloudConnected) "متصل به فضای ابری" else "${PersianDate.toPersianDigits(summaries.size.toString())} مخاطب", Modifier.collapseTitle(hubListState))
+                                HubTitle("سروک", if (isCloudConnected) "متصل به فضای ابری" else "${PersianDate.toPersianDigits(summaries.size.toString())} نفر", Modifier.collapseTitle(hubListState))
                             }
 
                             if (hubQuery.isNotBlank()) {
@@ -474,7 +468,7 @@ fun ContactsScreen(
                                     )
                                 }
                                 if (hubSearchResults.isEmpty()) {
-                                    item(key = "search_empty") { ContactsEmptyCard("مخاطبی با این عبارت پیدا نشد.") }
+                                    item(key = "search_empty") { ContactsEmptyCard("کسی با این عبارت پیدا نشد.") }
                                 } else {
                                     items(
                                         count = hubSearchResults.size,
@@ -497,11 +491,19 @@ fun ContactsScreen(
                                 }
                             } else {
                                 // هدر بخش باز/بسته‌شونده «همه دسته‌ها» دقیقاً مشابه All Folders
+                                if (summaries.none { it.contact.tags != "نمونه" }) item(key = "first_person") {
+                                    HubCard {
+                                        HubActionRow(NotesGlyphs.People, "اولین نفر را اضافه کنید", "فقط اسمش کافی است", onAddContact)
+                                        HubDivider()
+                                        HubActionRow(Icons.Outlined.Contacts, "آوردن از مخاطبین گوشی", "همه را یک‌جا اضافه می‌کند", onImportPhoneContacts)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 item(key = "folders_hdr") {
                                     HubSectionHeader("همه دسته‌ها", foldersCollapsed) { foldersCollapsed = !foldersCollapsed }
                                 }
 
-                                // کارت گروه اول: پوشه‌های دسته‌بندی مخاطبین (یکدست سفید، بدون شلوغی!)
+                                // کارت گروه اول: پوشه‌های دستهین (یکدست سفید، بدون شلوغی!)
                                 item(key = "folders_card") {
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = !foldersCollapsed,
@@ -539,45 +541,20 @@ fun ContactsScreen(
                                     Spacer(Modifier.height(18.dp))
                                 }
 
-                                // کارت گروه دوم: فیلترهای هوشمند + ابزارهای اصلی (دقیقاً مشابه Pinned / Recently Deleted / Settings)
-                                item(key = "smart_card") {
-                                    HubCard {
-                                        HubRow(
-                                            icon = Icons.Outlined.PushPin,
-                                            label = "سنجاق‌شده‌ها",
-                                            count = pinnedCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Pinned }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.CheckCircle,
-                                            label = "اقدامات باز",
-                                            count = stats.openActionsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.OpenAction }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.Paid,
-                                            label = "معاملات",
-                                            count = stats.dealsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Deal }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.Sms,
-                                            label = "پیامک‌دار",
-                                            count = stats.smsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Sms }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.PermMedia,
-                                            label = "عکس و ویس",
-                                            count = stats.mediaCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Media }
+                                // دسترسی سریع به آخرین کسانی که با آن‌ها کاری ثبت، تماس یا پیامکی بوده
+                                if (recents.isNotEmpty()) {
+                                    item(key = "recent_hdr") { HubQuietHeader("آخرین ارتباط‌ها") }
+                                    items(recents.size, key = { "rc_${recents[it].first.contact.uuid}" }, contentType = { "contact_row" }) { idx ->
+                                        LazyGroupedContactRow(
+                                            recents[idx].first, customCategories, idx == 0, idx == recents.lastIndex,
+                                            onOpenContact, onTogglePinContact, onDeleteContact,
+                                            onLongClickContact = { peekContact = it },
+                                            swipeGroup = hubSwipe,
+                                            modifier = Modifier.animateItem(),
+                                            recentAt = recents[idx].second
                                         )
                                     }
-                                    Spacer(Modifier.height(18.dp))
+                                    item(key = "recent_gap") { Spacer(Modifier.height(18.dp)) }
                                 }
 
                                 // کارت گروه سوم: اقدامات سریع همگام‌سازی و ایمپورت
@@ -757,7 +734,7 @@ fun ContactsScreen(
                     ) {
                         if (pageFiltered.isEmpty()) {
                             item(key = "page_empty") {
-                                ContactsEmptyCard("مخاطبی در «${currentPage.title}» وجود ندارد.")
+                                ContactsEmptyCard("کسی در «${currentPage.title}» نیست.")
                             }
                         } else if (isGridView) {
                             val chunked = pageFiltered.chunked(2)
@@ -809,8 +786,16 @@ fun ContactsScreen(
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                ContactsMenuRow("مخاطب جدید", NotesGlyphs.People, monoInk) { showMoreMenu = false; onAddContact() }
+                ContactsMenuRow("فرد جدید", NotesGlyphs.People, monoInk) { showMoreMenu = false; onAddContact() }
                 ContactsMenuRow("دسته جدید", Icons.Outlined.Add, monoInk) { showMoreMenu = false; showNewCategoryDialog = true }
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                listOf(
+                    ContactSubPage.Pinned to Icons.Outlined.PushPin,
+                    ContactSubPage.Sms to Icons.Outlined.Sms,
+                    ContactSubPage.Media to Icons.Outlined.PermMedia
+                ).forEach { (page, icon) ->
+                    ContactsMenuRow(page.title, icon, monoInk) { showMoreMenu = false; pageQuery = ""; activePage = page }
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                 ContactsMenuRow(
                     if (isCloudConnected) "فضای ابری (متصل)" else "بکاپ / فضای ابری",
@@ -846,7 +831,7 @@ fun ContactsScreen(
                         )
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                    ContactsMenuRow("باز کردن صفحه مخاطب", NotesGlyphs.People, monoInk) {
+                    ContactsMenuRow("باز کردن", NotesGlyphs.People, monoInk) {
                         peekContact = null
                         onOpenContact(target.contact.uuid)
                     }
@@ -855,7 +840,7 @@ fun ContactsScreen(
                         moveContactTarget = target
                     }
                     ContactsMenuRow(
-                        if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب",
+                        if (target.contact.isPinned) "برداشتن سنجاق" else "سنجاق",
                         Icons.Outlined.PushPin,
                         monoInk
                     ) {
@@ -875,7 +860,7 @@ fun ContactsScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
-                        Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
+                        Text("حذف", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
                     }
                 }
             }
@@ -1085,7 +1070,8 @@ private fun LazyGroupedContactRow(
     onDeleteContact: (String) -> Unit,
     onLongClickContact: ((ContactSummary) -> Unit)? = null,
     swipeGroup: SwipeGroup,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recentAt: Long? = null
 ) {
     val extra = LocalSarvakColors.current
     val currentUuid by rememberUpdatedState(summary.contact.uuid)
@@ -1102,6 +1088,13 @@ private fun LazyGroupedContactRow(
         leading = SwipeAction(if (summary.contact.isPinned) "لغو سنجاق" else "سنجاق", Icons.Rounded.PushPin, extra.mediaOrange) { onTogglePin(currentUuid) },
         trailing = SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteContact(currentUuid) }
     ) {
+        if (recentAt != null) {
+            HubRecentRow(summary.contact.name, PersianDate.formatShortDate(recentAt), { onLongClickContact?.invoke(summary) }, { onOpenContact(currentUuid) }) {
+                ContactAvatar(name = summary.contact.name, colorIndex = summary.contact.avatarColor, size = 26.dp, photoUri = summary.contact.avatarUri)
+            }
+            if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 52.dp))
+            return@SwipeRow
+        }
         AppleContactListRow(
             summary = summary,
             customCategories = customCategories,

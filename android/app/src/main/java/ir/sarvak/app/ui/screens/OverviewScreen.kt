@@ -11,8 +11,11 @@ import ir.sarvak.app.ui.components.NotesBackButton
 import ir.sarvak.app.ui.components.HubTitle
 import ir.sarvak.app.ui.components.HubSectionHeader
 import ir.sarvak.app.ui.components.HubRow
+import ir.sarvak.app.ui.components.HubQuietHeader
+import ir.sarvak.app.ui.components.HubRecentRow
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.MeetingDays
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clipToBounds
@@ -21,6 +24,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Paid
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.slideOutVertically
@@ -95,6 +99,7 @@ import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.FollowFilter
 import ir.sarvak.app.util.FollowSection
 import ir.sarvak.app.util.FollowUps
+import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 
 private const val DONE_PAGE = "DONE"
@@ -120,7 +125,7 @@ fun OverviewScreen(
         transitionSpec = { notesPush(back = targetState == null) },
         label = "followNav"
     ) { current ->
-        if (current == null) FollowHub(items, Modifier.then(underPageDim())) { page = it }
+        if (current == null) FollowHub(items, underPageDim(), onOpen, { if (!it.entry.isDone) target = it }) { page = it }
         else FollowList(
             items = items,
             filter = if (current == DONE_PAGE) null else FollowFilter.valueOf(current),
@@ -142,17 +147,25 @@ fun OverviewScreen(
 
 private fun iconOf(filter: FollowFilter): ImageVector = when (filter) {
     FollowFilter.ALL -> NotesGlyphs.Folder
+    FollowFilter.MEETING -> Icons.Outlined.CalendarMonth
     FollowFilter.ACTION -> Icons.Outlined.CheckCircle
     FollowFilter.MONEY -> Icons.Outlined.Paid
     FollowFilter.OKR -> Icons.Outlined.TrackChanges
 }
 
 @Composable
-private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSelect: (String) -> Unit) {
+private fun FollowHub(
+    items: List<OverviewEntryItem>,
+    modifier: Modifier,
+    onOpen: (EntryEntity) -> Unit,
+    onOutcome: (OverviewEntryItem) -> Unit,
+    onSelect: (String) -> Unit
+) {
     val extra = LocalSarvakColors.current
     val now = System.currentTimeMillis()
     val due = remember(items) { FollowFilter.entries.associateWith { FollowUps.dueCount(items, it, now) } }
     val doneCount = remember(items) { FollowUps.done(items).size }
+    val recents = remember(items) { FollowUps.recent(items) }
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val state = rememberLazyListState()
     LazyColumn(
@@ -182,6 +195,27 @@ private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSele
         }
         item(key = "done") {
             HubCard { HubRow(Icons.Outlined.DoneAll, "انجام‌شده‌ها", doneCount) { onSelect(DONE_PAGE) } }
+            Spacer(Modifier.height(18.dp))
+        }
+        if (recents.isNotEmpty()) item(key = "recent") {
+            HubQuietHeader("آخرین اقدامات و OKRها")
+            HubCard {
+                recents.forEachIndexed { i, item ->
+                    val e = item.entry
+                    if (i > 0) HubDivider()
+                    HubRecentRow(followTitle(e), PersianDate.formatShortDate(e.updatedAt), onLongClick = { onOutcome(item) }, onClick = { onOpen(e) }, faded = e.isDone) {
+                        Icon(
+                            when {
+                                e.isDone -> Icons.Rounded.Check
+                                e.type == EntryType.OKR -> iconOf(FollowFilter.OKR)
+                                Meeting.isMeeting(e) -> iconOf(FollowFilter.MEETING)
+                                else -> iconOf(FollowFilter.ACTION)
+                            },
+                            contentDescription = if (e.isDone) "انجام‌شده" else null, tint = extra.mutedText, modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -200,10 +234,12 @@ private fun FollowList(
     val now = System.currentTimeMillis()
     val groups: List<Pair<String, List<OverviewEntryItem>>> = remember(items, filter) {
         if (filter == null) FollowUps.done(items).let { if (it.isEmpty()) emptyList() else listOf("" to it) }
+        else if (filter == FollowFilter.MEETING) Meeting.otherGroups(items, now)
         else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
     }
     val title = filter?.label ?: "انجام‌شده‌ها"
-    val subtitle = "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val subtitle = if (filter == FollowFilter.MEETING) Meeting.nextLabel(items, now) else "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val nearDays = remember(items, filter) { if (filter == FollowFilter.MEETING) Meeting.nearDays(items, now) else emptyList() }
     val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
     val state = rememberLazyListState()
     val swipeGroup = rememberSwipeGroup(state)
@@ -226,6 +262,10 @@ private fun FollowList(
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            if (filter == FollowFilter.MEETING) item(key = "days") {
+                MeetingDays(nearDays, now, onOpen, onOutcome = onCircle)
+                Spacer(Modifier.height(16.dp))
+            }
             groups.forEach { (label, rows) ->
                 if (label.isNotEmpty()) item(key = "h_$label") { Box(Modifier.animateItem()) { HubSectionHeader(label) } }
                 items(rows.size, key = { "f_${rows[it].entry.uuid}" }, contentType = { "follow" }) { i ->
@@ -233,11 +273,13 @@ private fun FollowList(
                 }
                 item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
             }
-            if (groups.isEmpty()) item(key = "empty") {
+            if (groups.isEmpty() && nearDays.all { it.items.isEmpty() }) item(key = "empty") {
                 Text(
-                    if (filter == null) "هنوز موردی انجام نشده است." else "چیزی برای پیگیری نیست.",
+                    if (filter == null) "هنوز موردی انجام نشده است."
+                    else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، صفحه‌ی آن فرد را باز کنید و + را بزنید."
+                    else "چیزی برای پیگیری نیست.",
                     color = extra.mutedText, fontSize = 16.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 72.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = if (filter == FollowFilter.MEETING) 24.dp else 72.dp, start = 16.dp, end = 16.dp)
                 )
             }
         }
@@ -254,7 +296,7 @@ private fun FollowList(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
-                Text(subtitle, fontSize = 14.sp, lineHeight = 19.sp, color = extra.mutedText)
+                Text(subtitle, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.mutedText)
             }
         }
         Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { NotesBackButton(onClick = onBack) }
@@ -321,7 +363,7 @@ private fun FollowRow(
                 )
                 val due = FollowUps.dueOf(e)
                 if (due != null) Text(
-                    "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
+                    if (Meeting.isMeeting(e)) Meeting.whenLabel(due) else "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
                     fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,
                     color = if (!e.isDone && due < now) extra.red else extra.mutedText
                 )
@@ -344,6 +386,7 @@ private fun FollowRow(
 
 private fun followTitle(e: EntryEntity): String =
     if (e.isLocked) "یادداشت قفل‌شده"
+    else if (Meeting.isMeeting(e)) e.content
     else e.title.ifBlank { e.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { e.type.label }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

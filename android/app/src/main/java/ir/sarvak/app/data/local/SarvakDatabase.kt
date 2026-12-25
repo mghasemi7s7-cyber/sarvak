@@ -339,7 +339,7 @@ class SarvakDatabase(context: Context) :
         }
         val cv = ContentValues().apply {
             put("uuid", contact.uuid)
-            put("name", contact.name.trim().ifEmpty { "مخاطب بدون نام" })
+            put("name", contact.name.trim().ifEmpty { "بدون نام" })
             put("phone", contact.phone.trim())
             put("phone_normalized", norm)
             put("company", contact.company.trim())

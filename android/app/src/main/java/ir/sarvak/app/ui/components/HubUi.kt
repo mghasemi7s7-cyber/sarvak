@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +57,32 @@ fun HubTitle(title: String, subtitle: String?, modifier: Modifier = Modifier) {
         if (subtitle != null) {
             Text(subtitle, fontSize = 16.sp, lineHeight = 21.sp, color = LocalSarvakColors.current.mutedText, modifier = Modifier.padding(top = 2.dp))
         }
+    }
+}
+
+/** تیتر آرام برای بخش «اخیر» که نباید با پوشه‌ها رقابت کند. */
+@Composable
+fun HubQuietHeader(title: String) {
+    Text(
+        title, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = LocalSarvakColors.current.mutedText,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+    )
+}
+
+/** ردیف «اخیر»: یک‌خطی، کوچک‌تر و کم‌رنگ‌تر از پوشه؛ متن درست زیر نام پوشه‌ها می‌نشیند. */
+@Composable
+fun HubRecentRow(label: String, date: String, onLongClick: () -> Unit, onClick: () -> Unit, faded: Boolean = false, leading: @Composable () -> Unit) {
+    val muted = LocalSarvakColors.current.mutedText
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).iosPressClickable(pressColor = rowPressColor(), onLongClick = onLongClick, onClick = onClick).padding(end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(52.dp).padding(end = 2.dp), contentAlignment = Alignment.Center) { leading() }
+        Text(
+            label, fontSize = 15.sp, lineHeight = 22.sp, color = if (faded) muted else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        Text(date, fontSize = 13.sp, color = muted, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -118,6 +146,23 @@ fun HubRow(
                 Spacer(Modifier.width(8.dp))
             }
             RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
+        }
+    }
+}
+
+/** ردیف شروع: چه کار و برای چه. فقط جایی که کاربر باید قدم بعدی را انتخاب کند. */
+@Composable
+fun HubActionRow(icon: ImageVector, label: String, hint: String, onClick: () -> Unit) {
+    val extra = LocalSarvakColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).iosPressClickable(pressColor = rowPressColor(), onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = extra.note, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 17.sp, lineHeight = 25.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(hint, fontSize = 13.5.sp, lineHeight = 20.sp, color = extra.mutedText)
         }
     }
 }

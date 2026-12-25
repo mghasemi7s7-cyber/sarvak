@@ -32,6 +32,22 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("onboarding_done", false)
         set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
 
+    /** آخرین تماس یا پیامکی که از داخل سروک شروع شده؛ فقط روی همین گوشی. */
+    var contactTouches: Map<String, Long>
+        get() = prefs.getString("contact_touches", "").orEmpty().split(';').mapNotNull { row ->
+            row.substringAfterLast('=', "").toLongOrNull()?.let { row.substringBeforeLast('=') to it }
+        }.toMap()
+        set(value) = prefs.edit().putString(
+            "contact_touches",
+            value.entries.sortedByDescending { it.value }.take(30).joinToString(";") { "${it.key}=${it.value}" }
+        ).apply()
+
+    /** پیام‌رسانی که برای هر نفر انتخاب شده؛ فقط روی همین گوشی. */
+    var chatChoices: Map<String, String>
+        get() = prefs.getString("chat_choices", "").orEmpty().split(';').filter { '=' in it }
+            .associate { it.substringBefore('=') to it.substringAfter('=') }
+        set(value) = prefs.edit().putString("chat_choices", value.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+
     // ---------- PHP Host Settings ----------
     var serverUrl: String
         get() = prefs.getString("server_url", "")?.trim().orEmpty().ifEmpty { DEFAULT_SERVER_URL }
@@ -103,6 +119,21 @@ class Preferences(context: Context) {
     var autoSync: Boolean
         get() = prefs.getBoolean("auto_sync", true)
         set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
+
+    /** اعلان باز کردن صفحه‌ی فرد بعد از تماس. */
+    var callNotice: Boolean
+        get() = prefs.getBoolean("call_notice", false)
+        set(value) = prefs.edit().putBoolean("call_notice", value).apply()
+
+    /** شناسه‌ی آخرین تماسی که برایش اعلان بررسی شد، تا یک تماس دو بار خبر ندهد. */
+    var lastCallId: Long
+        get() = prefs.getLong("last_call_id", -1L)
+        set(value) = prefs.edit().putLong("last_call_id", value).apply()
+
+    /** در زمان جلسه، اقدام یا هدف گوشی زنگ بزند؛ خاموش یعنی فقط اعلان. */
+    var ringOnTime: Boolean
+        get() = prefs.getBoolean("ring_on_time", true)
+        set(value) = prefs.edit().putBoolean("ring_on_time", value).apply()
 
     var themeMode: ThemeMode
         get() = ThemeMode.fromKey(prefs.getString("theme_mode", ThemeMode.SYSTEM.key))

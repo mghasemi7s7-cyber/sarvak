@@ -26,6 +26,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.util.CallNotice
+import androidx.compose.material.icons.rounded.Call
+import ir.sarvak.app.util.ReminderScheduler
+import ir.sarvak.app.SarvakApp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import ir.sarvak.app.util.UpdateChecker
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
@@ -443,7 +455,7 @@ fun SettingsScreen(
                 }
             }
         }
-        IosSettingsFootnote("یادداشت‌ها و مخاطبان شما بین دستگاه‌های متصل همگام می‌شوند.")
+        IosSettingsFootnote("یادداشت‌ها و آدم‌های شما بین دستگاه‌های متصل همگام می‌شوند.")
 
         Spacer(Modifier.height(18.dp))
 
@@ -519,13 +531,13 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
-        Text(
-            text = "سروک نسخه ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}",
-            fontFamily = Vazirmatn,
-            fontSize = 12.5.sp,
-            color = extra.mutedText,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
+        ReminderCard()
+
+        Spacer(Modifier.height(18.dp))
+        CallCard()
+
+        Spacer(Modifier.height(18.dp))
+        UpdateCard()
         Spacer(Modifier.height(104.dp))
     }
 
@@ -573,6 +585,128 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** زنگ سر وقت و امتحان کردنش؛ اگر اعلان گوشی بسته باشد همین‌جا معلوم می‌شود. */
+@Composable
+private fun ReminderCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { (context.applicationContext as SarvakApp).repository.prefs }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    fun allowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var ring by remember { mutableStateOf(prefs.ringOnTime) }
+    var enabled by remember { mutableStateOf(allowed()) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = allowed() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    IosSettingsCard {
+        IosSettingsSwitchRow(icon = Icons.Rounded.NotificationsActive, badgeColor = Color(0xFFFF3B30), label = "زنگ سر وقت", checked = ring, onCheckedChange = { ring = it; prefs.ringOnTime = it })
+        IosSettingsDivider()
+        if (enabled) IosSettingsRow(icon = Icons.Rounded.PlayArrow, badgeColor = Color(0xFF34C759), label = "امتحان یادآوری") {
+            ReminderScheduler.scheduleTest(context)
+            android.widget.Toast.makeText(context, "ده ثانیه‌ی دیگر خبر می‌دهد.", android.widget.Toast.LENGTH_LONG).show()
+        } else IosSettingsRow(icon = Icons.Rounded.NotificationsOff, badgeColor = Color(0xFF8E8E93), label = "روشن کردن اعلان", value = "بسته است") {
+            val direct = if (android.os.Build.VERSION.SDK_INT >= 26) android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+            runCatching { context.startActivity(direct) }
+        }
+    }
+    IosSettingsFootnote(
+        if (!enabled) "اعلان سروک در گوشی بسته است و هیچ یادآوری‌ای نمی‌رسد. بزنید و روشنش کنید."
+        else if (ring) "در زمان جلسه، اقدام یا هدف، گوشی تا ۴۵ ثانیه زنگ می‌زند. اگر گوشی بی‌صدا باشد زنگ نمی‌زند."
+        else "در زمان جلسه، اقدام یا هدف فقط یک اعلان می‌آید."
+    )
+}
+
+/** اعلان بعد از تماس؛ با روشن کردنش اجازه‌ها همان لحظه پرسیده می‌شوند. */
+@Composable
+private fun CallCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = remember { context.applicationContext as SarvakApp }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var on by remember { mutableStateOf(CallNotice.isOn(app)) }
+    var refused by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { on = CallNotice.isOn(app); if (on) refused = false }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        on = CallNotice.isOn(app)
+        refused = !on
+    }
+    IosSettingsCard {
+        IosSettingsSwitchRow(icon = Icons.Rounded.Call, badgeColor = Color(0xFF34C759), label = "اعلان بعد از تماس", checked = on, onCheckedChange = { want ->
+            app.repository.prefs.callNotice = want
+            on = CallNotice.isOn(app)
+            refused = false
+            if (want) {
+                val ask = CallNotice.PERMISSIONS.toList() + if (android.os.Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+                launcher.launch(ask.toTypedArray())
+            }
+        })
+        if (refused) {
+            IosSettingsDivider()
+            IosSettingsRow(icon = Icons.Rounded.Lock, badgeColor = Color(0xFF8E8E93), label = "دادن اجازه در تنظیمات گوشی") {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))) }
+            }
+        }
+    }
+    IosSettingsFootnote(
+        if (refused) "گوشی اجازه‌ی تلفن و فهرست تماس‌ها را نداد. ردیف بالا را بزنید و در بخش مجوزها هر دو را روشن کنید."
+        else "بعد از تماس با کسی که در سروک دارید، اعلانی می‌آید که صفحه‌ی او را باز می‌کند. شماره‌ها از گوشی بیرون نمی‌روند."
+    )
+}
+
+private enum class UpdateState { IDLE, CHECKING, LATEST, FAILED }
+
+/** یک ردیف: بزن تا بررسی کند؛ اگر نسخه‌ی تازه بود همان ردیف دکمه‌ی دانلود می‌شود. */
+@Composable
+private fun UpdateCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember { mutableStateOf(UpdateState.IDLE) }
+    var newVersion by remember { mutableStateOf<String?>(null) }
+    val fresh = newVersion
+    IosSettingsCard {
+        IosSettingsRow(
+            icon = Icons.Rounded.SystemUpdate,
+            badgeColor = if (fresh != null) Color(0xFF34C759) else Color(0xFF8E8E93),
+            label = if (fresh != null) "دانلود نسخه ${PersianDate.toPersianDigits(fresh)}" else "بررسی به‌روزرسانی",
+            value = when {
+                fresh != null -> null
+                state == UpdateState.CHECKING -> "در حال بررسی…"
+                state == UpdateState.LATEST -> "به‌روز است"
+                state == UpdateState.FAILED -> "دوباره بزنید"
+                else -> null
+            },
+            onClick = {
+                if (fresh != null) {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateChecker.downloadUrl(fresh))))
+                    }.onFailure { android.widget.Toast.makeText(context, "مرورگری برای دانلود پیدا نشد.", android.widget.Toast.LENGTH_SHORT).show() }
+                } else if (state != UpdateState.CHECKING) {
+                    state = UpdateState.CHECKING
+                    scope.launch {
+                        val latest = runCatching { withContext(Dispatchers.IO) { UpdateChecker.latestVersion() } }.getOrNull()
+                        if (latest != null && UpdateChecker.isNewer(latest, BuildConfig.VERSION_NAME)) newVersion = latest
+                        state = if (latest == null) UpdateState.FAILED else UpdateState.LATEST
+                    }
+                }
+            }
+        )
+    }
+    IosSettingsFootnote(
+        when {
+            fresh != null -> "بعد از دانلود، فایل را باز کنید و «نصب» را بزنید. اطلاعات شما سر جایش می‌ماند؛ برنامه را حذف نکنید."
+            state == UpdateState.FAILED -> "به صفحه‌ی انتشار سروک وصل نشدیم. اینترنت را بررسی کنید."
+            else -> "نسخه‌ی نصب‌شده: ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}"
+        }
+    )
 }
 
 @Composable
