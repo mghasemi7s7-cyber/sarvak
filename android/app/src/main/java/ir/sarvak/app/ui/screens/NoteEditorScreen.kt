@@ -1,5 +1,10 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.PickCard
+import ir.sarvak.app.ui.components.ColorDots
+import ir.sarvak.app.ui.components.CardPills
+import ir.sarvak.app.ui.components.CardQuestion
+import ir.sarvak.app.ui.components.GlassCard
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -1400,86 +1405,16 @@ fun NoteEditorScreen(
         }
     }
 
-    if (showFolderSheet) {
-        ModalBottomSheet(onDismissRequest = { showFolderSheet = false }) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("انتخاب پوشه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
-                folders.forEach { f ->
-                    val sel = folderUuid == f.uuid
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .iosPressClickable(baseColor = if (sel) accentYellow.copy(alpha = 0.14f) else Color.Transparent) {
-                                folderUuid = f.uuid
-                                showFolderSheet = false
-                                onSave(buildCurrentEntry())
-                            }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(NotesGlyphs.Folder, contentDescription = null, tint = accentYellow)
-                        Text(f.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-            }
-        }
+    if (showFolderSheet) PickCard("در کدام پوشه باشد؟", folders.map { it.name }, folders.indexOfFirst { it.uuid == folderUuid }, onDismiss = { showFolderSheet = false }) {
+        folderUuid = folders[it].uuid; showFolderSheet = false; onSave(buildCurrentEntry())
     }
-
-    if (showColorSheet) {
-        ModalBottomSheet(onDismissRequest = { showColorSheet = false }) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("رنگ پس‌زمینه یادداشت", style = MaterialTheme.typography.titleMedium)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    (0..5).forEach { idx ->
-                        val c = if (idx == 0) extra.editorBg else noteTintColor(idx)
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .border(
-                                    width = if (bgColor == idx) 2.5.dp else 1.dp,
-                                    color = if (bgColor == idx) accentYellow else extra.hairline,
-                                    shape = CircleShape
-                                )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    bgColor = idx
-                                    showColorSheet = false
-                                    onSave(buildCurrentEntry())
-                                }
-                        )
-                    }
-                }
-            }
-        }
+    if (showColorSheet) GlassCard(onLeave = { showColorSheet = false }) {
+        CardQuestion("رنگ پس‌زمینه")
+        ColorDots(List(6) { if (it == 0) extra.editorBg else noteTintColor(it) }, bgColor) { bgColor = it; showColorSheet = false; onSave(buildCurrentEntry()) }
     }
-
-    if (showTypeSheet) {
-        ModalBottomSheet(onDismissRequest = { showTypeSheet = false }) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("نوع ورودی", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryType.entries.forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t; showTypeSheet = false; onSave(buildCurrentEntry()) },
-                            label = { Text(t.label) }
-                        )
-                    }
-                }
-            }
-        }
+    if (showTypeSheet) GlassCard(onLeave = { showTypeSheet = false }) {
+        CardQuestion("این نوشته چیست؟")
+        CardPills(EntryType.entries.map { it.label }, EntryType.entries.indexOf(type)) { type = EntryType.entries[it]; showTypeSheet = false; onSave(buildCurrentEntry()) }
     }
 
     lightboxPath?.let { p -> ImageLightboxDialog(imagePath = p, onDismiss = { lightboxPath = null }) }

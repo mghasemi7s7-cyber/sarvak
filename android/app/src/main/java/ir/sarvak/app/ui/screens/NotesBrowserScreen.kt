@@ -1,5 +1,12 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.PickCard
+import ir.sarvak.app.ui.components.NameCard
+import ir.sarvak.app.ui.components.CardTools
+import ir.sarvak.app.ui.components.CardPills
+import ir.sarvak.app.ui.components.CardField
+import ir.sarvak.app.ui.components.CardQuestion
+import ir.sarvak.app.ui.components.GlassCard
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.PermMedia
@@ -1033,141 +1040,35 @@ fun NotesBrowserScreen(
         )
     }
 
-    // شیت انتقال به پوشه (برای Peek و Batch Select)
     moveTargetUuids?.let { uuids ->
-        ModalBottomSheet(onDismissRequest = { moveTargetUuids = null }) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("انتقال به پوشه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
-                folders.forEach { f ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .iosPressClickable {
-                                onMoveNotesToFolder(uuids, f.uuid)
-                                moveTargetUuids = null
-                                selectMode = false
-                                selectedUuids = emptySet()
-                            }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(NotesGlyphs.Folder, contentDescription = null, tint = yellow)
-                        Text(f.name, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
+        PickCard("به کدام پوشه برود؟", folders.map { it.name }, -1, onDismiss = { moveTargetUuids = null }) {
+            onMoveNotesToFolder(uuids, folders[it].uuid)
+            moveTargetUuids = null
+            selectMode = false
+            selectedUuids = emptySet()
         }
     }
 
-    if (showNewFolderDialog) {
-        var name by remember { mutableStateOf("") }
-        var colorIdx by remember { mutableStateOf(0) }
-        AlertDialog(
-            onDismissRequest = { showNewFolderDialog = false },
-            title = { Text("پوشه جدید") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام پوشه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AvatarPalette.take(6).forEachIndexed { idx, col ->
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
-                                    .clickable { colorIdx = idx }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { if (name.isNotBlank()) { onCreateFolder(name.trim(), colorIdx); showNewFolderDialog = false } }) { Text("ایجاد") }
-            },
-            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("انصراف") } }
-        )
+    val folderColors = listOf(yellow) + AvatarPalette.drop(1).take(5)
+    if (showNewFolderDialog) NameCard("پوشه‌ی جدید", "نام پوشه", colors = folderColors, onDismiss = { showNewFolderDialog = false }) { name, color ->
+        onCreateFolder(name, color); showNewFolderDialog = false
     }
-
     renamingFolder?.let { f ->
-        var newName by remember(f.uuid) { mutableStateOf(f.name) }
-        var newColor by remember(f.uuid) { mutableStateOf(f.colorIndex) }
-        AlertDialog(
-            onDismissRequest = { renamingFolder = null },
-            title = { Text("ویرایش پوشه") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("نام پوشه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("رنگ پوشه", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AvatarPalette.take(6).forEachIndexed { index, color ->
-                            Box(Modifier.size(30.dp).clip(CircleShape)
-                                .background(if (index == 0) yellow else color)
-                                .iosPressScale { newColor = index }, contentAlignment = Alignment.Center) {
-                                if (index == newColor) Icon(Icons.Rounded.Check, "رنگ انتخاب‌شده", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { if (newName.isNotBlank()) { onEditFolder(f.uuid, newName.trim(), newColor); renamingFolder = null } }) { Text("ذخیره") }
-            },
-            dismissButton = { TextButton(onClick = { renamingFolder = null }) { Text("انصراف") } }
-        )
+        NameCard("ویرایش پوشه", "نام پوشه", f.name, folderColors, f.colorIndex, onDismiss = { renamingFolder = null }) { name, color ->
+            onEditFolder(f.uuid, name, color); renamingFolder = null
+        }
     }
 
     if (showBatchTagDialog) {
         var newTag by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showBatchTagDialog = false },
-            title = { Text("افزودن برچسب (#)", fontFamily = Vazirmatn, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newTag,
-                        onValueChange = { newTag = it },
-                        label = { Text("نام برچسب (مثلاً مهم، پروژه)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (allTags.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(allTags.take(10)) { t ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(extra.searchBg)
-                                        .iosPressClickable { newTag = t }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text("#$t", fontFamily = Vazirmatn, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = newTag.trim().removePrefix("#").isNotBlank(),
-                    onClick = {
-                        val clean = newTag.trim().removePrefix("#").trim()
-                        if (clean.isNotEmpty()) {
-                            onBatchTag(selectedUuids, clean)
-                            showBatchTagDialog = false
-                            selectMode = false
-                            selectedUuids = emptySet()
-                        }
-                    }
-                ) { Text("افزودن", fontFamily = Vazirmatn) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBatchTagDialog = false }) { Text("انصراف", fontFamily = Vazirmatn) }
-            }
-        )
+        val clean = newTag.trim().removePrefix("#").trim()
+        fun add(tag: String) { onBatchTag(selectedUuids, tag); showBatchTagDialog = false; selectMode = false; selectedUuids = emptySet() }
+        GlassCard(onLeave = { showBatchTagDialog = false }) {
+            CardQuestion("کدام برچسب؟")
+            CardField(newTag, "نام برچسب", "نام برچسب", big = true, autofocus = true, onDone = { if (clean.isNotEmpty()) add(clean) }) { newTag = it }
+            if (allTags.isNotEmpty()) CardPills(allTags.take(10).map { "#$it" }, -1) { add(allTags[it]) }
+            CardTools(enabled = clean.isNotEmpty(), onDone = { add(clean) }) { }
+        }
     }
 }
 

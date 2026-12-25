@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.OutcomeCard
 import ir.sarvak.app.ui.components.rowPressColor
 import ir.sarvak.app.ui.components.rememberSwipeGroup
 import ir.sarvak.app.ui.components.collapseTitle
@@ -17,6 +18,8 @@ import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.MeetingDays
 import ir.sarvak.app.ui.components.MoneyPanel
+import ir.sarvak.app.ui.components.MoneyUi
+import ir.sarvak.app.ui.components.SumRow
 import ir.sarvak.app.ui.components.ActionColumns
 import ir.sarvak.app.ui.components.ActionForm
 import ir.sarvak.app.util.ActionLane
@@ -149,8 +152,8 @@ fun OverviewScreen(
     }
 
     target?.let { item ->
-        OutcomeSheet(
-            item = item,
+        OutcomeCard(
+            title = followTitle(item.entry), isDeal = item.entry.type == EntryType.DEAL,
             onDismiss = { target = null },
             onOutcome = { done, at, result -> target = null; onOutcome(item.entry, done, at, result) }
         )
@@ -249,6 +252,8 @@ private fun FollowList(
     val groups: List<Pair<String, List<OverviewEntryItem>>> = remember(items, filter) {
         if (filter == null) FollowUps.done(items).let { if (it.isEmpty()) emptyList() else listOf("" to it) }
         else if (filter == FollowFilter.MEETING) Meeting.otherGroups(items, now)
+        // در مالی یک فهرست پیوسته، عقب‌افتاده‌ها بالا
+        else if (filter == FollowFilter.MONEY) FollowUps.open(items, filter, now).values.flatten().let { if (it.isEmpty()) emptyList() else listOf("" to it) }
         else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
     }
     val title = filter?.label ?: "انجام‌شده‌ها"
@@ -269,15 +274,14 @@ private fun FollowList(
 
     Box(Modifier.fillMaxSize().background(extra.groupedBg)) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)) {
-            item(key = "title") { HubTitle(title, subtitle) }
+            item(key = "title") { HubTitle(title, subtitle, Modifier.collapseTitle(state)) }
             if (filter == FollowFilter.MONEY) item(key = "ledger") { Column { MoneyPanel(now) } }
-            if (filter == FollowFilter.MONEY) item(key = "money") {
+            if (filter == FollowFilter.MONEY && groups.isNotEmpty()) item(key = "money") {
                 HubSectionHeader("طلب و بدهی آدم‌ها")
                 HubCard {
-                    Row(Modifier.padding(vertical = 14.dp)) {
-                        MoneyCell("طلب شما", money.paidTotal, extra.deal, Modifier.weight(1f))
-                        MoneyCell("بدهی شما", money.receivedTotal, extra.red, Modifier.weight(1f))
-                    }
+                    SumRow(NotesGlyphs.People, "طلب شما", money.paidTotal)
+                    HubDivider()
+                    SumRow(NotesGlyphs.People, "بدهی شما", money.receivedTotal)
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -325,19 +329,16 @@ private fun FollowList(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             NotesBackButton(onClick = onBack)
-            if (filter == FollowFilter.MEETING || filter == FollowFilter.ACTION) LiquidGlassSurface(shape = CircleShape, elevation = 5.dp, modifier = Modifier.size(45.dp).iosPressScale(pressedScale = 0.92f) { if (filter == FollowFilter.MEETING) onAddMeeting(null) else onEditAction(ActionForm(null, ActionLane.MINE)) }) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = if (filter == FollowFilter.MEETING) "جلسه‌ی تازه" else "اقدام تازه", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
+            if (filter == FollowFilter.MEETING || filter == FollowFilter.ACTION || filter == FollowFilter.MONEY) LiquidGlassSurface(shape = CircleShape, elevation = 5.dp, modifier = Modifier.size(45.dp).iosPressScale(pressedScale = 0.92f) {
+                when (filter) {
+                    FollowFilter.MEETING -> onAddMeeting(null)
+                    FollowFilter.MONEY -> MoneyUi.add(false)
+                    else -> onEditAction(ActionForm(null, ActionLane.MINE))
+                }
+            }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = if (filter == FollowFilter.MEETING) "جلسه‌ی تازه" else if (filter == FollowFilter.MONEY) "هزینه یا درآمد تازه" else "اقدام تازه", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
             }
         }
-    }
-}
-
-@Composable
-private fun MoneyCell(label: String, value: Long, color: Color, modifier: Modifier) {
-    val extra = LocalSarvakColors.current
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(PersianDate.formatMoney(value).ifBlank { "۰ تومان" }, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(label, fontSize = 13.sp, color = extra.mutedText)
     }
 }
 
@@ -386,8 +387,11 @@ private fun FollowRow(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                // طلب و بدهی با نام فرد شناخته می‌شود؛ مبلغ در خط زیرش است
+                val byName = e.type == EntryType.DEAL && !e.isLocked && item.contactName.isNotBlank()
+                val about = if (byName) e.content.substringAfter('\n', "").replace('\n', ' ').trim() else ""
                 Text(
-                    followTitle(e), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    if (byName) item.contactName else followTitle(e), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface
                 )
                 val due = FollowUps.dueOf(e)
@@ -401,9 +405,9 @@ private fun FollowRow(
                     "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}"
                 } else null
                 if (item.contactName.isNotBlank() || amount != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(NotesGlyphs.People, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
+                    if (!byName) Icon(NotesGlyphs.People, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
                     Text(
-                        listOfNotNull(item.contactName.ifBlank { null }, amount).joinToString(" · "),
+                        listOfNotNull(item.contactName.takeIf { it.isNotBlank() && !byName }, amount, about.ifEmpty { null }).joinToString(" · "),
                         fontSize = 15.sp, lineHeight = 20.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -417,35 +421,3 @@ private fun followTitle(e: EntryEntity): String =
     if (e.isLocked) "یادداشت قفل‌شده"
     else if (Meeting.isMeeting(e)) e.content
     else e.title.ifBlank { e.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { e.type.label }
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun OutcomeSheet(item: OverviewEntryItem, onDismiss: () -> Unit, onOutcome: (done: Boolean, remindAt: Long?, result: String) -> Unit) {
-    val extra = LocalSarvakColors.current
-    var result by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = extra.cardBg, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(followTitle(item.entry), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            OutlinedTextField(
-                value = result, onValueChange = { result = it }, label = { Text("نتیجه (اختیاری)") },
-                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = { onOutcome(true, null, result) },
-                colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)),
-                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) { Text(if (item.entry.type == EntryType.DEAL) "تسویه شد" else "انجام شد", fontSize = 17.sp) }
-            Text("دوباره یادآوری کن", color = extra.mutedText, fontSize = 14.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FollowUps.snoozeOptions(System.currentTimeMillis()).forEach { (label, at) ->
-                    Surface(color = extra.groupedBg, shape = RoundedCornerShape(999.dp), modifier = Modifier.clickable { onOutcome(false, at, result) }) {
-                        Text(label, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-                    }
-                }
-            }
-        }
-    }
-}

@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.util.ActionSubtaskCodec
+import ir.sarvak.app.ui.components.GlassHost
+import androidx.compose.runtime.key
 import ir.sarvak.app.ui.components.SyncProgressOverlay
 import ir.sarvak.app.ui.screens.OnboardingStep
 import ir.sarvak.app.ui.screens.OnboardingScreen
@@ -139,10 +142,10 @@ import ir.sarvak.app.ui.components.onAccent
 import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.ui.components.MeetingDraft
-import ir.sarvak.app.ui.components.MeetingSheet
+import ir.sarvak.app.ui.components.MeetingCard
 import ir.sarvak.app.ui.components.ActionForm
 import ir.sarvak.app.ui.components.ActionPlan
-import ir.sarvak.app.ui.components.ActionSheet
+import ir.sarvak.app.ui.components.ActionCard
 import ir.sarvak.app.ui.components.MoneyHost
 import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.FollowUps
@@ -748,23 +751,31 @@ fun SarvakMain(
         }
     }
 
+    fun applyPlan(existing: EntryEntity?, plan: ActionPlan): EntryEntity {
+        val base = existing ?: EntryEntity(contactUuid = NoteScope.STANDALONE, type = EntryType.ACTION, content = "")
+        // تا موعد عوض نشده، زمان یادآوری قبلی همان می‌ماند
+        val moved = existing == null || plan.due != FollowUps.dueOf(existing)
+        // فردی که در فهرست نیست هم نباید از اقدامش جدا شود
+        val keepWho = existing != null && summaries.none { it.contact.uuid == existing.contactUuid }
+        return base.copy(
+            contactUuid = plan.contact?.uuid ?: if (keepWho) base.contactUuid else NoteScope.STANDALONE,
+            content = plan.text, tagsCsv = ActionLanes.put(base.tagsCsv, plan.lane),
+            dueAt = if (moved) plan.due else base.dueAt, reminderAt = if (moved) plan.due else base.reminderAt,
+            priority = plan.priority, repeatRule = plan.repeat, subtasksJson = ActionSubtaskCodec.encode(plan.steps)
+        )
+    }
+
     fun saveAction(existing: EntryEntity?, plan: ActionPlan) {
         if (plan.due != null) ensureNotificationPermission()
         scope.launch {
-            val base = existing ?: EntryEntity(contactUuid = NoteScope.STANDALONE, type = EntryType.ACTION, content = "")
-            // تا موعد عوض نشده، زمان یادآوری قبلی همان می‌ماند
-            val moved = existing == null || plan.due != FollowUps.dueOf(existing)
-            // فردی که در فهرست نیست هم نباید از اقدامش جدا شود
-            val keepWho = existing != null && summaries.none { it.contact.uuid == existing.contactUuid }
+            val who = plan.contact?.takeIf { plan.sms }
+            val planned = applyPlan(existing, plan)
             val saved = repository.saveFullEntry(
-                base.copy(
-                    contactUuid = plan.contact?.uuid ?: if (keepWho) base.contactUuid else NoteScope.STANDALONE,
-                    content = plan.text, tagsCsv = ActionLanes.put(base.tagsCsv, plan.lane),
-                    dueAt = if (moved) plan.due else base.dueAt, reminderAt = if (moved) plan.due else base.reminderAt
-                )
+                if (who == null) planned else planned.copy(sentViaSms = true, smsStatus = SmsStatus.OPENED, smsSentAt = System.currentTimeMillis(), smsPhone = who.phone)
             )
             syncReminder(saved)
             reloadAll()
+            if (who != null) openSms(who, saved.uuid, saved.content)
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
         }
     }
@@ -1519,6 +1530,7 @@ fun SarvakMain(
                         keyboard?.hide()
                         openNoteEditor(noteEntry)
                     },
+                    onSaveAction = { existing, plan -> saveAction(existing, plan) },
                     onAddEntry = { type, content, amount, dueAt, reminderAt, priority, repeatRule, subtasksJson, sendSms ->
                         if (reminderAt != null) ensureNotificationPermission()
                         scope.launch {
@@ -1694,12 +1706,8 @@ fun SarvakMain(
     }
 
     if (showContactSheet) {
-        val editingBalance = if (editingContact != null && editingContact?.uuid == activeContactUuid) {
-            remember(timelineEntries) { BalanceCalculator.compute(timelineEntries) }
-        } else null
         ContactEditorSheet(
             existing = editingContact,
-            balance = editingBalance,
             customCategories = customCategories,
             onCreateCustomCategory = { label, colorIdx ->
                 val key = "custom_${System.currentTimeMillis()}"
@@ -1803,32 +1811,37 @@ fun SarvakMain(
 
     actionForm?.let { form ->
         val e = form.item?.entry
-        ActionSheet(
-            form = form,
-            people = summaries.map { it.contact },
-            onDismiss = { actionForm = null },
-            onOpenPerson = e?.takeIf { !form.item.contactName.isBlank() }?.let { { actionForm = null; openFollowItem(it) } },
-            onDone = e?.takeIf { !it.isDone }?.let { { actionForm = null; recordOutcome(it, true, null, "") } },
-            onDelete = e?.let { { actionForm = null; deleteEntriesWithUndo(listOf(it.uuid)) } },
-            onConfirm = { plan -> actionForm = null; saveAction(e, plan) }
-        )
+        key(form) {
+            ActionCard(
+                form = form,
+                people = summaries.map { it.contact },
+                onClose = { plan -> actionForm = null; if (plan != null) saveAction(e, plan) },
+                onOpenPerson = e?.takeIf { form.item.contactName.isNotBlank() }?.let { old -> { plan -> actionForm = null; if (plan != null) saveAction(old, plan); openFollowItem(old) } },
+                onDone = e?.takeIf { !it.isDone }?.let { old -> { plan -> actionForm = null; recordOutcome(plan?.let { applyPlan(old, it) } ?: old, true, null, "") } },
+                onDelete = e?.let { { actionForm = null; deleteEntriesWithUndo(listOf(it.uuid)) } }
+            )
+        }
     }
 
     MoneyHost { message, back -> undo = message to back }
 
     meetingForm?.let { form ->
         val now = remember(form) { System.currentTimeMillis() }
-        MeetingSheet(
+        MeetingCard(
+            isNew = form.entry == null,
             initialAt = form.entry?.dueAt ?: form.dayStart?.let { Meeting.timeOn(it, now) },
             initialTopic = form.entry?.let { Meeting.topic(it) }.orEmpty(),
             initialRemind = form.entry == null || form.entry.reminderAt != null,
             canSms = false,
             people = summaries.map { it.contact },
+            initialContact = form.entry?.let { e -> summaries.firstOrNull { it.contact.uuid == e.contactUuid }?.contact },
             onDelete = form.entry?.let { e -> { meetingForm = null; deleteEntriesWithUndo(listOf(e.uuid)) } },
             onDismiss = { meetingForm = null },
             onConfirm = { draft -> meetingForm = null; saveMeeting(form.entry, draft) }
         )
     }
+
+    GlassHost()
 
     undo?.let { current ->
         LaunchedEffect(current) {

@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.rounded.MoreHoriz
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -479,95 +481,19 @@ fun resolveCategoryColor(key: String?, custom: List<ir.sarvak.app.data.model.Cus
 }
 
 @Composable
-fun NewCategoryDialog(
-    onDismiss: () -> Unit,
-    onCreate: (label: String, colorIndex: Int) -> Unit
-) {
-    var label by remember { mutableStateOf("") }
-    var colorIdx by remember { mutableStateOf(0) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("دسته جدید", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("نام دسته (مثلاً کارکنان، مشتریان ویژه)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AvatarPalette.take(7).forEachIndexed { idx, col ->
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
-                                .then(if (colorIdx == idx) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { colorIdx = idx }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { if (label.isNotBlank()) onCreate(label.trim(), colorIdx) }, enabled = label.isNotBlank()) {
-                Text("ایجاد", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn) }
-        }
-    )
+fun NewCategoryDialog(onDismiss: () -> Unit, onCreate: (label: String, colorIndex: Int) -> Unit) {
+    NameCard("دسته‌ی جدید", "نام دسته", colors = AvatarPalette.take(7), onDismiss = onDismiss, onSave = onCreate)
 }
 
 @Composable
-fun EditCategoryDialog(
-    initialLabel: String,
-    initialColorIndex: Int,
-    onDismiss: () -> Unit,
-    onSave: (label: String, colorIndex: Int) -> Unit
-) {
-    var label by remember(initialLabel) { mutableStateOf(initialLabel) }
-    var colorIdx by remember(initialColorIndex) { mutableStateOf(initialColorIndex) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ویرایش دسته", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("نام دسته") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AvatarPalette.take(7).forEachIndexed { idx, col ->
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
-                                .then(if (colorIdx == idx) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { colorIdx = idx }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { if (label.isNotBlank()) onSave(label.trim(), colorIdx) }, enabled = label.isNotBlank()) {
-                Text("ذخیره", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn) }
-        }
-    )
+fun EditCategoryDialog(initialLabel: String, initialColorIndex: Int, onDismiss: () -> Unit, onSave: (label: String, colorIndex: Int) -> Unit) {
+    NameCard("ویرایش دسته", "نام دسته", initialLabel, AvatarPalette.take(7), initialColorIndex, onDismiss, onSave)
+}
+
+private fun categoryOptions(custom: List<ir.sarvak.app.data.model.CustomContactCategory>): List<Pair<String, String>> {
+    val own = custom.map { it.key }.toSet()
+    return listOf("" to "بدون دسته") + custom.map { it.key to it.label } +
+        ir.sarvak.app.data.model.ContactCategory.entries.filter { it.key.isNotEmpty() && it.key !in own }.map { it.key to it.label }
 }
 
 @Composable
@@ -579,78 +505,8 @@ fun QuickCategoryPickerDialog(
     onSelect: (categoryKey: String) -> Unit,
     onCreateNew: () -> Unit
 ) {
-    val extra = LocalSarvakColors.current
-    val yellow = extra.note
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        SarvakMenuSurface(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
-                Text(
-                    text = "انتقال «$contactName» به دسته",
-                    fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                    fontSize = 17.sp, lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(bottom = 4.dp))
-                val items = buildList {
-                    add("" to "بدون دسته")
-                    val overriddenKeys = customCategories.map { it.key }.toSet()
-                    customCategories.forEach { add(it.key to it.label) }
-                    ir.sarvak.app.data.model.ContactCategory.entries
-                        .filter { it.key.isNotEmpty() && it.key !in overriddenKeys }
-                        .forEach { add(it.key to it.label) }
-                }
-                items.forEachIndexed { idx, (key, label) ->
-                    val selected = currentCategory == key
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .iosPressClickable { onSelect(key) }
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = label,
-                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                            fontSize = 15.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (selected) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = yellow, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                    if (idx < items.lastIndex) {
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                    }
-                }
-                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(top = 4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .iosPressClickable { onCreateNew() }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = yellow, modifier = Modifier.size(19.dp))
-                    Text(
-                        text = "ساخت دسته جدید",
-                        fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = yellow
-                    )
-                }
-            }
-        }
-    }
+    val options = categoryOptions(customCategories)
+    PickCard("انتقال «$contactName» به دسته", options.map { it.second }, options.indexOfFirst { it.first == currentCategory }, "+ دسته‌ی جدید", onCreateNew, onDismiss) { onSelect(options[it].first) }
 }
 
 fun galleryReadPermission(): String =
@@ -731,7 +587,6 @@ fun PermissionSettingsDialog(
 @Composable
 fun ContactEditorSheet(
     existing: ContactEntity?,
-    balance: ir.sarvak.app.data.model.ContactBalance? = null,
     customCategories: List<ir.sarvak.app.data.model.CustomContactCategory> = emptyList(),
     onCreateCustomCategory: ((String, Int) -> String)? = null,
     onDismiss: () -> Unit,
@@ -740,7 +595,6 @@ fun ContactEditorSheet(
 ) {
     val context = LocalContext.current
     val extra = LocalSarvakColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var company by remember { mutableStateOf(existing?.company ?: "") }
@@ -800,232 +654,63 @@ fun ContactEditorSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onDismiss) { Text("انصراف") }
-                Text(
-                    text = if (existing == null) "فرد جدید" else "مشخصات",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                TextButton(
-                    onClick = { onSave(name.trim(), phone.trim(), company.trim(), category, tags.trim(), summary.trim(), avatarUri) },
-                    enabled = name.trim().isNotEmpty()
-                ) {
-                    Text("ذخیره", fontWeight = FontWeight.Bold)
+    if (showGalleryPermDialog) {
+        PermissionSettingsDialog(
+            title = "دسترسی به گالری",
+            message = "برای انتخاب عکس این فرد، اجازه دسترسی به گالری را از تنظیمات گوشی فعال کنید یا از پنجره انتخاب سیستم استفاده کنید.",
+            fallbackLabel = "انتخاب با پنجره سیستم",
+            onFallback = { showGalleryPermDialog = false; launchAvatarPickerSafe() },
+            onOpenSettings = { showGalleryPermDialog = false; openAppSettings(context) },
+            onDismiss = { showGalleryPermDialog = false }
+        )
+    }
+
+    val keyboard = LocalSoftwareKeyboardController.current
+    var step by remember { mutableStateOf(0) }
+    fun now() = listOf(name.trim(), phone.trim(), company.trim(), category, tags.trim(), summary.trim(), avatarUri)
+    val start = remember { now() }
+    fun go(next: Int) { keyboard?.hide(); step = next }
+    fun leave() { if (name.isBlank() || now() == start) onDismiss() else onSave(name.trim(), phone.trim(), company.trim(), category, tags.trim(), summary.trim(), avatarUri) }
+
+    // نام و شماره کافی است؛ دسته و بقیه‌ی مشخصات یک لمس دورترند
+    GlassCard(onLeave = { if (step == 0) leave() else step = 0 }) {
+        when (step) {
+            0 -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.clip(CircleShape).clickable(onClickLabel = "انتخاب عکس") { requestAvatarGallery() }) {
+                        ContactAvatar(name = name.ifBlank { "م" }, colorIndex = existing?.avatarColor ?: abs(name.hashCode()), size = 58.dp, photoUri = avatarUri)
+                    }
+                    CardField(name, "نام", "نام", Modifier.weight(1f), big = true, autofocus = existing == null) { name = it }
+                }
+                CardField(phone, "شماره‌ی تلفن", "شماره‌ی تلفن", keyboard = KeyboardType.Phone) { phone = it }
+                CardTools(enabled = name.isNotBlank(), onDone = { leave() }) {
+                    CardTool(NotesGlyphs.Folder, "دسته", resolveCategoryLabel(category, customCategories).takeIf { category.isNotBlank() }) { go(1) }
+                    CardTool(Icons.Rounded.MoreHoriz, "بیشتر", on = company.isNotBlank() || tags.isNotBlank() || summary.isNotBlank()) { go(2) }
                 }
             }
-
-            // پیش‌نمایش و انتخاب عکس مشخصات
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier.iosPressScale(pressedScale = 0.94f) {
-                        requestAvatarGallery()
-                    }
-                ) {
-                    ContactAvatar(
-                        name = name.ifBlank { "م" },
-                        colorIndex = existing?.avatarColor ?: abs(name.hashCode()),
-                        size = 82.dp,
-                        photoUri = avatarUri
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(onClick = { requestAvatarGallery() }) {
-                        Text(if (avatarUri.isNullOrBlank()) "افزودن عکس" else "تغییر عکس", color = extra.action)
-                    }
-                    if (!avatarUri.isNullOrBlank()) {
-                        TextButton(onClick = { avatarUri = null }) {
-                            Text("حذف عکس", color = extra.red)
-                        }
-                    }
+            1 -> {
+                val options = categoryOptions(customCategories)
+                CardQuestion("کدام دسته؟")
+                CardPills(options.map { it.second } + if (onCreateCustomCategory != null) listOf("+ دسته‌ی جدید") else emptyList(), options.indexOfFirst { it.first == category }) {
+                    if (it < options.size) { category = options[it].first; step = 0 } else showNewCatDialog = true
                 }
             }
-
-            // نمایش مانده حساب در مشخصات (در صورت ثبت معامله)
-            if (balance != null && balance.dealCount > 0) {
-                val net = balance.netBalance
-                val bCol = when {
-                    net > 0L -> extra.sms
-                    net < 0L -> extra.red
-                    else -> extra.mutedText
+            else -> {
+                CardField(company, "شرکت یا سمت", "شرکت یا سمت") { company = it }
+                CardField(tags, "برچسب‌ها، با ویرگول", "برچسب‌ها") { tags = it }
+                CardField(summary, "یادداشت کوتاه", "یادداشت کوتاه", maxLines = 4) { summary = it }
+                if (!avatarUri.isNullOrBlank() || (existing != null && onDelete != null)) Column {
+                    if (!avatarUri.isNullOrBlank()) CardLink("برداشتن عکس") { avatarUri = null; step = 0 }
+                    if (existing != null && onDelete != null) CardLink("حذف این فرد و همه یادداشت‌هایش", color = extra.red, onClick = onDelete)
                 }
-                val bLbl = when {
-                    net > 0L -> "طلب از این فرد: ${PersianDate.formatMoney(net)}"
-                    net < 0L -> "بدهی به این فرد: ${PersianDate.formatMoney(-net)}"
-                    else -> "حساب تسویه‌شده"
-                }
-                Surface(
-                    color = bCol.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text(bLbl, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = bCol)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "پرداختی: ${PersianDate.formatMoney(balance.paidTotal)}  ·  دریافتی: ${PersianDate.formatMoney(balance.receivedTotal)}",
-                            fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,
-                            fontSize = 12.sp,
-                            color = extra.bodyText
-                        )
-                    }
-                }
-            }
-
-            // انتخاب دسته (پیش‌فرض + دسته‌های سفارشی کاربر + گزینه «کارمند» برای OKR)
-            Text("دسته", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = extra.mutedText)
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val overriddenKeys = customCategories.map { it.key }.toSet()
-                val builtIns = ir.sarvak.app.data.model.ContactCategory.entries.filter { it.key !in overriddenKeys }
-                items(count = builtIns.size) { idx ->
-                    val cat = builtIns[idx]
-                    val active = category == cat.key
-                    val cCol = categoryColor(cat.key)
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) cCol else extra.searchBg)
-                            .iosPressScale { category = cat.key }
-                            .padding(horizontal = 13.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(cat.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
-                    }
-                }
-                items(count = customCategories.size) { idx ->
-                    val cc = customCategories[idx]
-                    val active = category == cc.key
-                    val cCol = AvatarPalette[abs(cc.colorIndex) % AvatarPalette.size]
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) cCol else extra.searchBg)
-                            .iosPressScale { category = cc.key }
-                            .padding(horizontal = 13.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(cc.label, fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else extra.bodyText)
-                    }
-                }
-                if (onCreateCustomCategory != null) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(extra.actionSoft)
-                                .iosPressScale { showNewCatDialog = true }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("+ دسته جدید", fontFamily = ir.sarvak.app.ui.theme.Vazirmatn, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = extra.action)
-                        }
-                    }
-                }
-            }
-
-            if (showGalleryPermDialog) {
-                PermissionSettingsDialog(
-                    title = "دسترسی به گالری",
-                    message = "برای انتخاب عکس این فرد، اجازه دسترسی به گالری را از تنظیمات گوشی فعال کنید یا از پنجره انتخاب سیستم استفاده کنید.",
-                    fallbackLabel = "انتخاب با پنجره سیستم",
-                    onFallback = {
-                        showGalleryPermDialog = false
-                        launchAvatarPickerSafe()
-                    },
-                    onOpenSettings = {
-                        showGalleryPermDialog = false
-                        openAppSettings(context)
-                    },
-                    onDismiss = { showGalleryPermDialog = false }
-                )
-            }
-
-            if (showNewCatDialog && onCreateCustomCategory != null) {
-                NewCategoryDialog(
-                    onDismiss = { showNewCatDialog = false },
-                    onCreate = { lbl, colIdx ->
-                        val createdKey = onCreateCustomCategory(lbl, colIdx)
-                        category = createdKey
-                        showNewCatDialog = false
-                    }
-                )
-            }
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("نام و نام خانوادگی") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("شماره موبایل / تلفن") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = company,
-                onValueChange = { company = it },
-                label = { Text("شرکت / سمت") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = tags,
-                onValueChange = { tags = it },
-                label = { Text("برچسب‌ها (با ویرگول)") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = summary,
-                onValueChange = { summary = it },
-                label = { Text("یادداشت خلاصه خصوصی") },
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (existing != null && onDelete != null) {
-                TextButton(
-                    onClick = onDelete,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text("حذف این فرد و همه یادداشت‌هایش", color = MaterialTheme.colorScheme.error)
-                }
+                CardTools(enabled = true, onDone = { step = 0 }) { }
             }
         }
     }
+    if (showNewCatDialog && onCreateCustomCategory != null) NewCategoryDialog(
+        onDismiss = { showNewCatDialog = false },
+        onCreate = { label, color -> category = onCreateCustomCategory(label, color); showNewCatDialog = false; step = 0 }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

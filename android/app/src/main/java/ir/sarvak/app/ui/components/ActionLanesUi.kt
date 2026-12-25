@@ -1,5 +1,19 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import ir.sarvak.app.util.ActionSubtaskCodec
+import ir.sarvak.app.data.model.ActionSubtask
+import ir.sarvak.app.data.model.ActionRepeat
+import ir.sarvak.app.data.model.ActionPriority
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -7,8 +21,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +38,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,10 +57,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -138,103 +147,141 @@ private fun ActionChip(item: OverviewEntryItem, now: Long, title: String, onOpen
     }
 }
 
-data class ActionForm(val item: OverviewEntryItem?, val lane: ActionLane)
-data class ActionPlan(val text: String, val lane: ActionLane, val contact: ContactEntity?, val due: Long?)
+data class ActionForm(val item: OverviewEntryItem?, val lane: ActionLane, val text: String = "")
+data class ActionPlan(
+    val text: String, val lane: ActionLane, val contact: ContactEntity?, val due: Long?,
+    val priority: Int = 0, val repeat: String = "", val steps: List<ActionSubtask> = emptyList(), val sms: Boolean = false
+)
 
-/** ثبت و تغییر اقدام: چه کاری، کدام ستون، با چه کسی، کی. فقط اولی لازم است. */
-@OptIn(ExperimentalLayoutApi::class)
+fun priorityColor(level: Int): Color = when (level) {
+    3 -> Color(0xFFFF3B30)
+    2 -> Color(0xFFFF9500)
+    else -> Color(0xFF007AFF)
+}
+
+private enum class ActionStep { MAIN, DUE, PERSON, LANE, MORE, PRIORITY, REPEAT, STEPS }
+
+/**
+ * یک جمله و یک تیک؛ بقیه پشت نمادهای کوچک‌اند.
+ * [ActionPlan] فقط وقتی داده می‌شود که چیزی عوض شده باشد. با لمس بیرون هم نوشته ثبت می‌شود تا گم نشود.
+ * [owner] یعنی از صفحه‌ی خود فرد باز شده و مخاطب عوض نمی‌شود.
+ */
 @Composable
-fun ActionSheet(
+fun ActionCard(
     form: ActionForm,
     people: List<ContactEntity>,
-    onDismiss: () -> Unit,
-    onOpenPerson: (() -> Unit)?,
-    onDone: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
-    onConfirm: (ActionPlan) -> Unit
+    owner: ContactEntity? = null,
+    onClose: (ActionPlan?) -> Unit,
+    onOpenPerson: ((ActionPlan?) -> Unit)? = null,
+    onDone: ((ActionPlan?) -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     val extra = LocalSarvakColors.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val entry = form.item?.entry
     val now = remember { System.currentTimeMillis() }
-    var text by remember { mutableStateOf(entry?.content.orEmpty()) }
-    var lane by remember { mutableStateOf(form.lane) }
-    var contact by remember { mutableStateOf(people.firstOrNull { it.uuid == entry?.contactUuid }) }
-    var due by remember { mutableStateOf(entry?.let { FollowUps.dueOf(it) }) }
-    var calendar by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (entry == null) runCatching { focus.requestFocus() } }
+    val start = remember {
+        ActionPlan(
+            entry?.content ?: form.text, form.lane, owner ?: people.firstOrNull { it.uuid == entry?.contactUuid }, entry?.let { FollowUps.dueOf(it) },
+            entry?.priority ?: 0, entry?.repeatRule.orEmpty(), ActionSubtaskCodec.decode(entry?.subtasksJson)
+        )
+    }
+    var plan by remember { mutableStateOf(start) }
+    var step by remember { mutableStateOf(ActionStep.MAIN) }
+    var fresh by remember { mutableStateOf(entry == null) }
+    fun result(): ActionPlan? = plan.copy(text = plan.text.trim()).takeIf { it.text.isNotEmpty() && (entry == null || it != start) }
+    fun go(next: ActionStep) { keyboard?.hide(); fresh = false; step = next }
+    fun set(next: ActionPlan) { plan = next; step = ActionStep.MAIN }
 
-    SheetFrame(title = "اقدام", action = "ثبت", enabled = text.isNotBlank(), onDismiss = onDismiss, onAction = { onConfirm(ActionPlan(text.trim(), lane, contact, due)) }) {
-        HubCard {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                if (text.isEmpty()) Text("چه کاری باید انجام شود؟", fontSize = 17.sp, lineHeight = 25.sp, color = extra.mutedText)
-                BasicTextField(
-                    value = text, onValueChange = { text = it }, maxLines = 5,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 25.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "متن اقدام" }
-                )
+    GlassCard(onLeave = {
+        when (step) {
+            ActionStep.MAIN -> onClose(result()?.copy(sms = false))
+            ActionStep.PRIORITY, ActionStep.REPEAT, ActionStep.STEPS -> step = ActionStep.MORE
+            else -> step = ActionStep.MAIN
+        }
+    }) {
+        when (step) {
+            ActionStep.MAIN -> {
+                CardHeader(iconOf(plan.lane), plan.lane.label, "ستون") { go(ActionStep.LANE) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (onDone != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { onDone(result()) }.semantics { contentDescription = "انجام شد" }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(25.dp).border(1.5.dp, Color(0xFFB4B4BA), CircleShape))
+                    }
+                    CardField(plan.text, "چه کاری؟", "متن اقدام", Modifier.weight(1f), big = true, maxLines = 5, autofocus = fresh, onDone = { onClose(result()) }) { plan = plan.copy(text = it) }
+                }
+                CardTools(enabled = plan.text.isNotBlank(), onDone = { onClose(result()) }) {
+                    CardTool(Icons.Outlined.CalendarMonth, "موعد", plan.due?.let { shortDay(it, now) }) { go(ActionStep.DUE) }
+                    if (owner == null) CardTool(NotesGlyphs.People, "مخاطب", plan.contact?.name) { go(ActionStep.PERSON) }
+                    CardTool(Icons.Rounded.MoreHoriz, "بیشتر", on = plan.priority > 0 || plan.repeat.isNotEmpty() || plan.steps.isNotEmpty() || plan.sms) { go(ActionStep.MORE) }
+                }
+            }
+            ActionStep.DUE -> DueStep(plan.due, "کی یادآوری شود؟") { set(plan.copy(due = it)) }
+            ActionStep.PERSON -> PersonStep(people, plan.contact, if (plan.lane == ActionLane.GIVEN) "به چه کسی سپرده‌اید؟" else "با چه کسی؟") { set(plan.copy(contact = it)) }
+            ActionStep.LANE -> {
+                CardQuestion("در کدام ستون؟")
+                CardPills(ActionLane.entries.map { it.label }, plan.lane.ordinal) { set(plan.copy(lane = ActionLane.entries[it])) }
+            }
+            ActionStep.PRIORITY -> {
+                CardQuestion("اولویت")
+                CardPills(ActionPriority.entries.map { it.label }, ActionPriority.fromLevel(plan.priority).ordinal) { set(plan.copy(priority = ActionPriority.entries[it].level)) }
+            }
+            ActionStep.REPEAT -> {
+                CardQuestion("تکرار")
+                CardPills(ActionRepeat.entries.map { it.label }, ActionRepeat.fromKey(plan.repeat).ordinal) { set(plan.copy(repeat = ActionRepeat.entries[it].key)) }
+            }
+            ActionStep.STEPS -> StepsStep(plan.steps, { plan = plan.copy(steps = it) }) { step = ActionStep.MAIN }
+            ActionStep.MORE -> Column {
+                CardLink("مرحله‌ها", plan.steps.size.takeIf { it > 0 }?.let { PersianDate.toPersianDigits(it.toString()) }) { step = ActionStep.STEPS }
+                CardLink("اولویت", ActionPriority.fromLevel(plan.priority).label.takeIf { plan.priority > 0 }) { step = ActionStep.PRIORITY }
+                CardLink("تکرار", ActionRepeat.fromKey(plan.repeat).label.takeIf { plan.repeat.isNotEmpty() }) { step = ActionStep.REPEAT }
+                if (entry == null && !plan.contact?.phone.isNullOrBlank()) CardLink("فرستادن با پیامک", if (plan.sms) "روشن" else null) { set(plan.copy(sms = !plan.sms)) }
+                if (onOpenPerson != null) CardLink("صفحه‌ی ${form.item?.contactName}") { onOpenPerson(result()) }
+                if (onDelete != null) CardLink("حذف", color = extra.red, onClick = onDelete)
             }
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)).padding(3.dp)) {
-            ActionLane.entries.forEach { l ->
-                val on = l == lane
-                val raised = if (extra.cardBg.luminance() > 0.5f) extra.cardBg else Color(0xFF636366)
-                Box(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp)).background(if (on) raised else Color.Transparent)
-                        .semantics { selected = on }.clickable { lane = l },
-                    contentAlignment = Alignment.Center
-                ) { Text(l.label, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
-            }
-        }
-        HubCard { PersonField(people, contact, if (lane == ActionLane.GIVEN) "به چه کسی سپرده‌اید؟" else "مخاطب (اختیاری)") { contact = it } }
-        Column {
-            Text("موعد", fontSize = 14.sp, color = extra.mutedText, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
-            val options = remember {
-                val evening = FollowUps.startOfDay(now, 0) + 18 * HOUR
-                listOf("بدون موعد" to null, "امروز" to maxOf(evening, now + HOUR).coerceAtMost(FollowUps.startOfDay(now, 1) - 60_000L), "فردا" to FollowUps.startOfDay(now, 1) + 9 * HOUR, "هفته‌ی بعد" to FollowUps.startOfDay(now, 7) + 9 * HOUR)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { (label, at) -> Pill(label, due == at && !calendar) { due = at; calendar = false } }
-                val other = due?.takeIf { d -> options.none { it.second == d } }
-                Pill(other?.let { PersianDate.formatDate(it).substringBeforeLast(' ') } ?: "روز دیگر", calendar || other != null) { calendar = !calendar }
-            }
-        }
-        if (calendar) HubCard {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                JalaliMonth(selected = maxOf(due ?: now, now), today = now) { day ->
-                    due = maxOf(FollowUps.startOfDay(day, 0) + 9 * HOUR, now + HOUR)
-                    calendar = false
+    }
+}
+
+@Composable
+private fun StepsStep(steps: List<ActionSubtask>, onChange: (List<ActionSubtask>) -> Unit, onDone: () -> Unit) {
+    val extra = LocalSarvakColors.current
+    var draft by remember { mutableStateOf("") }
+    val latest by rememberUpdatedState(steps)
+    fun add() { val t = draft.trim(); if (t.isNotEmpty()) { draft = ""; onChange(latest + ActionSubtask(text = t)) } }
+    DisposableEffect(Unit) { onDispose { add() } }
+    CardQuestion("مرحله‌ها")
+    if (steps.isNotEmpty()) Column {
+        steps.forEach { s ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable { onChange(steps.map { if (it.id == s.id) it.copy(done = !it.done) else it }) }.semantics { contentDescription = "انجام ${s.text}" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(21.dp).clip(CircleShape).background(if (s.done) extra.note else Color.Transparent).border(1.5.dp, if (s.done) extra.note else Color(0xFFB4B4BA), CircleShape))
+                }
+                Text(s.text, fontSize = 16.sp, lineHeight = 24.sp, color = if (s.done) extra.mutedText else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable { onChange(steps.filterNot { it.id == s.id }) }.semantics { contentDescription = "برداشتن ${s.text}" }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
                 }
             }
         }
-        if (entry != null) HubCard {
-            if (onDone != null) SheetRow("انجام شد", extra.feedback, onDone)
-            if (onOpenPerson != null) {
-                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                SheetRow("صفحه‌ی ${form.item.contactName}", MaterialTheme.colorScheme.onSurface, onOpenPerson)
-            }
-            if (onDelete != null) {
-                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                SheetRow("حذف", extra.red, onDelete)
+    }
+    CardField(draft, "مرحله‌ی بعدی…", "مرحله‌ی تازه", autofocus = true, onDone = { add() }) { draft = it }
+    CardTools(enabled = true, onDone = { add(); onDone() }) { }
+}
+
+@Composable
+fun PersonStep(people: List<ContactEntity>, chosen: ContactEntity?, question: String, onPick: (ContactEntity?) -> Unit) {
+    val extra = LocalSarvakColors.current
+    var query by remember { mutableStateOf("") }
+    CardField(query, question, "جست‌وجوی مخاطب", autofocus = true) { query = it }
+    val found = people.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }.take(4)
+    Column {
+        found.forEach { p ->
+            Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).clickable { onPick(p) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ContactAvatar(name = p.name, colorIndex = p.avatarColor, size = 30.dp, photoUri = p.avatarUri)
+                Text(p.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
             }
         }
+        if (found.isEmpty()) CardQuestion("کسی با این نام نیست.")
+        if (chosen != null) CardLink("بدون مخاطب", color = extra.mutedText) { onPick(null) }
     }
 }
 
-private const val HOUR = 3_600_000L
-
-@Composable
-private fun SheetRow(label: String, color: Color, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(54.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
-    }
-}
-
-@Composable
-private fun Pill(label: String, on: Boolean, onClick: () -> Unit) {
-    val extra = LocalSarvakColors.current
-    Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(999.dp)).background(if (on) extra.note else extra.cardBg).semantics { selected = on }.clickable(onClick = onClick).padding(horizontal = 17.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = if (on) onAccent() else MaterialTheme.colorScheme.onSurface) }
-}

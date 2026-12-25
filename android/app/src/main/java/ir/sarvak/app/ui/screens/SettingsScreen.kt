@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.PickCard
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.SwitchDefaults
@@ -549,48 +550,7 @@ fun SettingsScreen(
     }
 
     pickerTitle?.let { title ->
-        Dialog(onDismissRequest = { pickerTitle = null }) {
-            SarvakMenuSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                    Text(
-                        text = title,
-                        fontFamily = Vazirmatn,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                    )
-                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                    pickerOptions.forEachIndexed { idx, (label, selected) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .iosPressClickable {
-                                    pickerAction(idx)
-                                    pickerTitle = null
-                                }
-                                .padding(horizontal = 18.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = label,
-                                fontFamily = Vazirmatn,
-                                fontSize = 15.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = extra.note, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                        if (idx < pickerOptions.lastIndex) {
-                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                        }
-                    }
-                }
-            }
-        }
+        PickCard(title, pickerOptions.map { it.first }, pickerOptions.indexOfFirst { it.second }, onDismiss = { pickerTitle = null }) { pickerTitle = null; pickerAction(it) }
     }
 }
 
