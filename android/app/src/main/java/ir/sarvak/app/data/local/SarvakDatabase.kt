@@ -708,7 +708,7 @@ class SarvakDatabase(context: Context) :
             else -> "1=1" to "e.created_at DESC"
         }
         val sql = """
-            SELECT e.*, COALESCE(c.name, 'یادداشت مستقل') AS c_name, COALESCE(c.phone, '') AS c_phone
+            SELECT e.*, COALESCE(c.name, '') AS c_name, COALESCE(c.phone, '') AS c_phone
             FROM entries e
             LEFT JOIN contacts c ON c.uuid = e.contact_uuid
             WHERE e.is_deleted = 0 AND $whereClause

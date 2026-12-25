@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clipToBounds
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -53,7 +52,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +77,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.ui.components.SelectMark
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -90,7 +89,6 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -199,7 +197,6 @@ fun NotesBrowserScreen(
     navigationEnabled: Boolean = true,
     onSelectionModeChange: (Boolean) -> Unit = {},
     onDeleteFolder: (uuid: String) -> Unit = {},
-    onOpenImport: () -> Unit,
     onOpenCloudSheet: () -> Unit,
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
@@ -406,7 +403,6 @@ fun NotesBrowserScreen(
                         },
                         onNewFolder = { showNewFolderDialog = true },
                         onOpenCloudSheet = onOpenCloudSheet,
-                        onOpenImport = onOpenImport,
                         onOpenContactsTab = onOpenContactsTab,
                         onOpenOverviewTab = onOpenOverviewTab,
                         onOpenSettingsTab = onOpenSettingsTab,
@@ -913,9 +909,6 @@ fun NotesBrowserScreen(
                 BrowserPopoverRow("همگام‌سازی ابری", Icons.Rounded.Cloud) {
                     showMoreMenu = false; onOpenCloudSheet()
                 }
-                BrowserPopoverRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload) {
-                    showMoreMenu = false; onOpenImport()
-                }
                 BrowserPopoverRow("تنظیمات", Icons.Rounded.Settings) {
                     showMoreMenu = false; onOpenSettingsTab()
                 }
@@ -1197,7 +1190,6 @@ private fun FoldersHubContent(
     onSelectTag: (String) -> Unit,
     onNewFolder: () -> Unit,
     onOpenCloudSheet: () -> Unit,
-    onOpenImport: () -> Unit,
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
@@ -1388,13 +1380,6 @@ private fun FoldersHubContent(
             }
         }
 
-        // ابزار انتقال یادداشت‌ها
-        item {
-            if (allTags.isNotEmpty()) Spacer(Modifier.height(18.dp))
-            HubCard {
-                HubRow(Icons.Rounded.CloudDownload, "ایمپورت اپل و گوگل کیپ", null, onClick = onOpenImport)
-            }
-        }
     }
 }
 
@@ -1527,15 +1512,7 @@ private fun AppleNoteListRow(
             enter = expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeIn(tween(160)),
             exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeOut(tween(120))
         ) {
-            val fill by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pick")
-            Box(
-                Modifier.padding(end = 12.dp).size(23.dp).clip(CircleShape)
-                    .background(extra.note.copy(alpha = fill.coerceIn(0f, 1f)))
-                    .border(1.5.dp, if (selected) extra.note else Color(0xFFC2C2C6), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp).graphicsLayer { scaleX = fill; scaleY = fill; alpha = fill.coerceIn(0f, 1f) })
-            }
+            SelectMark(selected, Modifier.padding(end = 12.dp))
         }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

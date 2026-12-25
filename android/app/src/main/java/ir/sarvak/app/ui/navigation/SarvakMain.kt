@@ -138,6 +138,8 @@ import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.ui.components.onAccent
 import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
+import ir.sarvak.app.ui.components.MeetingDraft
+import ir.sarvak.app.ui.components.MeetingSheet
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.NoteScope
 import ir.sarvak.app.util.PhoneUtils
@@ -158,6 +160,9 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
 }
 
+/** جلسه‌ای که از صفحه‌ی «جلسه‌ها» ساخته یا باز می‌شود. */
+private data class MeetingForm(val entry: EntryEntity?, val dayStart: Long?)
+
 @Composable
 fun SarvakMain(
     repository: SarvakRepository,
@@ -177,6 +182,8 @@ fun SarvakMain(
 
     var currentTab by remember { mutableStateOf(MainTab.CONTACTS) }
     var notesSelectionMode by remember { mutableStateOf(false) }
+    var peopleSelecting by remember { mutableStateOf(false) }
+    var meetingForm by remember { mutableStateOf<MeetingForm?>(null) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var personTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -278,9 +285,9 @@ fun SarvakMain(
     }
 
     suspend fun reloadAll() {
-        summaries = repository.getContactSummaries()
+        summaries = repository.getContactSummaries().filter { NoteScope.isPerson(it.contact.uuid) }
         val everything = repository.getAllNotesWithMeta(includeDeleted = false)
-        allNotes = everything.filter { NoteScope.isOwn(it) }
+        allNotes = everything.filter { NoteScope.isOwn(it) && !Meeting.isMeeting(it.entry) }
         personTexts = NoteScope.searchTexts(everything)
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
@@ -694,10 +701,34 @@ fun SarvakMain(
         activeContactUuid = contact.uuid
     }
 
+    fun saveMeeting(existing: EntryEntity?, draft: MeetingDraft) {
+        if (draft.remind) ensureNotificationPermission()
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val who = draft.contact
+            val base = existing ?: EntryEntity(contactUuid = NoteScope.STANDALONE, type = EntryType.ACTION, content = "", createdAt = now)
+            val saved = repository.saveFullEntry(
+                base.copy(
+                    contactUuid = who?.uuid ?: NoteScope.STANDALONE,
+                    title = Meeting.TITLE, content = Meeting.content(draft.topic), dueAt = draft.at,
+                    reminderAt = if (draft.remind) Meeting.reminderFor(draft.at, now) else null,
+                    sentViaSms = base.sentViaSms || draft.sendSms,
+                    smsStatus = if (draft.sendSms) SmsStatus.OPENED else base.smsStatus,
+                    smsSentAt = if (draft.sendSms) now else base.smsSentAt,
+                    smsPhone = if (draft.sendSms) who?.phone else base.smsPhone
+                )
+            )
+            syncReminder(saved)
+            reloadAll()
+            if (draft.sendSms && who != null) openSms(who, saved.uuid, Meeting.smsText(draft.at, draft.topic))
+            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+        }
+    }
+
     fun openFollowItem(entry: EntryEntity) {
         scope.launch {
             val loaded = repository.getContact(entry.contactUuid)
-            if (loaded != null) showContact(loaded) else openNoteEditor(entry)
+            if (loaded != null) showContact(loaded) else if (Meeting.isMeeting(entry)) meetingForm = MeetingForm(entry, null) else openNoteEditor(entry)
         }
     }
 
@@ -832,7 +863,6 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onOpenImport = { showImportSheet = true },
                             onOpenCloudSheet = { showCloudSheet = true },
                             onOpenContactsTab = { currentTab = MainTab.CONTACTS },
                             onOpenOverviewTab = {
@@ -958,14 +988,41 @@ fun SarvakMain(
                                 customCategories = updated
                                 repository.prefs.customContactCategories = updated
                             },
-                            onAssignContactCategory = { uuid, catKey ->
+                            onMoveContacts = { uuids, catKey, label ->
                                 scope.launch {
-                                    val c = repository.getContact(uuid) ?: return@launch
-                                    repository.saveContact(c.copy(category = catKey))
+                                    val before = uuids.mapNotNull { repository.getContact(it) }.filter { it.category != catKey }
+                                    before.forEach { repository.saveContact(it.copy(category = catKey)) }
                                     reloadAll()
-                                    Toast.makeText(context, "دسته به‌روزرسانی شد.", Toast.LENGTH_SHORT).show()
+                                    val who = if (uuids.size == 1) "" else "${PersianDate.toPersianDigits(uuids.size.toString())} نفر "
+                                    undo = (if (catKey.isEmpty()) "${who}بدون دسته شد" else "${who}به «$label» رفت") to suspend {
+                                        before.forEach { old -> repository.getContact(old.uuid)?.let { repository.saveContact(it.copy(category = old.category)) } }
+                                        reloadAll()
+                                    }
                                 }
                             },
+                            onPinContacts = { uuids, pinned ->
+                                scope.launch {
+                                    uuids.mapNotNull { repository.getContact(it) }.filter { it.isPinned != pinned }.forEach { repository.saveContact(it.copy(isPinned = pinned)) }
+                                    reloadAll()
+                                }
+                            },
+                            onDeleteContacts = { uuids ->
+                                scope.launch {
+                                    val gone = uuids.map { uuid ->
+                                        repository.getEntriesForContact(uuid).forEach { ReminderScheduler.cancel(context, it.uuid) }
+                                        uuid to repository.deleteContact(uuid)
+                                    }
+                                    reloadAll()
+                                    undo = "${PersianDate.toPersianDigits(gone.size.toString())} نفر حذف شد" to suspend {
+                                        gone.forEach { (uuid, at) ->
+                                            repository.restoreContact(uuid, at)
+                                            repository.getEntriesForContact(uuid).forEach { syncReminder(it) }
+                                        }
+                                        reloadAll()
+                                    }
+                                }
+                            },
+                            onSelectionModeChange = { peopleSelecting = it },
                             savedScrollStates = contactsScrollStates,
                             isSyncing = isSyncing,
                             isCloudConnected = isLoggedIn,
@@ -991,7 +1048,6 @@ fun SarvakMain(
                                 showContactSheet = true
                             },
                             onImportPhoneContacts = { requestImportPhoneContacts() },
-                            onOpenAppleImport = { showImportSheet = true },
                             onOpenCloudSheet = { showCloudSheet = true },
                             onSyncNow = { triggerSync(silent = false) }
                         )
@@ -1000,6 +1056,7 @@ fun SarvakMain(
                             navigationEnabled = !isShowingTimeline && !isShowingNoteEditor,
                             items = overviewItems,
                             onOpen = { openFollowItem(it) },
+                            onAddMeeting = { meetingForm = MeetingForm(null, it) },
                             onOutcome = { entry, done, remindAt, result ->
                                 if (remindAt != null) ensureNotificationPermission()
                                 scope.launch {
@@ -1258,7 +1315,7 @@ fun SarvakMain(
 
             // Keep scrolling text clear of the floating controls and gesture inset.
             // مثل Notes اپل: داخل فهرست یادداشت‌ها فقط جستجو و نوشتن پایین است
-            if (!(currentTab == MainTab.NOTES && (notesSelectionMode || notesListOpen))) {
+            if (!(currentTab == MainTab.NOTES && (notesSelectionMode || notesListOpen)) && !(currentTab == MainTab.CONTACTS && peopleSelecting)) {
             val dockBase = extra.groupedBg
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -1498,27 +1555,7 @@ fun SarvakMain(
                         }
                         touchContact(currentContact.uuid)
                     },
-                    onSaveMeeting = { existing, draft ->
-                        if (draft.remind) ensureNotificationPermission()
-                        scope.launch {
-                            val now = System.currentTimeMillis()
-                            val base = existing ?: EntryEntity(contactUuid = currentContact.uuid, type = EntryType.ACTION, content = "", createdAt = now)
-                            val saved = repository.saveFullEntry(
-                                base.copy(
-                                    title = Meeting.TITLE, content = Meeting.content(draft.topic), dueAt = draft.at,
-                                    reminderAt = if (draft.remind) Meeting.reminderFor(draft.at, now) else null,
-                                    sentViaSms = base.sentViaSms || draft.sendSms,
-                                    smsStatus = if (draft.sendSms) SmsStatus.OPENED else base.smsStatus,
-                                    smsSentAt = if (draft.sendSms) now else base.smsSentAt,
-                                    smsPhone = if (draft.sendSms) currentContact.phone else base.smsPhone
-                                )
-                            )
-                            syncReminder(saved)
-                            reloadAll()
-                            if (draft.sendSms) openSms(currentContact, saved.uuid, Meeting.smsText(draft.at, draft.topic))
-                            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
-                        }
-                    },
+                    onSaveMeeting = { existing, draft -> saveMeeting(existing, draft.copy(contact = currentContact)) },
                     onSendEntrySms = { entry ->
                         scope.launch {
                             repository.updateSmsStatus(entry, SmsStatus.OPENED, currentContact.phone)
@@ -1730,6 +1767,20 @@ fun SarvakMain(
                 }
             },
             onDismiss = { contactPendingDelete = null }
+        )
+    }
+
+    meetingForm?.let { form ->
+        val now = remember(form) { System.currentTimeMillis() }
+        MeetingSheet(
+            initialAt = form.entry?.dueAt ?: form.dayStart?.let { Meeting.timeOn(it, now) },
+            initialTopic = form.entry?.let { Meeting.topic(it) }.orEmpty(),
+            initialRemind = form.entry == null || form.entry.reminderAt != null,
+            canSms = false,
+            people = summaries.map { it.contact },
+            onDelete = form.entry?.let { e -> { meetingForm = null; deleteEntriesWithUndo(listOf(e.uuid)) } },
+            onDismiss = { meetingForm = null },
+            onConfirm = { draft -> meetingForm = null; saveMeeting(form.entry, draft) }
         )
     }
 

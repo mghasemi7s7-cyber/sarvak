@@ -9,6 +9,9 @@ object NoteScope {
 
     fun isOwn(contactUuid: String): Boolean = contactUuid in OWN
 
+    /** «یادداشت‌های اپل» و «گوگل کیپ» آدم نیستند؛ یادداشت‌هایشان در بخش یادداشت‌هاست. */
+    fun isPerson(contactUuid: String): Boolean = contactUuid !in OWN
+
     /** نوشته‌ای که فردش دیگر وجود ندارد هم اینجا می‌ماند تا گم نشود. */
     fun isOwn(note: NoteWithMeta): Boolean = isOwn(note.entry.contactUuid) || note.contactName.isBlank()
 

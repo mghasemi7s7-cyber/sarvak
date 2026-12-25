@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +55,7 @@ private const val MAX_SHOWN = 3
 
 /** امروز، فردا و پس‌فردا کنار هم؛ یک نگاه کافی است تا بدانی کی، با چه کسی. */
 @Composable
-fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit, onOutcome: (OverviewEntryItem) -> Unit) {
+fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit, onOutcome: (OverviewEntryItem) -> Unit, onAdd: (dayStart: Long) -> Unit) {
     val extra = LocalSarvakColors.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = 380f)).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -71,9 +75,7 @@ fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit
                         "${Meeting.weekday(day.start)} · ${date.getOrElse(1) { "" }}", fontSize = 12.5.sp, lineHeight = 19.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, color = extra.mutedText, modifier = Modifier.padding(top = 3.dp, bottom = 8.dp)
                     )
-                    if (day.items.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
-                        Text("جلسه‌ای نیست", fontSize = 13.sp, color = extra.mutedText)
-                    } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (day.items.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         day.items.take(if (expanded) Int.MAX_VALUE else MAX_SHOWN).forEach { MeetingChip(it, now, onOpen, onOutcome) }
                         val more = day.items.size - MAX_SHOWN
                         if (more > 0) Text(
@@ -82,6 +84,12 @@ fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).iosPressClickable { expanded = !expanded }.padding(vertical = 8.dp)
                         )
                     }
+                    Spacer(Modifier.weight(1f).heightIn(min = 5.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).iosPressClickable { onAdd(day.start) }
+                            .semantics { contentDescription = "جلسه برای ${day.label}" },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Add, contentDescription = null, tint = extra.noteText, modifier = Modifier.size(24.dp)) }
                 }
             }
         }
@@ -105,9 +113,10 @@ private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity
             Text(PersianDate.formatTime(at), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = if (past) extra.mutedText else ink)
             if (e.isDone) Icon(Icons.Rounded.Check, contentDescription = "انجام‌شده", tint = extra.mutedText, modifier = Modifier.size(15.dp))
         }
-        ChipLine(item.contactName.ifBlank { "جلسه" }, size = 13.5.sp, color = if (past) extra.mutedText else ink)
         val topic = if (e.isLocked) "" else Meeting.topic(e)
-        if (topic.isNotEmpty()) ChipLine(topic, size = 12.sp, color = extra.mutedText)
+        // جلسه‌ی بدون مخاطب با موضوعش شناخته می‌شود
+        ChipLine(item.contactName.ifBlank { topic.ifEmpty { "جلسه" } }, size = 13.5.sp, color = if (past) extra.mutedText else ink)
+        if (topic.isNotEmpty() && item.contactName.isNotBlank()) ChipLine(topic, size = 12.sp, color = extra.mutedText)
     }
 }
 

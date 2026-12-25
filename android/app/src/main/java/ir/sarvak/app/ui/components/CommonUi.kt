@@ -573,7 +573,7 @@ fun EditCategoryDialog(
 @Composable
 fun QuickCategoryPickerDialog(
     contactName: String,
-    currentCategory: String,
+    currentCategory: String?,
     customCategories: List<ir.sarvak.app.data.model.CustomContactCategory>,
     onDismiss: () -> Unit,
     onSelect: (categoryKey: String) -> Unit,
@@ -585,7 +585,7 @@ fun QuickCategoryPickerDialog(
         SarvakMenuSurface(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(vertical = 10.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
                 Text(
                     text = "انتقال «$contactName» به دسته",
                     fontFamily = ir.sarvak.app.ui.theme.Vazirmatn,

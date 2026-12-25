@@ -61,6 +61,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.ui.components.iosPressScale
+import ir.sarvak.app.ui.components.LiquidGlassSurface
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -113,6 +116,7 @@ fun OverviewScreen(
     onOpen: (EntryEntity) -> Unit,
     onOutcome: (entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) -> Unit,
     onReopen: (EntryEntity) -> Unit,
+    onAddMeeting: (dayStart: Long?) -> Unit = {},
     navigationEnabled: Boolean = true
 ) {
     var page by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,7 +136,8 @@ fun OverviewScreen(
             onBack = { page = null },
             onOpen = onOpen,
             onCircle = { if (it.entry.isDone) onReopen(it.entry) else target = it },
-            onDone = { onOutcome(it.entry, true, null, "") }
+            onDone = { onOutcome(it.entry, true, null, "") },
+            onAddMeeting = onAddMeeting
         )
     }
 
@@ -228,7 +233,8 @@ private fun FollowList(
     onBack: () -> Unit,
     onOpen: (EntryEntity) -> Unit,
     onCircle: (OverviewEntryItem) -> Unit,
-    onDone: (OverviewEntryItem) -> Unit
+    onDone: (OverviewEntryItem) -> Unit,
+    onAddMeeting: (dayStart: Long?) -> Unit
 ) {
     val extra = LocalSarvakColors.current
     val now = System.currentTimeMillis()
@@ -263,7 +269,7 @@ private fun FollowList(
                 Spacer(Modifier.height(12.dp))
             }
             if (filter == FollowFilter.MEETING) item(key = "days") {
-                MeetingDays(nearDays, now, onOpen, onOutcome = onCircle)
+                MeetingDays(nearDays, now, onOpen, onOutcome = onCircle, onAdd = { onAddMeeting(it) })
                 Spacer(Modifier.height(16.dp))
             }
             groups.forEach { (label, rows) ->
@@ -276,7 +282,7 @@ private fun FollowList(
             if (groups.isEmpty() && nearDays.all { it.items.isEmpty() }) item(key = "empty") {
                 Text(
                     if (filter == null) "هنوز موردی انجام نشده است."
-                    else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، صفحه‌ی آن فرد را باز کنید و + را بزنید."
+                    else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، + زیر همان روز را بزنید."
                     else "چیزی برای پیگیری نیست.",
                     color = extra.mutedText, fontSize = 16.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = if (filter == FollowFilter.MEETING) 24.dp else 72.dp, start = 16.dp, end = 16.dp)
@@ -299,7 +305,12 @@ private fun FollowList(
                 Text(subtitle, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.mutedText)
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { NotesBackButton(onClick = onBack) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            NotesBackButton(onClick = onBack)
+            if (filter == FollowFilter.MEETING) LiquidGlassSurface(shape = CircleShape, elevation = 5.dp, modifier = Modifier.size(45.dp).iosPressScale(pressedScale = 0.92f) { onAddMeeting(null) }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = "جلسه‌ی تازه", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
+            }
+        }
     }
 }
 
@@ -371,7 +382,7 @@ private fun FollowRow(
                     val owed = BalanceCalculator.compute(listOf(e.copy(isDone = false))).receivedTotal == 0L
                     "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}"
                 } else null
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (item.contactName.isNotBlank() || amount != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(NotesGlyphs.People, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
                     Text(
                         listOfNotNull(item.contactName.ifBlank { null }, amount).joinToString(" · "),

@@ -21,6 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.text.style.TextOverflow
+import ir.sarvak.app.data.model.ContactEntity
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -62,15 +66,21 @@ import ir.sarvak.app.util.PersianDate
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
-data class MeetingDraft(val topic: String, val at: Long, val remind: Boolean, val sendSms: Boolean)
+data class MeetingDraft(val topic: String, val at: Long, val remind: Boolean, val sendSms: Boolean, val contact: ContactEntity? = null)
 
-/** انتخاب روز و ساعت جلسه. [initialAt] خالی یعنی جلسه‌ی تازه. */
+/**
+ * انتخاب روز و ساعت جلسه. [initialAt] خالی یعنی جلسه‌ی تازه.
+ * [people] فقط وقتی داده می‌شود که از صفحه‌ی جلسه‌ها آمده باشیم؛ آن‌جا مخاطب اختیاری است.
+ */
 @Composable
 fun MeetingSheet(
     initialAt: Long?,
     initialTopic: String,
     initialRemind: Boolean,
     canSms: Boolean,
+    people: List<ContactEntity>? = null,
+    initialContact: ContactEntity? = null,
+    onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (MeetingDraft) -> Unit
 ) {
@@ -81,6 +91,8 @@ fun MeetingSheet(
     var remind by remember { mutableStateOf(initialRemind) }
     var sendSms by remember { mutableStateOf(false) }
     val isPast = at <= now
+    var contact by remember { mutableStateOf(initialContact) }
+    val smsReady = if (people == null) canSms else !contact?.phone.isNullOrBlank()
     val scroll = rememberScrollState()
     // متن پیامک پایین برگه باز می‌شود؛ آن را به دید بیاور
     LaunchedEffect(sendSms) { if (sendSms) { withFrameNanos { }; withFrameNanos { }; scroll.animateScrollTo(scroll.maxValue) } }
@@ -91,8 +103,13 @@ fun MeetingSheet(
 
     SheetFrame(
         title = "جلسه", action = "ثبت", enabled = !isPast, scroll = scroll, onDismiss = onDismiss,
-        onAction = { onConfirm(MeetingDraft(topic.trim(), at, remind, sendSms)) }
+        onAction = { onConfirm(MeetingDraft(topic.trim(), at, remind, sendSms && smsReady, contact)) }
     ) {
+        if (people != null) HubCard {
+            TopicField(topic, "موضوع، مثل جلسه‌ی گروهی") { topic = it }
+            InsetLine()
+            PersonField(people, contact) { contact = it }
+        }
         HubCard {
             // تقویم شمسی مثل تقویم کاغذی از راست خوانده می‌شود
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -123,27 +140,78 @@ fun MeetingSheet(
             }
         }
         HubCard {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                if (topic.isEmpty()) Text("موضوع (اختیاری)", fontSize = 17.sp, lineHeight = 24.sp, color = extra.mutedText)
-                BasicTextField(
-                    value = topic, onValueChange = { topic = it.replace('\n', ' ') }, maxLines = 2,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth()
-                )
+            if (people == null) {
+                TopicField(topic, "موضوع (اختیاری)") { topic = it }
+                InsetLine()
             }
-            InsetLine()
             SwitchLine("یادآوری", remind) { remind = it }
             if (remind) Text(
                 "یک ساعت قبل خبر می‌دهد و سر وقت زنگ می‌زند.", fontSize = 14.sp, lineHeight = 21.sp, color = extra.mutedText,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
             )
-            if (canSms) {
+            if (smsReady) {
                 InsetLine()
                 SwitchLine("خبر دادن با پیامک", sendSms) { sendSms = it }
                 if (sendSms) Text(
                     Meeting.smsText(at, topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText,
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
                 )
+            }
+        }
+        if (onDelete != null) HubCard {
+            Box(Modifier.fillMaxWidth().height(54.dp).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
+                Text("حذف جلسه", fontSize = 17.sp, color = extra.red)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopicField(value: String, hint: String, onChange: (String) -> Unit) {
+    PlainField(value, hint, maxLines = 2, onChange = onChange)
+}
+
+@Composable
+private fun PlainField(value: String, hint: String, maxLines: Int, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val extra = LocalSarvakColors.current
+    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
+        if (value.isEmpty()) Text(hint, fontSize = 17.sp, lineHeight = 24.sp, color = extra.mutedText)
+        BasicTextField(
+            value = value, onValueChange = { onChange(it.replace('\n', ' ')) }, maxLines = maxLines,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/** مخاطب جلسه؛ خالی گذاشتنش هم درست است. با لمس، جست‌وجو همان‌جا باز می‌شود. */
+@Composable
+private fun PersonField(people: List<ContactEntity>, chosen: ContactEntity?, onChoose: (ContactEntity?) -> Unit) {
+    val extra = LocalSarvakColors.current
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    if (chosen != null) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ContactAvatar(name = chosen.name, colorIndex = chosen.avatarColor, size = 30.dp, photoUri = chosen.avatarUri)
+            Text(chosen.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onChoose(null) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, contentDescription = "بدون مخاطب", tint = extra.mutedText, modifier = Modifier.size(19.dp))
+            }
+        }
+    } else if (!open) {
+        Row(Modifier.fillMaxWidth().height(54.dp).clickable { open = true }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("مخاطب (اختیاری)", fontSize = 17.sp, color = extra.mutedText, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = extra.noteText, modifier = Modifier.size(22.dp))
+        }
+    } else {
+        PlainField(query, "نام مخاطب را بنویسید", maxLines = 1) { query = it }
+        val found = people.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }.take(4)
+        if (found.isEmpty()) Text("کسی با این نام نیست.", fontSize = 15.sp, color = extra.mutedText, modifier = Modifier.padding(start = 16.dp, bottom = 14.dp))
+        found.forEach { p ->
+            InsetLine()
+            Row(Modifier.fillMaxWidth().height(52.dp).clickable { onChoose(p); open = false; query = "" }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                ContactAvatar(name = p.name, colorIndex = p.avatarColor, size = 30.dp, photoUri = p.avatarUri)
+                Text(p.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
             }
         }
     }
