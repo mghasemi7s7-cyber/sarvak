@@ -8,11 +8,9 @@ import ir.sarvak.app.ui.components.SarvakDropdownMenu
 import ir.sarvak.app.ui.components.NotesBackButton
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,47 +44,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RateReview
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -143,13 +129,9 @@ import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.DealQuickDialog
 import ir.sarvak.app.ui.components.FeedbackQuickDialog
 import ir.sarvak.app.ui.components.ImageLightboxDialog
-import ir.sarvak.app.ui.components.ImageNotePreview
 import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.NoteQuickDialog
-import ir.sarvak.app.ui.components.SmallBadge
-import ir.sarvak.app.ui.components.TypePill
 import ir.sarvak.app.ui.components.VoiceNoteBubble
-import ir.sarvak.app.ui.components.categoryColor
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
 import ir.sarvak.app.ui.components.priorityColor
@@ -157,7 +139,6 @@ import ir.sarvak.app.ui.theme.IosPopSpring
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.ui.theme.colorFor
-import ir.sarvak.app.ui.theme.softFor
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
@@ -165,9 +146,6 @@ import ir.sarvak.app.util.OkrCodec
 import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.ui.components.NotesGlyphs
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -182,6 +160,15 @@ import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.HubActionRow
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.onAccent
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.material.icons.outlined.Mic
+import ir.sarvak.app.ui.components.GlassDock
+import ir.sarvak.app.ui.components.DockMode
+import ir.sarvak.app.ui.components.AttachMenu
+import ir.sarvak.app.ui.components.PhotoBubble
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -279,7 +266,7 @@ fun TimelineScreen(
     var editingOkrEntry by remember { mutableStateOf<EntryEntity?>(null) }
     var editingEntry by remember { mutableStateOf<EntryEntity?>(null) }
     var contextEntry by remember { mutableStateOf<EntryEntity?>(null) }
-    var showMediaSheet by remember { mutableStateOf(false) }
+    var attachOpen by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
 
     val balance = remember(entries) { BalanceCalculator.compute(entries) }
@@ -298,7 +285,7 @@ fun TimelineScreen(
         TimelineFilter.DEAL -> ({ showDealDialog = true })
         TimelineFilter.FEEDBACK -> ({ showFeedbackDialog = true })
         TimelineFilter.OKR -> ({ showOkrDialog = true })
-        TimelineFilter.MEDIA -> ({ showMediaSheet = true })
+        TimelineFilter.MEDIA -> ({ attachOpen = true })
         else -> null
     }
 
@@ -371,6 +358,8 @@ fun TimelineScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .navigationBarsPadding()
+                .imePadding()
                 .then(if (contextEntry != null) Modifier.blur(18.dp) else Modifier)
         ) {
             // هدر غنی با عکس واقعی مخاطب + دسته + مانده مالی بدهی/طلب
@@ -515,7 +504,7 @@ fun TimelineScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     items(
@@ -579,48 +568,48 @@ fun TimelineScreen(
                     }
                 }
             }
+        }
 
-            // داک شیشه‌ای آرام و تک‌رنگ پایین (بدون شلوغی رنگی)
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 12.dp,
-                alphaLight = 0.94f,
-                alphaDark = 0.90f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 10.dp)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 380f))
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    if (isRecordingVoice) {
-                        VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
-                    } else {
-                        val monoFg = MaterialTheme.colorScheme.onSurface
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.padding(horizontal = 2.dp, vertical = 2.dp).size(44.dp).clip(CircleShape).background(extra.note).iosPressScale { keyboard?.hide(); createMenuOpen = true }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = onAccent(), modifier = Modifier.size(27.dp))
-                            }
-                            Box(
-                                modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontFamily = Vazirmatn, fontSize = 14.5.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                BasicTextField(
-                                    value = compText, onValueChange = { compText = it }, maxLines = 3,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                    cursorBrush = SolidColor(extra.note),
-                                    modifier = Modifier.fillMaxWidth().focusRequester(noteFocus)
-                                )
-                            }
-                            if (directSmsMode) HeaderPillIcon(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
-                            if (compText.isNotBlank()) {
-                                HeaderPillIcon(Icons.Rounded.ArrowUpward, if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", if (directSmsMode) extra.sms else extra.note) { submitQuickNote() }
-                            } else {
-                                HeaderPillIcon(Icons.Rounded.Mic, "ضبط صدا", monoFg) { onStartVoiceRecord() }
-                            }
+        if (attachOpen) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { attachOpen = false })
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            GlassDock(if (attachOpen) DockMode.ATTACH else DockMode.EDIT, Modifier.align(Alignment.BottomStart)) { mode ->
+                if (mode == DockMode.ATTACH) AttachMenu(
+                    onCamera = { attachOpen = false; onCaptureCamera() },
+                    onGallery = { attachOpen = false; onPickGallery() },
+                    onRecord = { attachOpen = false; onStartVoiceRecord() }
+                ) else if (isRecordingVoice) {
+                    VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
+                } else Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(extra.note).iosPressScale { keyboard?.hide(); createMenuOpen = true }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = onAccent(), modifier = Modifier.size(26.dp))
+                    }
+                    // با شروع نوشتن، گیره و میکروفون جمع می‌شوند تا همه‌ی جا برای متن باشد
+                    AnimatedVisibility(
+                        visible = compText.isEmpty(),
+                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.Start) + scaleIn(spring(0.75f, 420f), initialScale = 0.5f) + fadeIn(tween(160)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 480f), shrinkTowards = Alignment.Start) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
+                    ) {
+                        Row(Modifier.padding(start = 4.dp)) {
+                            DockButton(NotesGlyphs.Clip, "پیوست", ink) { keyboard?.hide(); attachOpen = true }
+                            DockButton(Icons.Outlined.Mic, "ضبط صدا", ink) { onStartVoiceRecord() }
+                        }
+                    }
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                        if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontSize = 16.sp, lineHeight = 26.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicTextField(
+                            value = compText, onValueChange = { compText = it }, maxLines = 5,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp, color = ink),
+                            cursorBrush = SolidColor(extra.note),
+                            modifier = Modifier.fillMaxWidth().focusRequester(noteFocus)
+                        )
+                    }
+                    if (directSmsMode) DockButton(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
+                    AnimatedVisibility(visible = compText.isNotBlank(), enter = scaleIn(spring(0.7f, 420f), initialScale = 0.4f) + fadeIn(tween(140)), exit = scaleOut(tween(120)) + fadeOut(tween(100))) {
+                        Box(Modifier.size(42.dp).clip(CircleShape).background(if (directSmsMode) extra.sms else extra.note).iosPressScale { submitQuickNote() }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = if (directSmsMode) "ثبت و پیامک" else "ثبت یادداشت", tint = if (directSmsMode) Color.White else onAccent(), modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -639,6 +628,15 @@ fun TimelineScreen(
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
                         if (target.isLocked) {
                             TimelineContextRow("باز کردن", Icons.Rounded.Lock, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                        } else if (target.mediaType == "image" || target.mediaType == "audio") {
+                            val isImage = target.mediaType == "image"
+                            if (isImage && !target.mediaLocalPath.isNullOrBlank()) {
+                                TimelineContextRow("دیدن عکس", Icons.Rounded.PhotoLibrary, monoInk) { contextEntry = null; lightboxPath = target.mediaLocalPath }
+                                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                            TimelineContextRow("نوشتن توضیح", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
+                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                            TimelineContextRow("اشتراک‌گذاری", Icons.Rounded.Share, monoInk) { contextEntry = null; PhoneUtils.shareFile(context, target.mediaLocalPath, if (isImage) "image/*" else "audio/*") }
                         } else {
                         when (target.type) {
                             EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
@@ -687,8 +685,6 @@ fun TimelineScreen(
                     option(Icons.Rounded.TrackChanges, "OKR", "هدف سه‌ماهه و نشانه‌های رسیدن به آن") { showOkrDialog = true }
                     HubDivider()
                     option(Icons.Rounded.RateReview, "بازخورد", "نظر شما درباره‌ی کار این فرد") { showFeedbackDialog = true }
-                    HubDivider()
-                    option(Icons.Rounded.CameraAlt, "عکس", "از دوربین یا گالری") { showMediaSheet = true }
                     HubDivider()
                     option(Icons.Rounded.Sms, if (directSmsMode) "لغو حالت پیامک" else "پیامک", "متن را بفرستید و همین‌جا نگه دارید") { directSmsMode = !directSmsMode; if (directSmsMode) writeHere() }
                 }
@@ -821,27 +817,6 @@ fun TimelineScreen(
         )
     }
 
-    if (showMediaSheet) {
-        ModalBottomSheet(onDismissRequest = { showMediaSheet = false }, containerColor = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("افزودن تصویر", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-                Surface(color = extra.groupedBg, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth().iosPressClickable { showMediaSheet = false; onPickGallery() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = extra.note)
-                            Text("انتخاب عکس از گالری", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 50.dp))
-                        Row(modifier = Modifier.fillMaxWidth().iosPressClickable { showMediaSheet = false; onCaptureCamera() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = extra.note)
-                            Text("عکاسی با دوربین", style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     lightboxPath?.let { path -> ImageLightboxDialog(imagePath = path, onDismiss = { lightboxPath = null }) }
 
     editingEntry?.let { target ->
@@ -950,9 +925,9 @@ private fun CapsuleIcon(icon: ImageVector, label: String, tint: Color, onLongCli
 }
 
 @Composable
-private fun HeaderPillIcon(icon: ImageVector, desc: String, tint: Color, onClick: () -> Unit) {
-    Box(modifier = Modifier.size(44.dp).clip(CircleShape).iosPressScale(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(18.dp))
+private fun DockButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).iosPressScale(pressedScale = 1.16f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
 
@@ -1043,6 +1018,22 @@ private fun AppleTimelineCard(
     val restLines = lines.drop(1).joinToString(" ")
     val subtlePillBg = if (extra.groupedBg == Color(0xFF000000)) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     val monoInk = MaterialTheme.colorScheme.onSurface
+
+    if (!entry.isLocked && (entry.mediaType == "image" || entry.mediaType == "audio")) {
+        // عکس و صدا کارت سفید نیستند تا از یادداشت و کار قبل و بعدشان جدا دیده شوند
+        val isImage = entry.mediaType == "image"
+        val caption = entry.content.trim().takeIf { it.isNotEmpty() && it != "تصویر پیوست‌شده" && it != "یادداشت صوتی" }
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            if (isImage) PhotoBubble(entry.mediaLocalPath, onClick = onOpenImage, onLongClick = onOpenMenu)
+            else Box(Modifier.fillMaxWidth(0.86f).clip(RoundedCornerShape(14.dp)).iosPressClickable(onLongClick = onOpenMenu, onClick = onToggleVoicePlay)) {
+                VoiceNoteBubble(isPlaying = isPlayingVoice, progress = voiceProgress, durationMs = entry.mediaDurationMs, onTogglePlay = onToggleVoicePlay)
+            }
+            if (caption != null) Text(caption, fontSize = 15.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.iosPressClickable(onLongClick = onOpenMenu, onClick = onEditDetails).padding(start = 6.dp, top = 6.dp))
+            Text("${if (isImage) "عکس" else "صدا"} · ${PersianDate.formatTime(entry.createdAt)}", fontSize = 12.sp, color = extra.mutedText, modifier = Modifier.padding(start = 6.dp, top = 5.dp))
+        }
+        return
+    }
 
     if (entry.isLocked) {
         Surface(
@@ -1173,8 +1164,6 @@ private fun AppleTimelineCard(
                 }
             }
 
-            if (entry.mediaType == "image") { Spacer(Modifier.height(10.dp)); ImageNotePreview(localPath = entry.mediaLocalPath, onClick = onOpenImage) }
-            if (entry.mediaType == "audio") { Spacer(Modifier.height(10.dp)); VoiceNoteBubble(isPlaying = isPlayingVoice, progress = voiceProgress, durationMs = entry.mediaDurationMs, onTogglePlay = onToggleVoicePlay) }
 
             if (entry.amount != null) {
                 Spacer(Modifier.height(10.dp))

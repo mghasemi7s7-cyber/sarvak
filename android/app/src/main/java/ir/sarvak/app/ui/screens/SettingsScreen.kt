@@ -26,6 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import ir.sarvak.app.util.UpdateChecker
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
@@ -519,13 +524,7 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
-        Text(
-            text = "سروک نسخه ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}",
-            fontFamily = Vazirmatn,
-            fontSize = 12.5.sp,
-            color = extra.mutedText,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
+        UpdateCard()
         Spacer(Modifier.height(104.dp))
     }
 
@@ -573,6 +572,53 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private enum class UpdateState { IDLE, CHECKING, LATEST, FAILED }
+
+/** یک ردیف: بزن تا بررسی کند؛ اگر نسخه‌ی تازه بود همان ردیف دکمه‌ی دانلود می‌شود. */
+@Composable
+private fun UpdateCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var state by remember { mutableStateOf(UpdateState.IDLE) }
+    var newVersion by remember { mutableStateOf<String?>(null) }
+    val fresh = newVersion
+    IosSettingsCard {
+        IosSettingsRow(
+            icon = Icons.Rounded.SystemUpdate,
+            badgeColor = if (fresh != null) Color(0xFF34C759) else Color(0xFF8E8E93),
+            label = if (fresh != null) "دانلود نسخه ${PersianDate.toPersianDigits(fresh)}" else "بررسی به‌روزرسانی",
+            value = when {
+                fresh != null -> null
+                state == UpdateState.CHECKING -> "در حال بررسی…"
+                state == UpdateState.LATEST -> "به‌روز است"
+                state == UpdateState.FAILED -> "دوباره بزنید"
+                else -> null
+            },
+            onClick = {
+                if (fresh != null) {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UpdateChecker.downloadUrl(fresh))))
+                    }.onFailure { android.widget.Toast.makeText(context, "مرورگری برای دانلود پیدا نشد.", android.widget.Toast.LENGTH_SHORT).show() }
+                } else if (state != UpdateState.CHECKING) {
+                    state = UpdateState.CHECKING
+                    scope.launch {
+                        val latest = runCatching { withContext(Dispatchers.IO) { UpdateChecker.latestVersion() } }.getOrNull()
+                        if (latest != null && UpdateChecker.isNewer(latest, BuildConfig.VERSION_NAME)) newVersion = latest
+                        state = if (latest == null) UpdateState.FAILED else UpdateState.LATEST
+                    }
+                }
+            }
+        )
+    }
+    IosSettingsFootnote(
+        when {
+            fresh != null -> "بعد از دانلود، فایل را باز کنید و «نصب» را بزنید. اطلاعات شما سر جایش می‌ماند؛ برنامه را حذف نکنید."
+            state == UpdateState.FAILED -> "به صفحه‌ی انتشار سروک وصل نشدیم. اینترنت را بررسی کنید."
+            else -> "نسخه‌ی نصب‌شده: ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}"
+        }
+    )
 }
 
 @Composable

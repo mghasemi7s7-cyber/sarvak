@@ -4,14 +4,25 @@ import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,11 +34,13 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,12 +58,10 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Highlight
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -60,8 +71,6 @@ import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Sms
@@ -95,6 +104,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -147,10 +157,17 @@ import ir.sarvak.app.data.model.NoteTextSize
 import ir.sarvak.app.ui.components.ImageLightboxDialog
 import ir.sarvak.app.ui.components.ImageNotePreview
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
+import ir.sarvak.app.ui.components.IosMotion
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import ir.sarvak.app.ui.components.onAccent
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import ir.sarvak.app.ui.components.GlassDock
+import ir.sarvak.app.ui.components.DockMode
+import ir.sarvak.app.ui.components.AttachMenu
+import ir.sarvak.app.ui.components.spreadingGap
+import ir.sarvak.app.ui.components.LiquidGlassSurface
 import ir.sarvak.app.ui.components.VoiceNoteBubble
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
@@ -170,7 +187,7 @@ import ir.sarvak.app.util.VoicePlayer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NoteEditorScreen(
     entry: EntryEntity,
@@ -524,7 +541,9 @@ fun NoteEditorScreen(
     val focusedBlock = blocks.getOrNull(focusedBlockIndex())
     val activeSel = focusedBlock?.let { selectionMap[it.id] ?: TextRange(it.text.length) } ?: TextRange.Zero
     val folderName = folders.firstOrNull { it.uuid == folderUuid }?.name
-    val scale = textSize.scale
+    // اندازه‌ها از ضبط صفحه‌ی Notes: متن ۱۷، فاصله‌ی خط ۲۸ و حاشیه‌ی ۲۴ روی صفحه‌ی ۳۹۳؛ روی گوشی‌های دیگر نسبت حفظ می‌شود
+    val fit = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 393f).coerceIn(0.92f, 1.08f)
+    val scale = textSize.scale * fit
 
     BackHandler {
         if (showMenu) {
@@ -543,15 +562,34 @@ fun NoteEditorScreen(
     ) {
         // فضای نوشتن کامل راست‌به‌چپ است
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        // خطی که نوشته می‌شود هیچ‌وقت پشت کیبورد، نوار ابزار یا دکمه‌های بالا نمی‌ماند
+        val caretSpec = remember(density, scrollState) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = with(density) {
+                    val top = 112.dp.toPx()
+                    val bottom = containerSize - 84.dp.toPx()
+                    when {
+                        // بیشتر از جای باقی‌مانده نخواه، وگرنه در ابتدا و انتهای یادداشت بی‌پایان تلاش می‌کند
+                        offset + size > bottom -> (offset + size - bottom).coerceAtMost((scrollState.maxValue - scrollState.value).toFloat())
+                        offset < top -> (offset - top).coerceAtLeast(-scrollState.value.toFloat())
+                        else -> 0f
+                    }
+                }
+            }
+        }
+        val fieldSpec = LocalBringIntoViewSpec.current
+        CompositionLocalProvider(LocalBringIntoViewSpec provides caretSpec) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .nestedScroll(nestedScrollConnection)
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
-                .padding(top = 62.dp, bottom = if (showStyleBar) 260.dp else 152.dp, start = 20.dp, end = 20.dp)
-                .imePadding()
+                .padding(top = 62.dp, bottom = 152.dp, start = 24.dp, end = 24.dp)
         ) {
+        // خود جعبه‌های متن قاعده‌ی معمولی را دارند، وگرنه با اسکرول صفحه دعوا می‌کنند
+        CompositionLocalProvider(LocalBringIntoViewSpec provides fieldSpec) {
             // با کشیدن صفحه به پایین، تاریخ ویرایش دیده می‌شود
             if (pullDownPx.value > 1f) {
                 Box(
@@ -701,8 +739,8 @@ fun NoteEditorScreen(
                         RichBlockType.HEADING -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Bold,
-                            fontSize = (22f * scale).sp,
-                            lineHeight = (33f * scale).sp,
+                            fontSize = (21f * scale).sp,
+                            lineHeight = (31f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -712,8 +750,8 @@ fun NoteEditorScreen(
                         RichBlockType.SUBHEADING -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = (19f * scale).sp,
-                            lineHeight = (30f * scale).sp,
+                            fontSize = (18f * scale).sp,
+                            lineHeight = (31f * scale).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -723,8 +761,8 @@ fun NoteEditorScreen(
                         RichBlockType.QUOTE -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontStyle = FontStyle.Italic,
-                            fontSize = (18f * scale).sp,
-                            lineHeight = (29f * scale).sp,
+                            fontSize = (17f * scale).sp,
+                            lineHeight = (28f * scale).sp,
                             color = extra.bodyText,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
@@ -734,8 +772,8 @@ fun NoteEditorScreen(
                         else -> TextStyle(
                             fontFamily = Vazirmatn,
                             fontWeight = FontWeight.Normal,
-                            fontSize = (18f * scale).sp,
-                            lineHeight = (29f * scale).sp,
+                            fontSize = (17f * scale).sp,
+                            lineHeight = (28f * scale).sp,
                             color = if (block.type == RichBlockType.CHECKLIST && block.checked) extra.mutedText else extra.bodyText,
                             textDecoration = if (block.type == RichBlockType.CHECKLIST && block.checked) TextDecoration.LineThrough else TextDecoration.None,
                             textDirection = paragraphDir,
@@ -773,18 +811,17 @@ fun NoteEditorScreen(
                         else -> if (blocks.size == 1 || (blocks.size == 2 && idx == 1 && block.text.isEmpty())) "شروع به نوشتن کنید..." else ""
                     }
 
-                    // مثل اپل: خط بعد از Enter همان فاصله‌ی خط معمولی را دارد و پاراگراف با یک خط خالی جدا می‌شود
+                    // خط بعد از Enter همان فاصله‌ی خط معمولی را دارد؛ پاراگراف با یک خط خالی جدا می‌شود
                     val topPad = when (block.type) {
                         RichBlockType.TITLE -> if (idx == 0) 0.dp else 12.dp
                         RichBlockType.HEADING -> if (idx == 0) 0.dp else 10.dp
                         RichBlockType.SUBHEADING -> if (idx == 0) 0.dp else 6.dp
-                        RichBlockType.CHECKLIST -> 4.dp
+                        RichBlockType.CHECKLIST -> 2.dp
                         else -> 0.dp
                     }
                     val bottomPad = when (block.type) {
                         RichBlockType.TITLE -> 6.dp
-                        RichBlockType.HEADING, RichBlockType.SUBHEADING -> 2.dp
-                        RichBlockType.CHECKLIST -> 4.dp
+                        RichBlockType.HEADING, RichBlockType.SUBHEADING, RichBlockType.CHECKLIST -> 2.dp
                         else -> 0.dp
                     }
 
@@ -810,8 +847,8 @@ fun NoteEditorScreen(
                                         contentDescription = "تیک",
                                         tint = if (block.checked) accentYellow else Color(0xFFC2C2C6),
                                         modifier = Modifier
-                                            .padding(top = 2.dp, end = 12.dp)
-                                            .size(25.dp)
+                                            .padding(top = 3.dp, start = 22.dp, end = 18.dp)
+                                            .size(22.dp)
                                             .clip(CircleShape)
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
@@ -841,7 +878,7 @@ fun NoteEditorScreen(
                                     Text(
                                         text = "${PersianDate.toPersianDigits(displayNumber.toString())}.",
                                         fontFamily = Vazirmatn,
-                                        fontSize = (18f * scale).sp, lineHeight = (29f * scale).sp,
+                                        fontSize = (17f * scale).sp, lineHeight = (28f * scale).sp,
                                         fontWeight = FontWeight.Normal,
                                         color = extra.bodyText,
                                         modifier = Modifier.padding(end = 8.dp).widthIn(min = 20.dp)
@@ -1007,56 +1044,139 @@ fun NoteEditorScreen(
                     }
             )
         }
+        }
+        }
 
         }
 
-        // نوار بالا مثل Notes: زرد، تخت و بدون قاب
+        // متن زیر دکمه‌ها نرم محو می‌شود
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to canvasBg.copy(alpha = 0.96f), 0.45f to canvasBg.copy(alpha = 0.80f), 1f to canvasBg.copy(alpha = 0f))).statusBarsPadding().height(64.dp))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(canvasBg.copy(alpha = 0f), canvasBg.copy(alpha = 0.92f)))).navigationBarsPadding().imePadding().height(84.dp))
+
+        // نوار بالای شناور — قفل‌شده روی چیدمان دقیق LTR مطابق مرجع 8t5jxl (بدون جابه‌جایی راست‌به‌چپ)
         val monoInk = MaterialTheme.colorScheme.onSurface
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .background(canvasBg)
                     .statusBarsPadding()
-                    .height(54.dp)
-                    .padding(start = 6.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    Modifier.weight(1f).height(44.dp).iosPressScale(pressedScale = 0.96f) {
-                        val cur = buildCurrentEntry()
-                        onSave(cur)
-                        onBack(cur)
-                    },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(NotesGlyphs.Left, contentDescription = "بازگشت", tint = accentYellow, modifier = Modifier.padding(start = 6.dp).size(25.dp))
-                    Text(
-                        folderName ?: if (entry.contactUuid == "standalone-notes") "یادداشت‌ها" else "بازگشت",
-                        fontSize = 17.sp, color = accentYellow, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                EditorGlassCircle(onClick = {
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onBack(cur)
+                }) {
+                    Icon(
+                        imageVector = NotesGlyphs.Left,
+                        contentDescription = "بازگشت",
+                        tint = monoInk,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-                if (isEditingMode) {
-                    NavIcon(NotesGlyphs.Undo, "واگرد", accentYellow, undoStack.isNotEmpty()) { performUndo() }
-                    NavIcon(NotesGlyphs.Redo, "ازنو", accentYellow, redoStack.isNotEmpty()) { performRedo() }
-                }
-                NavIcon(NotesGlyphs.Share, "اشتراک‌گذاری", accentYellow) {
-                    val txt = RichDocumentEngine.toShareableText(RichDocument(blocks))
-                    if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
-                }
-                NavIcon(NotesGlyphs.MoreCircle, "بیشتر", accentYellow) { showMenu = true }
-                if (isEditingMode) {
-                    Box(
-                        Modifier.height(44.dp).iosPressScale {
-                            onSave(buildCurrentEntry())
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                            showStyleBar = false
-                            explicitEditing = false
-                        }.padding(horizontal = 8.dp).semantics { contentDescription = "تأیید و ذخیره" },
-                        contentAlignment = Alignment.Center
-                    ) { Text("تمام", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = accentYellow) }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    // Undo فقط وقتی تاریخچه ویرایش وجود دارد با انیمیشن فنری ظاهر می‌شود
+                    AnimatedVisibility(
+                        visible = isEditingMode && undoStack.isNotEmpty(),
+                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.End, clip = false) + scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.5f) + fadeIn(tween(150)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 520f), shrinkTowards = Alignment.End, clip = false) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
+                    ) {
+                        Box(Modifier.padding(end = 10.dp)) { EditorGlassCircle(onClick = { performUndo() }) {
+                            Icon(
+                                imageVector = NotesGlyphs.Undo,
+                                contentDescription = "واگرد",
+                                tint = monoInk,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } }
+                    }
+
+                    // کپسول [اشتراک‌گذاری | ...]
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(999.dp),
+                        elevation = 8.dp,
+                        alphaLight = 0.94f,
+                        modifier = Modifier.height(44.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .iosPressClickable {
+                                        val txt = RichDocumentEngine.toShareableText(RichDocument(blocks))
+                                        if (txt.isNotBlank()) PhoneUtils.shareText(context, txt)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = NotesGlyphs.Share,
+                                    contentDescription = "اشتراک‌گذاری",
+                                    tint = monoInk,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .iosPressClickable { showMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = NotesGlyphs.More,
+                                    contentDescription = "بیشتر",
+                                    tint = monoInk,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // دکمه طلایی دایره‌ای ✓ (44dp دقیقاً مشابه مرجع)
+                    AnimatedVisibility(
+                        visible = isEditingMode,
+                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.End, clip = false) + scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.5f) + fadeIn(tween(150)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 520f), shrinkTowards = Alignment.End, clip = false) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 10.dp)
+                                .size(44.dp)
+                                .shadow(8.dp, CircleShape, spotColor = accentYellow.copy(alpha = 0.42f), ambientColor = accentYellow.copy(alpha = 0.20f))
+                                .clip(CircleShape)
+                                .background(accentYellow)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSave(buildCurrentEntry())
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    showStyleBar = false
+                                    explicitEditing = false
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "تأیید و ذخیره",
+                                tint = if (isDark) Color.Black else Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1073,6 +1193,9 @@ fun NoteEditorScreen(
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                if (redoStack.isNotEmpty()) {
+                    PopoverMenuRow("ازنو (Redo)", Icons.AutoMirrored.Rounded.Redo, tint = monoInk) { showMenu = false; performRedo() }
+                }
                 PopoverMenuRow(
                     if (isPinned) "برداشتن سنجاق" else "سنجاق یادداشت",
                     Icons.Outlined.PushPin,
@@ -1114,139 +1237,154 @@ fun NoteEditorScreen(
             }
         }
 
-        // نوار پایین: هنگام خواندن سه ابزار زرد؛ هنگام نوشتن نوار خاکستری چسبیده به کیبورد؛ «Aa» پنل قالب را جای کیبورد باز می‌کند
+        // نوار پایین: کپسول ابزار خودش پهن می‌شود و نوار نوشتن می‌شود؛ گیره هم خودش به منو تبدیل می‌شود
+        if (showAttachSheet) {
+            Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { showAttachSheet = false })
+        }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
-                Modifier
+                modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(if (isEditingMode) extra.groupedBg else canvasBg)
                     .navigationBarsPadding()
                     .imePadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
             ) {
-                if (!isEditingMode) {
-                    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        NavIcon(NotesGlyphs.CheckList, "چک‌لیست", accentYellow) { insertOrToggleListBlock(RichBlockType.CHECKLIST) }
-                        NavIcon(NotesGlyphs.Clip, "پیوست", accentYellow) { showAttachSheet = true }
-                        NavIcon(NotesGlyphs.Compose, "یادداشت جدید", accentYellow) { onSave(buildCurrentEntry()); onNewNote() }
-                    }
-                } else if (isRecordingVoice) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
-                                Text(
-                                    "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
-                                    color = extra.red,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Button(
-                                    onClick = onStopVoiceAndSave,
-                                    colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
-                                    shape = RoundedCornerShape(20.dp)
+                val dock = when {
+                    showAttachSheet -> DockMode.ATTACH
+                    isEditingMode -> DockMode.EDIT
+                    else -> DockMode.READ
+                }
+                val ink = MaterialTheme.colorScheme.onSurface
+                GlassDock(dock, Modifier.align(Alignment.BottomStart)) { mode ->
+                    when (mode) {
+                        DockMode.READ -> Row(Modifier.height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            DockIcon(NotesGlyphs.CheckList, "چک‌لیست", ink) { insertOrToggleListBlock(RichBlockType.CHECKLIST) }
+                            DockIcon(NotesGlyphs.Clip, "پیوست", ink) { showAttachSheet = true }
+                        }
+                        DockMode.ATTACH -> AttachMenu(
+                            onCamera = { showAttachSheet = false; onCaptureCamera() },
+                            onGallery = { showAttachSheet = false; onPickGallery() },
+                            onRecord = { showAttachSheet = false; onStartVoiceRecord() }
+                        )
+                        DockMode.EDIT -> {
+                            val gap = spreadingGap(24.dp)
+                            if (isRecordingVoice) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        TextButton(onClick = onCancelVoiceRecord) { Text("لغو", color = extra.red) }
+                                        Text(
+                                            "در حال ضبط... ${MediaUtils.formatDuration(recordingSeconds * 1000)}",
+                                            color = extra.red,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Button(
+                                            onClick = onStopVoiceAndSave,
+                                            colors = ButtonDefaults.buttonColors(containerColor = accentYellow, contentColor = if (isDark) Color.Black else Color.White),
+                                            shape = RoundedCornerShape(20.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("ثبت ویس")
+                                        }
+                                    }
+                                }
+                            } else Column {
+                                AnimatedVisibility(
+                                    visible = showStyleBar,
+                                    enter = expandVertically(spring(dampingRatio = 0.86f, stiffness = 420f), expandFrom = Alignment.Bottom) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = 520f), shrinkTowards = Alignment.Bottom) + fadeOut(tween(110))
                                 ) {
-                                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("ثبت ویس")
+                                    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AnimatedVisibility(showHighlightColors) {
+                                            HighlightColorRow(focusedBlock?.highlightColorIndex ?: 0) { setBlockHighlightColor(it); showHighlightColors = false }
+                                        }
+                                        SlidingStyleSegmentedBar(focusedBlock?.type ?: RichBlockType.BODY, isDark) { setBlockTypeForCurrent(it) }
+                                    }
+                                }
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(gap),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    item {
+                                        ToolbarTextGlyphBtn(
+                                            text = "Aa",
+                                            active = showStyleBar,
+                                            accent = accentYellow,
+                                            isDark = isDark,
+                                            fontSizeSp = 16.5f,
+                                            fontWeight = FontWeight.Medium,
+                                            onClick = {
+                                                showStyleBar = !showStyleBar
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        )
+                                    }
+                                    item { ToolbarIconBtn(NotesGlyphs.CheckList, focusedBlock?.type == RichBlockType.CHECKLIST, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.CHECKLIST) } }
+                                    item { ToolbarIconBtn(NotesGlyphs.Table, false, accentYellow, isDark) { insertTableBlock() } }
+                                    item { ToolbarIconBtn(NotesGlyphs.Clip, showAttachSheet, accentYellow, isDark) { showAttachSheet = true } }
+                                    item {
+                                        val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("B", bActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Bold) {
+                                            toggleInlineStyle(InlineStyleKind.BOLD)
+                                        }
+                                    }
+                                    item {
+                                        val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("I", iActive, accentYellow, isDark, fontSizeSp = 19f, fontWeight = FontWeight.Medium, italic = true) {
+                                            toggleInlineStyle(InlineStyleKind.ITALIC)
+                                        }
+                                    }
+                                    item {
+                                        val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("U", uActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, underline = true) {
+                                            toggleInlineStyle(InlineStyleKind.UNDERLINE)
+                                        }
+                                    }
+                                    item {
+                                        val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
+                                        ToolbarTextGlyphBtn("S", sActive, accentYellow, isDark, fontSizeSp = 18.5f, fontWeight = FontWeight.Medium, strikethrough = true) {
+                                            toggleInlineStyle(InlineStyleKind.STRIKE)
+                                        }
+                                    }
+                                    item {
+                                        val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
+                                        ToolbarIconBtn(Icons.Outlined.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
+                                    }
+                                    item {
+                                        Box(
+                                            Modifier.size(40.dp).iosPressScale(pressedScale = 0.90f) { showHighlightColors = !(showStyleBar && showHighlightColors); showStyleBar = true },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(Modifier.size(20.dp).clip(CircleShape).background(HighlightPalette.getOrElse(focusedBlock?.highlightColorIndex ?: 0) { accentYellow }))
+                                        }
+                                    }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatIndentDecrease, false, accentYellow, isDark) { changeBlockIndent(-1) } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatIndentIncrease, false, accentYellow, isDark) { changeBlockIndent(1) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, focusedBlock?.type == RichBlockType.BULLET, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.BULLET) } }
+                                    item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
+                                    item { ToolbarIconBtn(Icons.Outlined.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                 }
                             }
                         }
-                } else if (showStyleBar) {
-                    fun inlineActive(kind: InlineStyleKind) =
-                        (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, kind, activeSel)) || kind in activeTypingStyles
-                    val current = focusedBlock?.type ?: RichBlockType.BODY
-                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            NavIcon(NotesGlyphs.Close, "بستن قالب", extra.mutedText, size = 16) { showStyleBar = false; keyboardController?.show() }
-                            Spacer(Modifier.weight(1f))
-                            Text("قالب", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 4.dp))
-                        }
-                        // از راست به چپ: عنوان، تیتر، زیرتیتر، متن
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StyleChoice("عنوان", 22, FontWeight.Bold, current == RichBlockType.TITLE) { setBlockTypeForCurrent(RichBlockType.TITLE) }
-                                StyleChoice("تیتر", 19, FontWeight.Bold, current == RichBlockType.HEADING) { setBlockTypeForCurrent(RichBlockType.HEADING) }
-                                StyleChoice("زیرتیتر", 16, FontWeight.SemiBold, current == RichBlockType.SUBHEADING) { setBlockTypeForCurrent(RichBlockType.SUBHEADING) }
-                                StyleChoice("متن", 16, FontWeight.Normal, current == RichBlockType.BODY) { setBlockTypeForCurrent(RichBlockType.BODY) }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FormatGroup(Modifier.weight(4f)) {
-                                FormatLetter("B", "پررنگ", inlineActive(InlineStyleKind.BOLD), FontWeight.Bold) { toggleInlineStyle(InlineStyleKind.BOLD) }
-                                FormatLetter("I", "کج", inlineActive(InlineStyleKind.ITALIC), style = FontStyle.Italic) { toggleInlineStyle(InlineStyleKind.ITALIC) }
-                                FormatLetter("U", "زیرخط", inlineActive(InlineStyleKind.UNDERLINE), decoration = TextDecoration.Underline) { toggleInlineStyle(InlineStyleKind.UNDERLINE) }
-                                FormatLetter("S", "خط‌خورده", inlineActive(InlineStyleKind.STRIKE), decoration = TextDecoration.LineThrough) { toggleInlineStyle(InlineStyleKind.STRIKE) }
-                            }
-                            FormatGroup(Modifier.weight(2f)) {
-                                FormatIcon(Icons.Outlined.Highlight, "هایلایت", inlineActive(InlineStyleKind.HIGHLIGHT)) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
-                                FormatCell("رنگ هایلایت", showHighlightColors, { showHighlightColors = !showHighlightColors }) {
-                                    Box(Modifier.size(17.dp).clip(CircleShape).background(HighlightPalette.getOrElse(focusedBlock?.highlightColorIndex ?: 0) { accentYellow }))
-                                }
-                            }
-                        }
-                        AnimatedVisibility(showHighlightColors) {
-                            HighlightColorRow(focusedBlock?.highlightColorIndex ?: 0) { setBlockHighlightColor(it); showHighlightColors = false }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FormatGroup(Modifier.weight(2f)) {
-                                FormatIcon(Icons.AutoMirrored.Rounded.FormatListBulleted, "فهرست نقطه‌ای", current == RichBlockType.BULLET) { insertOrToggleListBlock(RichBlockType.BULLET) }
-                                FormatIcon(Icons.Rounded.FormatListNumbered, "فهرست شماره‌دار", current == RichBlockType.NUMBERED) { insertOrToggleListBlock(RichBlockType.NUMBERED) }
-                            }
-                            FormatGroup(Modifier.weight(2f)) {
-                                FormatIcon(Icons.AutoMirrored.Rounded.FormatIndentDecrease, "کم کردن تورفتگی", false) { changeBlockIndent(-1) }
-                                FormatIcon(Icons.AutoMirrored.Rounded.FormatIndentIncrease, "بیشتر کردن تورفتگی", false) { changeBlockIndent(1) }
-                            }
-                            FormatGroup(Modifier.weight(1f)) {
-                                FormatIcon(Icons.Rounded.FormatQuote, "نقل‌قول", current == RichBlockType.QUOTE) { insertOrToggleListBlock(RichBlockType.QUOTE) }
-                            }
-                        }
-                    }
-                } else {
-                    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).iosPressScale { showStyleBar = true; keyboardController?.hide() }, contentAlignment = Alignment.Center) {
-                            Text("Aa", fontSize = 19.sp, color = ink)
-                        }
-                        NavIcon(NotesGlyphs.CheckList, "چک‌لیست", if (focusedBlock?.type == RichBlockType.CHECKLIST) accentYellow else ink) { insertOrToggleListBlock(RichBlockType.CHECKLIST) }
-                        NavIcon(NotesGlyphs.Table, "جدول", ink) { insertTableBlock() }
-                        NavIcon(NotesGlyphs.Clip, "پیوست", ink) { showAttachSheet = true }
-                        NavIcon(Icons.Outlined.Tag, "برچسب", ink) { insertTagAtCursor() }
-                        NavIcon(NotesGlyphs.Close, "بستن کیبورد", extra.mutedText, size = 18) { keyboardController?.hide() }
                     }
                 }
-            }
-        }
-
-        // منوی پیوست شیشه‌ای شناور دقیقاً بالای نوار ابزار (مطابق دقیق تصویر دوم lfwq8o — تک‌رنگ، سایه نرم، گوشه ۲۶dp)
-        IosGlassPopoverMenu(
-            expanded = showAttachSheet,
-            transformOrigin = TransformOrigin(if (isEditingMode) 0.4f else 0.35f, 1f),
-            onDismiss = { showAttachSheet = false },
-            modifier = Modifier
-                .align(if (isEditingMode) Alignment.BottomEnd else Alignment.BottomStart)
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 60.dp)
-                .width(250.dp)
-        ) {
-            Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                GlassAttachMenuRow(Icons.Outlined.PhotoCamera, "گرفتن عکس با دوربین") {
-                    showAttachSheet = false; onCaptureCamera()
-                }
-                GlassAttachMenuRow(Icons.Outlined.PhotoLibrary, "انتخاب عکس از گالری") {
-                    showAttachSheet = false; onPickGallery()
-                }
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = extra.hairline,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-                GlassAttachMenuRow(Icons.Outlined.Mic, "ضبط یادداشت صوتی") {
-                    showAttachSheet = false; onStartVoiceRecord()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isEditingMode,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    enter = fadeIn(tween(200, delayMillis = 90)) + scaleIn(IosMotion.ContextBounceSpring, initialScale = 0.7f),
+                    exit = fadeOut(tween(160)) + scaleOut(tween(180), targetScale = 0.8f)
+                ) {
+                    LiquidGlassSurface(shape = CircleShape, elevation = 12.dp, alphaLight = 0.94f, modifier = Modifier.size(50.dp).iosPressScale(pressedScale = 1.1f) { onSave(buildCurrentEntry()); onNewNote() }) {
+                        Icon(NotesGlyphs.Compose, contentDescription = "یادداشت جدید", tint = ink, modifier = Modifier.align(Alignment.Center).size(24.dp))
+                    }
                 }
             }
         }
@@ -1364,46 +1502,89 @@ private fun HighlightColorRow(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun NavIcon(icon: ImageVector, label: String, tint: Color, enabled: Boolean = true, size: Int = 23, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp, 44.dp).iosPressScale(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = if (enabled) tint else LocalSarvakColors.current.mutedText.copy(alpha = 0.4f), modifier = Modifier.size(size.dp))
+private fun SlidingStyleSegmentedBar(
+    activeType: RichBlockType,
+    isDark: Boolean,
+    onSelect: (RichBlockType) -> Unit
+) {
+    val styles = remember {
+        listOf(
+            Triple(RichBlockType.TITLE, "عنوان", 16.5.sp to FontWeight.Bold),
+            Triple(RichBlockType.HEADING, "تیتر", 15.sp to FontWeight.Bold),
+            Triple(RichBlockType.SUBHEADING, "زیرتیتر", 13.sp to FontWeight.SemiBold),
+            Triple(RichBlockType.BODY, "متن", 14.5.sp to FontWeight.Normal)
+        )
+    }
+    val selectedIndex = styles.indexOfFirst { it.first == activeType }.takeIf { it >= 0 } ?: 3
+    val trackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEBEBED)
+    val pillColor = if (isDark) Color(0xFF48484A) else Color.White
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(trackColor)
+            .padding(3.dp)
+    ) {
+        val segmentWidth = maxWidth / styles.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+            label = "aaPillSlide"
+        )
+
+        // کپسول لغزنده متحرک
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .height(32.dp)
+                .shadow(2.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.08f))
+                .clip(RoundedCornerShape(999.dp))
+                .background(pillColor)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            styles.forEach { (bType, label, fontSpec) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(bType) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = Vazirmatn,
+                        fontSize = fontSpec.first,
+                        fontWeight = fontSpec.second,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun StyleChoice(label: String, size: Int, weight: FontWeight, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (active) LocalSarvakColors.current.note else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(label, fontSize = size.sp, fontWeight = weight, color = if (active) onAccent() else MaterialTheme.colorScheme.onSurface, maxLines = 1) }
+private fun EditorGlassCircle(onClick: () -> Unit, content: @Composable () -> Unit) {
+    LiquidGlassSurface(
+        shape = CircleShape,
+        elevation = 6.dp,
+        modifier = Modifier
+            .size(44.dp)
+            .iosPressScale(pressedScale = 1.1f, onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
 }
-
-@Composable
-private fun FormatGroup(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(modifier.height(46.dp).clip(RoundedCornerShape(12.dp)).background(LocalSarvakColors.current.searchBg), content = content)
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.FormatCell(label: String, active: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier.weight(1f).fillMaxHeight().background(if (active) LocalSarvakColors.current.note else Color.Transparent)
-            .clickable(onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.FormatLetter(
-    letter: String, label: String, active: Boolean, weight: FontWeight = FontWeight.Medium,
-    style: FontStyle = FontStyle.Normal, decoration: TextDecoration = TextDecoration.None, onClick: () -> Unit
-) = FormatCell(label, active, onClick) {
-    Text(letter, fontSize = 19.sp, fontWeight = weight, fontStyle = style, textDecoration = decoration, color = if (active) onAccent() else MaterialTheme.colorScheme.onSurface)
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.FormatIcon(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) =
-    FormatCell(label, active, onClick) { Icon(icon, contentDescription = null, tint = if (active) onAccent() else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
 
 @Composable
 private fun PopoverMenuRow(
@@ -1426,6 +1607,85 @@ private fun PopoverMenuRow(
     }
 }
 
+/**
+ * دکمه متنی تایپوگرافی دقیق (Aa / B / I / U / S) با دایره طلایی توپر (#E5AF0A) در حالت فعال
+ * دقیقاً مشابه مرجع NoteKit / Apple Notes iOS 26
+ */
+@Composable
+private fun ToolbarTextGlyphBtn(
+    text: String,
+    active: Boolean,
+    accent: Color,
+    isDark: Boolean,
+    fontSizeSp: Float = 18f,
+    fontWeight: FontWeight = FontWeight.Medium,
+    italic: Boolean = false,
+    underline: Boolean = false,
+    strikethrough: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bgAlpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(150),
+        label = "tbGlyphActive"
+    )
+    val decoration = when {
+        underline && strikethrough -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+        underline -> TextDecoration.Underline
+        strikethrough -> TextDecoration.LineThrough
+        else -> TextDecoration.None
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .iosPressScale(pressedScale = 1.14f, onClick = onClick)
+            .clip(CircleShape)
+            .background(accent.copy(alpha = bgAlpha)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontFamily = Vazirmatn,
+            fontSize = fontSizeSp.sp,
+            fontWeight = fontWeight,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            textDecoration = decoration,
+            color = if (active) (if (isDark) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+    }
+}
+
+@Composable
+private fun ToolbarIconBtn(
+    icon: ImageVector,
+    active: Boolean,
+    accent: Color,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val bgAlpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(150),
+        label = "tbActive"
+    )
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .iosPressScale(pressedScale = 1.14f, onClick = onClick)
+            .clip(CircleShape)
+            .background(accent.copy(alpha = bgAlpha)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) (if (isDark) Color.Black else Color.White) else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
+
 @Composable
 private fun AttachRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Row(
@@ -1442,32 +1702,10 @@ private fun AttachRow(icon: ImageVector, label: String, tint: Color, onClick: ()
     }
 }
 
-/**
- * ردیف منوی پیوست شیشه‌ای تک‌رنگ مطابق دقیق تصویر مرجع lfwq8o
- */
 @Composable
-private fun GlassAttachMenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .iosPressClickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(21.dp)
-        )
-        Text(
-            text = label,
-            fontFamily = Vazirmatn,
-            fontSize = 17.sp, lineHeight = 24.sp,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+private fun DockIcon(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(46.dp).iosPressScale(pressedScale = 1.16f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
 
