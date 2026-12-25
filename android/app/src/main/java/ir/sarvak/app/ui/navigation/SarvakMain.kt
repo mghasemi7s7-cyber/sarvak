@@ -107,7 +107,6 @@ import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.NotesViewMode
 import ir.sarvak.app.data.model.OverviewEntryItem
-import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.data.model.ThemeMode
 import ir.sarvak.app.data.model.UserProfile
@@ -136,6 +135,7 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
+import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ReminderScheduler
 import ir.sarvak.app.util.VoiceRecorder
@@ -173,7 +173,6 @@ fun SarvakMain(
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderEntity>>(emptyList()) }
-    var stats by remember { mutableStateOf(OverviewStats()) }
     var syncProgress by remember { mutableStateOf<Pair<Float, String>?>(null) }
     var onboarding by remember {
         mutableStateOf(if (!repository.prefs.onboardingDone && !repository.prefs.isLoggedIn) OnboardingStep.PHONE else null)
@@ -235,6 +234,7 @@ fun SarvakMain(
 
     // پیامک
     var pendingSmsEntryUuid by remember { mutableStateOf<String?>(null) }
+    var contactTouches by remember { mutableStateOf(repository.prefs.contactTouches) }
     var awaitSmsReturn by remember { mutableStateOf(false) }
     var showSmsConfirmBanner by remember { mutableStateOf(false) }
 
@@ -272,7 +272,6 @@ fun SarvakMain(
         allNotes = repository.getAllNotesWithMeta(includeDeleted = false)
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
-        stats = repository.getStats()
         overviewItems = repository.getOverviewItems("follow")
         val cid = activeContactUuid
         if (cid != null) {
@@ -309,10 +308,29 @@ fun SarvakMain(
         val at = e.reminderAt
         if (at != null && at > System.currentTimeMillis() && !e.isDone && !e.isDeleted) {
             val name = repository.getContact(e.contactUuid)?.name ?: "سروک"
-            val body = if (e.isLocked) "یادداشت قفل‌شده" else e.content
-            ReminderScheduler.schedule(context, e.uuid, name, e.type.label, body, at)
+            val meeting = Meeting.isMeeting(e)
+            val body = when {
+                e.isLocked -> "یادداشت قفل‌شده"
+                meeting -> "${e.content} · ساعت ${PersianDate.formatTime(e.dueAt ?: at)}"
+                else -> e.content
+            }
+            ReminderScheduler.schedule(context, e.uuid, name, if (meeting) Meeting.TITLE else e.type.label, body, at)
         } else {
             ReminderScheduler.cancel(context, e.uuid)
+        }
+    }
+
+    fun touchContact(uuid: String) {
+        contactTouches = contactTouches + (uuid to System.currentTimeMillis())
+        repository.prefs.contactTouches = contactTouches
+    }
+
+    fun openSms(contact: ContactEntity, entryUuid: String, body: String) {
+        if (PhoneUtils.openSmsComposer(context, contact.phone, body)) {
+            touchContact(contact.uuid)
+            pendingSmsEntryUuid = entryUuid
+            awaitSmsReturn = true
+            showSmsConfirmBanner = false
         }
     }
 
@@ -748,7 +766,6 @@ fun SarvakMain(
                             notes = allNotes,
                             deletedNotes = deletedNotes,
                             folders = folders,
-                            stats = stats,
                             viewMode = viewMode,
                             sortOrder = sortOrder,
                             isCloudConnected = isLoggedIn,
@@ -882,7 +899,7 @@ fun SarvakMain(
                         MainTab.CONTACTS -> ContactsScreen(
                             navigationEnabled = currentTab == MainTab.CONTACTS && !isShowingTimeline && !isShowingNoteEditor,
                             summaries = summaries,
-                            stats = stats,
+                            contactTouches = contactTouches,
                             customCategories = customCategories,
                             onCreateCustomCategory = { label, colorIdx ->
                                 val key = "custom_${System.currentTimeMillis()}"
@@ -1407,12 +1424,7 @@ fun SarvakMain(
                             }
                             reloadAll()
                             if (sendSms) {
-                                val opened = PhoneUtils.openSmsComposer(context, currentContact.phone, content)
-                                if (opened) {
-                                    pendingSmsEntryUuid = saved.uuid
-                                    awaitSmsReturn = true
-                                    showSmsConfirmBanner = false
-                                }
+                                openSms(currentContact, saved.uuid, content)
                             }
                             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
                         }
@@ -1452,15 +1464,36 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
+                    onCall = {
+                        PhoneUtils.openDialer(context, currentContact.phone)
+                        touchContact(currentContact.uuid)
+                    },
+                    onSaveMeeting = { existing, draft ->
+                        if (draft.remind) ensureNotificationPermission()
+                        scope.launch {
+                            val now = System.currentTimeMillis()
+                            val base = existing ?: EntryEntity(contactUuid = currentContact.uuid, type = EntryType.ACTION, content = "", createdAt = now)
+                            val saved = repository.saveFullEntry(
+                                base.copy(
+                                    title = Meeting.TITLE, content = Meeting.content(draft.topic), dueAt = draft.at,
+                                    reminderAt = if (draft.remind) Meeting.reminderFor(draft.at, now) else null,
+                                    sentViaSms = base.sentViaSms || draft.sendSms,
+                                    smsStatus = if (draft.sendSms) SmsStatus.OPENED else base.smsStatus,
+                                    smsSentAt = if (draft.sendSms) now else base.smsSentAt,
+                                    smsPhone = if (draft.sendSms) currentContact.phone else base.smsPhone
+                                )
+                            )
+                            syncReminder(saved)
+                            reloadAll()
+                            if (draft.sendSms) openSms(currentContact, saved.uuid, Meeting.smsText(draft.at, draft.topic))
+                            if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                        }
+                    },
                     onSendEntrySms = { entry ->
                         scope.launch {
                             repository.updateSmsStatus(entry, SmsStatus.OPENED, currentContact.phone)
                             reloadAll()
-                            if (PhoneUtils.openSmsComposer(context, currentContact.phone, entry.content)) {
-                                pendingSmsEntryUuid = entry.uuid
-                                awaitSmsReturn = true
-                                showSmsConfirmBanner = false
-                            }
+                            openSms(currentContact, entry.uuid, if (Meeting.isMeeting(entry)) Meeting.smsText(entry.dueAt!!, Meeting.topic(entry)) else entry.content)
                         }
                     },
                     onConfirmSmsStatus = { entry, status ->

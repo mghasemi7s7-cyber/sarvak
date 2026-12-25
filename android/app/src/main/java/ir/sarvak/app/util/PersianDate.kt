@@ -81,6 +81,22 @@ object PersianDate {
         return toPersianDigits("${j.day} $month ${j.year}")
     }
 
+    /** ظهر روز اول همان ماه شمسی؛ ظهر، تا تغییر ساعت رسمی روز را جابه‌جا نکند. */
+    fun monthStart(millis: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 12)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, 1 - fromMillis(millis).day)
+    }.timeInMillis
+
+    fun monthDays(start: Long): List<Long> {
+        val month = fromMillis(start).month
+        return (0..30).map { n -> Calendar.getInstance().apply { timeInMillis = start; add(Calendar.DAY_OF_YEAR, n) }.timeInMillis }
+            .filter { fromMillis(it).month == month }
+    }
+
     fun monthOrYearLabel(millis: Long): String {
         val d = fromMillis(millis)
         val now = fromMillis(System.currentTimeMillis())

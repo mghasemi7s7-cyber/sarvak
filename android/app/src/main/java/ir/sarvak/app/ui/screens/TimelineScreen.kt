@@ -58,6 +58,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -136,6 +137,8 @@ import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.ui.components.ActionEditorSheet
+import ir.sarvak.app.ui.components.MeetingDraft
+import ir.sarvak.app.ui.components.MeetingSheet
 import ir.sarvak.app.ui.components.BalanceSummaryDialog
 import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.DealQuickDialog
@@ -161,6 +164,7 @@ import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.OkrCodec
+import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.VoicePlayer
@@ -169,6 +173,7 @@ import kotlinx.coroutines.delay
 private enum class TimelineFilter(val label: String) {
     ALL("همه"),
     ACTION("اقدام"),
+    MEETING("جلسه"),
     NOTE("یادداشت"),
     DEAL("معامله"),
     OKR("OKR"),
@@ -218,6 +223,8 @@ fun TimelineScreen(
     ) -> Unit,
     onConvertEntryType: (entry: EntryEntity, newType: EntryType) -> Unit = { _, _ -> },
     onToggleDone: (EntryEntity) -> Unit,
+    onSaveMeeting: (existing: EntryEntity?, draft: MeetingDraft) -> Unit,
+    onCall: () -> Unit,
     onSendEntrySms: (EntryEntity) -> Unit,
     onConfirmSmsStatus: (EntryEntity, SmsStatus) -> Unit,
     onDeleteEntry: (EntryEntity) -> Unit,
@@ -243,6 +250,8 @@ fun TimelineScreen(
     // پنجره‌های جمع‌وجور و شناور برای همه بخش‌ها (غیر تمام‌صفحه)
     var showNoteDialog by remember { mutableStateOf(false) }
     var showActionDialog by remember { mutableStateOf(false) }
+    var showMeeting by remember { mutableStateOf(false) }
+    var editingMeeting by remember { mutableStateOf<EntryEntity?>(null) }
     var showDealDialog by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showOkrDialog by remember { mutableStateOf(false) }
@@ -295,7 +304,8 @@ fun TimelineScreen(
             when (filter) {
                 TimelineFilter.ALL -> true
                 TimelineFilter.NOTE -> e.type == EntryType.NOTE
-                TimelineFilter.ACTION -> e.type == EntryType.ACTION
+                TimelineFilter.ACTION -> e.type == EntryType.ACTION && !Meeting.isMeeting(e)
+                TimelineFilter.MEETING -> Meeting.isMeeting(e)
                 TimelineFilter.FEEDBACK -> e.type == EntryType.FEEDBACK
                 TimelineFilter.DEAL -> e.type == EntryType.DEAL
                 TimelineFilter.OKR -> e.type == EntryType.OKR
@@ -394,7 +404,7 @@ fun TimelineScreen(
                         }
                     }
 
-                    if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { PhoneUtils.openDialer(context, contact.phone) }
+                    if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { onCall() }
                     Box {
                         HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
                         SarvakDropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
@@ -512,7 +522,7 @@ fun TimelineScreen(
                                         onEditDetails = {
                                             if (e.isLocked) onOpenNoteEditor(e) else when (e.type) {
                                                 EntryType.NOTE -> onOpenNoteEditor(e)
-                                                EntryType.ACTION -> editingActionEntry = e
+                                                EntryType.ACTION -> if (Meeting.isMeeting(e)) editingMeeting = e else editingActionEntry = e
                                                 EntryType.OKR -> editingOkrEntry = e
                                                 else -> editingEntry = e
                                             }
@@ -555,6 +565,7 @@ fun TimelineScreen(
                                             leadingIcon = { Icon(icon, null, Modifier.size(20.dp)) },
                                             onClick = { createMenuOpen = false; keyboard?.hide(); open() })
                                     }
+                                    option("جلسه", Icons.Rounded.CalendarMonth) { showMeeting = true }
                                     option("اقدام جدید", Icons.Rounded.Checklist) { showActionDialog = true }
                                     option("یادداشت کامل", Icons.Rounded.Description) { showNoteDialog = true }
                                     option("عکس و دوربین", Icons.Rounded.CameraAlt) { showMediaSheet = true }
@@ -604,7 +615,7 @@ fun TimelineScreen(
                         } else {
                         when (target.type) {
                             EntryType.NOTE -> TimelineContextRow("ویرایش کامل یادداشت", Icons.Rounded.Edit, monoInk) { contextEntry = null; onOpenNoteEditor(target) }
-                            EntryType.ACTION -> TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
+                            EntryType.ACTION -> if (Meeting.isMeeting(target)) TimelineContextRow("تغییر جلسه", Icons.Rounded.CalendarMonth, monoInk) { contextEntry = null; editingMeeting = target } else TimelineContextRow("زمان، اولویت و زیرمراحل", Icons.Rounded.Tune, monoInk) { contextEntry = null; editingActionEntry = target }
                             EntryType.OKR -> TimelineContextRow("ویرایش OKR", Icons.Rounded.TrackChanges, monoInk) { contextEntry = null; editingOkrEntry = target }
                             else -> TimelineContextRow("ویرایش", Icons.Rounded.Edit, monoInk) { contextEntry = null; editingEntry = target }
                         }
@@ -656,6 +667,22 @@ fun TimelineScreen(
                 onAddEntry(EntryType.ACTION, draft.content, null, draft.dueAt, draft.reminderAt, draft.priority, draft.repeatRule, ActionSubtaskCodec.encode(draft.subtasks), draft.sendSms)
                 compText = ""
                 directSmsMode = false
+            }
+        )
+    }
+    if (showMeeting || editingMeeting != null) {
+        val existing = editingMeeting
+        fun close() { showMeeting = false; editingMeeting = null }
+        MeetingSheet(
+            initialAt = existing?.dueAt,
+            initialTopic = existing?.let { Meeting.topic(it) } ?: compText.replace('\n', ' ').trim(),
+            initialRemind = existing == null || existing.reminderAt != null,
+            canSms = contact.phone.isNotBlank(),
+            onDismiss = { close() },
+            onConfirm = { draft ->
+                close()
+                if (existing == null) { compText = ""; directSmsMode = false }
+                onSaveMeeting(existing, draft)
             }
         )
     }
@@ -877,6 +904,7 @@ private fun AppleTimelineCard(
 ) {
     val extra = LocalSarvakColors.current
     val isAction = entry.type == EntryType.ACTION
+    val isMeeting = Meeting.isMeeting(entry)
     val isOkr = entry.type == EntryType.OKR
     val okrColor = Color(0xFF5856D6)
     val pColor = if (isAction) { if (entry.isDone) extra.mutedText.copy(alpha = 0.4f) else priorityColor(entry.priority) } else extra.colorFor(entry.type)
@@ -898,7 +926,7 @@ private fun AppleTimelineCard(
     val isReceived = entry.content.startsWith("دریافت") || entry.content.startsWith("خرید")
 
     val lines = remember(entry.content) { entry.content.lines().map { it.trim() }.filter { it.isNotEmpty() && it !in listOf("☐", "□", "|") } }
-    val firstLine = lines.firstOrNull().orEmpty()
+    val firstLine = if (isMeeting) Meeting.topic(entry).ifBlank { "جلسه" } else lines.firstOrNull().orEmpty()
     val restLines = lines.drop(1).joinToString(" ")
     val subtlePillBg = if (extra.groupedBg == Color(0xFF000000)) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     val monoInk = MaterialTheme.colorScheme.onSurface
@@ -933,7 +961,7 @@ private fun AppleTimelineCard(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                     Text(
-                        text = entry.type.label,
+                        text = if (isMeeting) Meeting.TITLE else entry.type.label,
                         fontFamily = Vazirmatn,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1048,7 +1076,7 @@ private fun AppleTimelineCard(
                 }
             }
 
-            val displayTime = entry.reminderAt ?: entry.dueAt
+            val displayTime = if (isMeeting) entry.dueAt else entry.reminderAt ?: entry.dueAt
             if (displayTime != null) {
                 Spacer(Modifier.height(8.dp))
                 val dueFg = when { entry.isDone -> extra.mutedText; isOverdue -> extra.red; else -> extra.mutedText }
@@ -1059,7 +1087,7 @@ private fun AppleTimelineCard(
                 ) {
                     Icon(if (entry.reminderAt != null && !entry.isDone) Icons.Rounded.NotificationsActive else Icons.Rounded.Schedule, contentDescription = null, tint = dueFg, modifier = Modifier.size(13.5.dp))
                     Text(
-                        text = (if (isOverdue) "گذشته از موعد · " else if (entry.reminderAt != null) "یادآوری · " else "موعد · ") +
+                        text = if (isMeeting) Meeting.whenLabel(displayTime) else (if (isOverdue) "گذشته از موعد · " else if (entry.reminderAt != null) "یادآوری · " else "موعد · ") +
                             "${PersianDate.formatShortDate(displayTime)} · ${PersianDate.formatTime(displayTime)}",
                         fontFamily = Vazirmatn, fontSize = 12.sp, color = dueFg
                     )

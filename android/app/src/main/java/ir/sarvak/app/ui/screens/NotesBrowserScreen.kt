@@ -154,7 +154,6 @@ import ir.sarvak.app.data.model.FolderEntity
 import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.data.model.NotesSortOrder
 import ir.sarvak.app.data.model.NotesViewMode
-import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
 import ir.sarvak.app.ui.components.IosMotion
 import ir.sarvak.app.ui.components.LiquidGlassSurface
@@ -176,12 +175,8 @@ import kotlin.math.abs
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
     ALL("all", "همه یادداشت‌ها", NotesGlyphs.Note),
     SHARED("shared", "یادداشت‌های مخاطبان", NotesGlyphs.People),
-    PINNED("pinned", "سنجاق‌شده", Icons.Outlined.PushPin),
     LOCKED("locked", "قفل‌شده", NotesGlyphs.Lock),
-    ACTIONS("actions", "اقدامات", Icons.Outlined.CheckCircle),
-    DEALS("deals", "معاملات", Icons.Outlined.Paid),
     MEDIA("media", "عکس و ویس", Icons.Outlined.PermMedia),
-    SMS("sms", "پیامک", Icons.Outlined.Sms),
     TRASH("trash", "حذف‌شده‌های اخیر", NotesGlyphs.Trash)
 }
 
@@ -191,7 +186,6 @@ fun NotesBrowserScreen(
     notes: List<NoteWithMeta>,
     deletedNotes: List<NoteWithMeta>,
     folders: List<FolderEntity>,
-    stats: OverviewStats,
     viewMode: NotesViewMode,
     sortOrder: NotesSortOrder,
     isCloudConnected: Boolean,
@@ -301,12 +295,8 @@ fun NotesBrowserScreen(
                 val smartOk = when (selectedSmart) {
                     SmartCategory.ALL -> true
                     SmartCategory.SHARED -> isLinkedToContact(e.contactUuid)
-                    SmartCategory.PINNED -> e.isPinned
                     SmartCategory.LOCKED -> e.isLocked
-                    SmartCategory.ACTIONS -> e.type == EntryType.ACTION
-                    SmartCategory.DEALS -> e.type == EntryType.DEAL
                     SmartCategory.MEDIA -> e.mediaType == "image" || e.mediaType == "audio"
-                    SmartCategory.SMS -> e.sentViaSms
                     SmartCategory.TRASH -> true
                 }
                 if (!smartOk) return@filter false
@@ -377,7 +367,6 @@ fun NotesBrowserScreen(
                         deletedCount = deletedNotes.size,
                         folders = folders,
                         allTags = allTags,
-                        stats = stats,
                         isCloudConnected = isCloudConnected,
                         editingFolders = editingFolders,
                         collapsedFolders = collapsedSections["all_folders"] == true,
@@ -420,7 +409,16 @@ fun NotesBrowserScreen(
                         onOpenImport = onOpenImport,
                         onOpenContactsTab = onOpenContactsTab,
                         onOpenOverviewTab = onOpenOverviewTab,
-                        onOpenSettingsTab = onOpenSettingsTab
+                        onOpenSettingsTab = onOpenSettingsTab,
+                        recentRow = { note, isFirst, isLast, group ->
+                            LazyGroupedNoteRow(
+                                note = note, isFirst = isFirst, isLast = isLast, isTrash = false, selectMode = false, selected = false,
+                                onToggleSelect = {}, onOpenNote = onOpenNote,
+                                onLongClickNote = { target, bounds -> peekAnchor = bounds; peekNote = target },
+                                onRestoreNote = {}, onDeleteForever = {}, swipeGroup = group,
+                                onTogglePin = onTogglePin, onDeleteNote = onDeleteNote
+                            )
+                        }
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
@@ -1193,7 +1191,6 @@ private fun FoldersHubContent(
     deletedCount: Int,
     folders: List<FolderEntity>,
     allTags: List<String>,
-    stats: OverviewStats,
     isCloudConnected: Boolean,
     editingFolders: Boolean,
     collapsedFolders: Boolean,
@@ -1210,6 +1207,7 @@ private fun FoldersHubContent(
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
+    recentRow: @Composable (note: NoteWithMeta, isFirst: Boolean, isLast: Boolean, group: SwipeGroup) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
@@ -1217,7 +1215,11 @@ private fun FoldersHubContent(
     var tagsCollapsed by remember { mutableStateOf(false) }
     val sharedCount = remember(notes) { notes.count { isLinkedToContact(it.entry.contactUuid) } }
 
+    val recents = remember(notes) {
+        notes.filter { it.entry.type == EntryType.NOTE }.sortedByDescending { it.entry.updatedAt }.take(8)
+    }
     val folderListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val recentSwipe = rememberSwipeGroup(folderListState)
     LazyColumn(
         state = folderListState,
         modifier = modifier.fillMaxSize().background(extra.groupedBg),
@@ -1309,37 +1311,25 @@ private fun FoldersHubContent(
                         )
                         if (idx < folders.lastIndex) HubDivider()
                     }
+                    listOf(
+                        SmartCategory.MEDIA to notes.count { it.entry.mediaType == "image" || it.entry.mediaType == "audio" },
+                        SmartCategory.LOCKED to notes.count { it.entry.isLocked },
+                        SmartCategory.TRASH to deletedCount
+                    ).filter { (cat, count) -> count > 0 || cat == SmartCategory.TRASH }.forEach { (cat, count) ->
+                        HubDivider()
+                        HubRow(cat.icon, cat.label, count) { onSelectSmart(cat) }
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
         }
 
-        // دسته‌های هوشمند (سنجاق‌شده، قفل‌شده، اقدامات، معاملات، عکس و ویس، پیامک، سطل زباله)
-        item {
-            val smartRows = SmartCategory.entries.filter { it != SmartCategory.ALL && it != SmartCategory.SHARED }
-            HubCard {
-                smartRows.forEachIndexed { idx, cat ->
-                    val cnt = when (cat) {
-                        SmartCategory.ALL -> notes.size
-                        SmartCategory.SHARED -> sharedCount
-                        SmartCategory.PINNED -> notes.count { it.entry.isPinned }
-                        SmartCategory.LOCKED -> stats.lockedCount
-                        SmartCategory.ACTIONS -> stats.openActionsCount
-                        SmartCategory.DEALS -> stats.dealsCount
-                        SmartCategory.MEDIA -> stats.mediaCount
-                        SmartCategory.SMS -> stats.smsCount
-                        SmartCategory.TRASH -> deletedCount
-                    }
-                    HubRow(
-                        icon = cat.icon,
-                        label = cat.label,
-                        count = cnt,
-                        onClick = { onSelectSmart(cat) }
-                    )
-                    if (idx < smartRows.lastIndex) HubDivider()
-                }
+        if (recents.isNotEmpty()) {
+            item(key = "recent_hdr") { HubSectionHeader("یادداشت‌های اخیر") }
+            items(recents.size, key = { "rn_${recents[it].entry.uuid}" }, contentType = { "note" }) { idx ->
+                recentRow(recents[idx], idx == 0, idx == recents.lastIndex, recentSwipe)
             }
-            Spacer(Modifier.height(18.dp))
+            item(key = "recent_gap") { Spacer(Modifier.height(18.dp)) }
         }
 
         // بخش باز/بسته‌شونده برچسب‌ها (FlowRow داخل کارت سفید ۲۱dp مطابق دقیق تصویر 5oloqr.png)

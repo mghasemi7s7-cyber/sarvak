@@ -21,6 +21,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Paid
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.slideOutVertically
@@ -95,6 +96,7 @@ import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.FollowFilter
 import ir.sarvak.app.util.FollowSection
 import ir.sarvak.app.util.FollowUps
+import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 
 private const val DONE_PAGE = "DONE"
@@ -142,6 +144,7 @@ fun OverviewScreen(
 
 private fun iconOf(filter: FollowFilter): ImageVector = when (filter) {
     FollowFilter.ALL -> NotesGlyphs.Folder
+    FollowFilter.MEETING -> Icons.Outlined.CalendarMonth
     FollowFilter.ACTION -> Icons.Outlined.CheckCircle
     FollowFilter.MONEY -> Icons.Outlined.Paid
     FollowFilter.OKR -> Icons.Outlined.TrackChanges
@@ -321,7 +324,7 @@ private fun FollowRow(
                 )
                 val due = FollowUps.dueOf(e)
                 if (due != null) Text(
-                    "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
+                    if (Meeting.isMeeting(e)) Meeting.whenLabel(due) else "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
                     fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,
                     color = if (!e.isDone && due < now) extra.red else extra.mutedText
                 )
@@ -344,6 +347,7 @@ private fun FollowRow(
 
 private fun followTitle(e: EntryEntity): String =
     if (e.isLocked) "یادداشت قفل‌شده"
+    else if (Meeting.isMeeting(e)) e.content
     else e.title.ifBlank { e.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { e.type.label }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

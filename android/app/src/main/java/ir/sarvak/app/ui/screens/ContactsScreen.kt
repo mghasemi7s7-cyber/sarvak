@@ -122,7 +122,6 @@ import ir.sarvak.app.data.model.ContactCategory
 import ir.sarvak.app.data.model.ContactSummary
 import ir.sarvak.app.data.model.CustomContactCategory
 import ir.sarvak.app.data.model.EntryEntity
-import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.ContactAvatar
 import ir.sarvak.app.ui.components.EditCategoryDialog
 import ir.sarvak.app.ui.components.IosGlassPopoverMenu
@@ -155,18 +154,6 @@ private sealed class ContactSubPage {
         override val id = "sys_pinned"
         override val title = "سنجاق‌شده‌ها"
         override val subtitleSuffix = "مخاطب سنجاق‌شده"
-    }
-
-    data object OpenAction : ContactSubPage() {
-        override val id = "sys_action"
-        override val title = "اقدامات باز"
-        override val subtitleSuffix = "مخاطب دارای اقدام باز"
-    }
-
-    data object Deal : ContactSubPage() {
-        override val id = "sys_deal"
-        override val title = "معاملات"
-        override val subtitleSuffix = "مخاطب دارای معامله"
     }
 
     data object Sms : ContactSubPage() {
@@ -202,7 +189,7 @@ private data class FolderRowItem(
 @Composable
 fun ContactsScreen(
     summaries: List<ContactSummary>,
-    stats: OverviewStats,
+    contactTouches: Map<String, Long> = emptyMap(),
     customCategories: List<CustomContactCategory>,
     onCreateCustomCategory: (String, Int) -> String,
     onRenameCustomCategory: (key: String, newLabel: String, newColorIdx: Int) -> Unit = { _, _, _ -> },
@@ -249,7 +236,10 @@ fun ContactsScreen(
         }
     }
 
-    val pinnedCount = remember(summaries) { summaries.count { it.contact.isPinned } }
+    val recents = remember(summaries, contactTouches) {
+        summaries.map { it to maxOf(it.lastEntry?.createdAt ?: 0L, contactTouches[it.contact.uuid] ?: 0L) }
+            .filter { it.second > 0L }.sortedByDescending { it.second }.take(8).map { it.first }
+    }
     val categoryCounts = remember(summaries) {
         summaries.filter { it.contact.category.isNotBlank() }
             .groupingBy { it.contact.category }
@@ -327,8 +317,6 @@ fun ContactsScreen(
             val match = when (page) {
                 ContactSubPage.All -> true
                 ContactSubPage.Pinned -> s.contact.isPinned
-                ContactSubPage.OpenAction -> s.openActionsCount > 0
-                ContactSubPage.Deal -> s.dealsCount > 0
                 ContactSubPage.Sms -> s.smsCount > 0
                 ContactSubPage.Media -> s.mediaCount > 0
                 is ContactSubPage.Category -> s.contact.category == page.key
@@ -539,45 +527,19 @@ fun ContactsScreen(
                                     Spacer(Modifier.height(18.dp))
                                 }
 
-                                // کارت گروه دوم: فیلترهای هوشمند + ابزارهای اصلی (دقیقاً مشابه Pinned / Recently Deleted / Settings)
-                                item(key = "smart_card") {
-                                    HubCard {
-                                        HubRow(
-                                            icon = Icons.Outlined.PushPin,
-                                            label = "سنجاق‌شده‌ها",
-                                            count = pinnedCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Pinned }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.CheckCircle,
-                                            label = "اقدامات باز",
-                                            count = stats.openActionsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.OpenAction }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.Paid,
-                                            label = "معاملات",
-                                            count = stats.dealsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Deal }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.Sms,
-                                            label = "پیامک‌دار",
-                                            count = stats.smsCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Sms }
-                                        )
-                                        HubDivider()
-                                        HubRow(
-                                            icon = Icons.Outlined.PermMedia,
-                                            label = "عکس و ویس",
-                                            count = stats.mediaCount,
-                                            onClick = { pageQuery = ""; activePage = ContactSubPage.Media }
+                                // دسترسی سریع به آخرین کسانی که با آن‌ها کاری ثبت، تماس یا پیامکی بوده
+                                if (recents.isNotEmpty()) {
+                                    item(key = "recent_hdr") { HubSectionHeader("آخرین ارتباط‌ها") }
+                                    items(recents.size, key = { "rc_${recents[it].contact.uuid}" }, contentType = { "contact_row" }) { idx ->
+                                        LazyGroupedContactRow(
+                                            recents[idx], customCategories, idx == 0, idx == recents.lastIndex,
+                                            onOpenContact, onTogglePinContact, onDeleteContact,
+                                            onLongClickContact = { peekContact = it },
+                                            swipeGroup = hubSwipe,
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
-                                    Spacer(Modifier.height(18.dp))
+                                    item(key = "recent_gap") { Spacer(Modifier.height(18.dp)) }
                                 }
 
                                 // کارت گروه سوم: اقدامات سریع همگام‌سازی و ایمپورت
@@ -811,6 +773,14 @@ fun ContactsScreen(
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 ContactsMenuRow("مخاطب جدید", NotesGlyphs.People, monoInk) { showMoreMenu = false; onAddContact() }
                 ContactsMenuRow("دسته جدید", Icons.Outlined.Add, monoInk) { showMoreMenu = false; showNewCategoryDialog = true }
+                HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
+                listOf(
+                    ContactSubPage.Pinned to Icons.Outlined.PushPin,
+                    ContactSubPage.Sms to Icons.Outlined.Sms,
+                    ContactSubPage.Media to Icons.Outlined.PermMedia
+                ).forEach { (page, icon) ->
+                    ContactsMenuRow(page.title, icon, monoInk) { showMoreMenu = false; pageQuery = ""; activePage = page }
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(vertical = 4.dp))
                 ContactsMenuRow(
                     if (isCloudConnected) "فضای ابری (متصل)" else "بکاپ / فضای ابری",

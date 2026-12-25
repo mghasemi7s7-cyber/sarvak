@@ -7,7 +7,7 @@ import java.util.Calendar
 
 enum class FollowSection(val label: String) { DUE("موعد رسیده"), UPCOMING("پیش‌رو"), NO_DATE("بدون موعد") }
 
-enum class FollowFilter(val label: String) { ALL("همه پیگیری‌ها"), ACTION("اقدامات"), MONEY("مالی"), OKR("OKR") }
+enum class FollowFilter(val label: String) { ALL("همه پیگیری‌ها"), MEETING("جلسه‌ها"), ACTION("اقدامات"), MONEY("مالی"), OKR("OKR") }
 
 /** منطق صفحه‌ی پیگیری‌ها: چه چیزی باید دنبال شود و در کدام دسته. */
 object FollowUps {
@@ -21,7 +21,8 @@ object FollowUps {
 
     fun matches(e: EntryEntity, filter: FollowFilter): Boolean = when (filter) {
         FollowFilter.ALL -> true
-        FollowFilter.ACTION -> e.type != EntryType.DEAL && e.type != EntryType.OKR
+        FollowFilter.MEETING -> Meeting.isMeeting(e)
+        FollowFilter.ACTION -> e.type != EntryType.DEAL && e.type != EntryType.OKR && !Meeting.isMeeting(e)
         FollowFilter.MONEY -> e.type == EntryType.DEAL
         FollowFilter.OKR -> e.type == EntryType.OKR
     }
