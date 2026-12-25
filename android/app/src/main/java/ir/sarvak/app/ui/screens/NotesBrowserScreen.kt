@@ -10,6 +10,8 @@ import ir.sarvak.app.ui.components.HubSectionHeader
 import ir.sarvak.app.ui.components.HubTitle
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.HubQuietHeader
+import ir.sarvak.app.ui.components.HubRecentRow
 import ir.sarvak.app.ui.components.HubRow
 import ir.sarvak.app.ui.components.rowPressColor
 import ir.sarvak.app.ui.components.rememberSwipeGroup
@@ -174,7 +176,7 @@ import kotlin.math.abs
 
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
     ALL("all", "همه یادداشت‌ها", NotesGlyphs.Note),
-    SHARED("shared", "یادداشت‌های مخاطبان", NotesGlyphs.People),
+    SHARED("shared", "یادداشت‌های آدم‌ها", NotesGlyphs.People),
     LOCKED("locked", "قفل‌شده", NotesGlyphs.Lock),
     MEDIA("media", "عکس و ویس", Icons.Outlined.PermMedia),
     TRASH("trash", "حذف‌شده‌های اخیر", NotesGlyphs.Trash)
@@ -416,7 +418,7 @@ fun NotesBrowserScreen(
                                 onToggleSelect = {}, onOpenNote = onOpenNote,
                                 onLongClickNote = { target, bounds -> peekAnchor = bounds; peekNote = target },
                                 onRestoreNote = {}, onDeleteForever = {}, swipeGroup = group,
-                                onTogglePin = onTogglePin, onDeleteNote = onDeleteNote
+                                onTogglePin = onTogglePin, onDeleteNote = onDeleteNote, recent = true
                             )
                         }
                     )
@@ -1293,7 +1295,7 @@ private fun FoldersHubContent(
                         onClick = { onSelectSmart(SmartCategory.ALL) }
                     )
                     HubDivider()
-                    HubRow(NotesGlyphs.People, "یادداشت‌های مخاطبان", sharedCount) { onSelectSmart(SmartCategory.SHARED) }
+                    HubRow(NotesGlyphs.People, "یادداشت‌های آدم‌ها", sharedCount) { onSelectSmart(SmartCategory.SHARED) }
                     if (folders.isNotEmpty()) HubDivider()
                     folders.forEachIndexed { idx, f ->
                         val cnt = notes.count { it.entry.folderUuid == f.uuid }
@@ -1325,7 +1327,7 @@ private fun FoldersHubContent(
         }
 
         if (recents.isNotEmpty()) {
-            item(key = "recent_hdr") { HubSectionHeader("یادداشت‌های اخیر") }
+            item(key = "recent_hdr") { HubQuietHeader("یادداشت‌های اخیر") }
             items(recents.size, key = { "rn_${recents[it].entry.uuid}" }, contentType = { "note" }) { idx ->
                 recentRow(recents[idx], idx == 0, idx == recents.lastIndex, recentSwipe)
             }
@@ -1423,7 +1425,8 @@ private fun LazyGroupedNoteRow(
     swipeGroup: SwipeGroup,
     onTogglePin: (EntryEntity) -> Unit,
     onDeleteNote: (EntryEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recent: Boolean = false
 ) {
     val extra = LocalSarvakColors.current
     val current by rememberUpdatedState(note)
@@ -1443,6 +1446,16 @@ private fun LazyGroupedNoteRow(
         leading = if (canSwipe) SwipeAction(if (note.entry.isPinned) "لغو" else "سنجاق", Icons.Rounded.PushPin, extra.mediaOrange) { onTogglePin(current.entry) } else null,
         trailing = if (canSwipe) SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteNote(current.entry) } else null
     ) {
+        if (recent) {
+            val e = note.entry
+            val title = remember(e) { if (e.isLocked) "یادداشت قفل‌شده" else RichNoteUtils.extractTitleAndPreview(e).first }
+            HubRecentRow(
+                title, PersianDate.formatShortDate(e.updatedAt),
+                onLongClick = { onLongClickNote(note, place[0]?.takeIf { it.isAttached }?.boundsInRoot()) }, onClick = { onOpenNote(e) }
+            ) { Icon(if (e.isLocked) NotesGlyphs.Lock else NotesGlyphs.Note, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(19.dp)) }
+            if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 52.dp))
+            return@SwipeRow
+        }
         AppleNoteListRow(
             note = note,
             isTrash = isTrash,

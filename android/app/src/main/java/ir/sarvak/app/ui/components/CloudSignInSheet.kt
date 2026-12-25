@@ -117,7 +117,7 @@ fun CloudSignInSheet(
                         icon = Icons.Rounded.Sync,
                         badgeColor = Color(0xFF34C759),
                         title = "همگام‌سازی در همه دستگاه‌ها",
-                        subtitle = "یادداشت‌ها، پوشه‌ها و مخاطبان روی همه گوشی‌هایتان به‌روز می‌مانند."
+                        subtitle = "یادداشت‌ها، پوشه‌ها و آدم‌ها روی همه گوشی‌هایتان به‌روز می‌مانند."
                     )
                     HorizontalDivider(
                         thickness = 0.6.dp,

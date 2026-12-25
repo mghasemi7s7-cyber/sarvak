@@ -510,8 +510,8 @@ fun BalanceSummaryDialog(
         else -> extra.mutedText
     }
     val netLabel = when {
-        net > 0L -> "طلب از مخاطب"
-        net < 0L -> "بدهی به مخاطب"
+        net > 0L -> "طلب از این فرد"
+        net < 0L -> "بدهی به این فرد"
         else -> "حساب تسویه‌شده"
     }
 

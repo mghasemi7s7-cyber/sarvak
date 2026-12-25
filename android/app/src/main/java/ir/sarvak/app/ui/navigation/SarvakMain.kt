@@ -135,6 +135,7 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
+import ir.sarvak.app.util.ChatChannel
 import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PhoneUtils
@@ -149,7 +150,7 @@ import java.util.UUID
 import kotlin.math.abs
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
-    CONTACTS("مخاطبان", NotesGlyphs.People),
+    CONTACTS("آدم‌ها", NotesGlyphs.People),
     NOTES("یادداشت‌ها", NotesGlyphs.Note),
     OVERVIEW("پیگیری‌ها", NotesGlyphs.CheckList),
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
@@ -235,6 +236,7 @@ fun SarvakMain(
 
     // پیامک
     var pendingSmsEntryUuid by remember { mutableStateOf<String?>(null) }
+    var chatChoices by remember { mutableStateOf(repository.prefs.chatChoices) }
     var contactTouches by remember { mutableStateOf(repository.prefs.contactTouches) }
     var awaitSmsReturn by remember { mutableStateOf(false) }
     var showSmsConfirmBanner by remember { mutableStateOf(false) }
@@ -414,7 +416,7 @@ fun SarvakMain(
             reloadAll()
             Toast.makeText(
                 context,
-                if (count > 0) "${PersianDate.toPersianDigits(count.toString())} مخاطب جدید از گوشی اضافه شد."
+                if (count > 0) "${PersianDate.toPersianDigits(count.toString())} نفر از گوشی اضافه شد."
                 else "همه مخاطبین گوشی از قبل ثبت شده‌اند.",
                 Toast.LENGTH_LONG
             ).show()
@@ -931,7 +933,7 @@ fun SarvakMain(
                                     val c = repository.getContact(uuid) ?: return@launch
                                     repository.saveContact(c.copy(category = catKey))
                                     reloadAll()
-                                    Toast.makeText(context, "دسته‌بندی مخاطب به‌روزرسانی شد.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "دسته به‌روزرسانی شد.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             savedScrollStates = contactsScrollStates,
@@ -1354,7 +1356,7 @@ fun SarvakMain(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else NotesGlyphs.Compose,
-                            contentDescription = if (currentTab == MainTab.CONTACTS) "مخاطب جدید" else "یادداشت جدید",
+                            contentDescription = if (currentTab == MainTab.CONTACTS) "فرد جدید" else "یادداشت جدید",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 24.dp)
                         )
@@ -1465,8 +1467,13 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
+                    chatChoice = ChatChannel.entries.firstOrNull { it.name == chatChoices[currentContact.uuid] },
                     onReach = { channel ->
                         ChatLauncher.open(context, channel, currentContact.phone)
+                        if (channel != ChatChannel.CALL) {
+                            chatChoices = chatChoices + (currentContact.uuid to channel.name)
+                            repository.prefs.chatChoices = chatChoices
+                        }
                         touchContact(currentContact.uuid)
                     },
                     onSaveMeeting = { existing, draft ->
@@ -1681,8 +1688,8 @@ fun SarvakMain(
     contactPendingDelete?.let { (contact, count) ->
         ConfirmDeleteDialog(
             title = "حذف «${contact.name}»",
-            message = if (count == 0) "این مخاطب حذف شود؟"
-                else "این مخاطب و ${PersianDate.toPersianDigits(count.toString())} مورد ثبت‌شده برای او حذف می‌شوند.",
+            message = if (count == 0) "این فرد حذف شود؟"
+                else "این فرد و ${PersianDate.toPersianDigits(count.toString())} مورد ثبت‌شده برای او حذف می‌شوند.",
             onConfirm = {
                 contactPendingDelete = null
                 scope.launch {
@@ -1693,7 +1700,7 @@ fun SarvakMain(
                     }
                     val at = repository.deleteContact(contact.uuid)
                     reloadAll()
-                    undo = "مخاطب حذف شد" to suspend {
+                    undo = "حذف شد" to suspend {
                         repository.restoreContact(contact.uuid, at)
                         repository.getEntriesForContact(contact.uuid).forEach { syncReminder(it) }
                         reloadAll()

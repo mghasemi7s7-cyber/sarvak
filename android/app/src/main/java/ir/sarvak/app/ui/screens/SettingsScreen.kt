@@ -443,7 +443,7 @@ fun SettingsScreen(
                 }
             }
         }
-        IosSettingsFootnote("یادداشت‌ها و مخاطبان شما بین دستگاه‌های متصل همگام می‌شوند.")
+        IosSettingsFootnote("یادداشت‌ها و آدم‌های شما بین دستگاه‌های متصل همگام می‌شوند.")
 
         Spacer(Modifier.height(18.dp))
 

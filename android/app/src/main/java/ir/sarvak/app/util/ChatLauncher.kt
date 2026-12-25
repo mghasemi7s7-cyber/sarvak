@@ -1,11 +1,11 @@
 package ir.sarvak.app.util
 
 import android.content.ActivityNotFoundException
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.ContactsContract
+import android.graphics.drawable.Drawable
+import android.provider.Telephony
 import android.widget.Toast
 
 enum class ChatChannel(val label: String) { CALL("تماس"), SMS("پیامک"), BALE("بله"), WHATSAPP("واتساپ"), TELEGRAM("تلگرام") }
@@ -13,6 +13,7 @@ enum class ChatChannel(val label: String) { CALL("تماس"), SMS("پیامک"),
 /** باز کردن گفتگوی یک شماره در برنامه‌های نصب‌شده‌ی گوشی. */
 object ChatLauncher {
     private const val BALE = "ir.nasim"
+    private const val TELEGRAM = "org.telegram.messenger"
     private val WHATSAPPS = listOf("com.whatsapp", "com.whatsapp.w4b")
 
     /** «۰۹۱۲…» را به «98912…» تبدیل می‌کند. */
@@ -36,6 +37,19 @@ object ChatLauncher {
         }
     }
 
+    /** نشان واقعی همان برنامه روی گوشی. */
+    fun icon(context: Context, channel: ChatChannel): Drawable? = runCatching {
+        val pm = context.packageManager
+        val pkg = when (channel) {
+            ChatChannel.CALL -> return null
+            ChatChannel.SMS -> Telephony.Sms.getDefaultSmsPackage(context)
+            ChatChannel.BALE -> BALE
+            ChatChannel.WHATSAPP -> WHATSAPPS.first { installed(context, it) }
+            ChatChannel.TELEGRAM -> telegram("").resolveActivity(pm)?.packageName?.takeIf { it != "android" } ?: TELEGRAM
+        }
+        pm.getApplicationIcon(pkg)
+    }.getOrNull()
+
     fun open(context: Context, channel: ChatChannel, phone: String) {
         val number = international(phone)
         when (channel) {
@@ -49,49 +63,12 @@ object ChatLauncher {
                 start(context, intent, channel)
             }
             ChatChannel.TELEGRAM -> start(context, telegram(number), channel)
-            ChatChannel.BALE -> openBale(context, phone)
+            // بله لینک خودش را می‌گیرد و شماره‌ی داخلش را جستجو می‌کند؛ شماره باید بدون «+» باشد
+            ChatChannel.BALE -> start(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://ble.ir/$number")).setPackage(BALE), channel)
         }
     }
 
     private fun telegram(number: String) = Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=$number"))
-
-    /**
-     * بله لینک رسمی با شماره ندارد. اگر گفتگوی این شماره را در مخاطبین گوشی ثبت کرده باشد همان باز می‌شود؛
-     * وگرنه شماره کپی و خود بله باز می‌شود.
-     */
-    private fun openBale(context: Context, phone: String) {
-        val row = runCatching { baleContactRow(context, phone) }.getOrNull()
-        if (row != null && runCatching { context.startActivity(row.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
-        val launch = context.packageManager.getLaunchIntentForPackage(BALE)
-        if (launch == null) return failed(context, ChatChannel.BALE)
-        PhoneUtils.copyToClipboard(context, PhoneUtils.normalizePhone(phone), message = "شماره کپی شد؛ در جستجوی بله بچسبانید.")
-        start(context, launch, ChatChannel.BALE)
-    }
-
-    private fun baleContactRow(context: Context, phone: String): Intent? {
-        val resolver = context.contentResolver
-        val lookup = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phone.trim()))
-        val ids = buildSet {
-            resolver.query(lookup, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { while (it.moveToNext()) add(it.getLong(0)) }
-        }
-        ids.forEach { id ->
-            resolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data._ID, ContactsContract.Data.MIMETYPE),
-                "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} LIKE ?",
-                arrayOf(id.toString(), "%$BALE%"), null
-            )?.use { rows ->
-                while (rows.moveToNext()) {
-                    val mime = rows.getString(1)
-                    if ("call" in mime.lowercase()) continue
-                    return Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, rows.getLong(0)), mime)
-                        .setPackage(BALE)
-                }
-            }
-        }
-        return null
-    }
 
     private fun installed(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getApplicationInfo(pkg, 0).enabled }.getOrDefault(false)

@@ -53,7 +53,7 @@ object PhoneUtils {
     fun openDialer(context: Context, phone: String) {
         val clean = phone.trim()
         if (clean.isEmpty()) {
-            Toast.makeText(context, "شماره تلفنی برای این مخاطب ثبت نشده است.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "شماره تلفنی برای این فرد ثبت نشده است.", Toast.LENGTH_SHORT).show()
             return
         }
         try {
@@ -80,9 +80,9 @@ object PhoneUtils {
         }
     }
 
-    fun copyToClipboard(context: Context, text: String, label: String = "سروک", message: String = "متن کپی شد.") {
+    fun copyToClipboard(context: Context, text: String, label: String = "سروک") {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "متن کپی شد.", Toast.LENGTH_SHORT).show()
     }
 }

@@ -42,6 +42,12 @@ class Preferences(context: Context) {
             value.entries.sortedByDescending { it.value }.take(30).joinToString(";") { "${it.key}=${it.value}" }
         ).apply()
 
+    /** پیام‌رسانی که برای هر نفر انتخاب شده؛ فقط روی همین گوشی. */
+    var chatChoices: Map<String, String>
+        get() = prefs.getString("chat_choices", "").orEmpty().split(';').filter { '=' in it }
+            .associate { it.substringBefore('=') to it.substringAfter('=') }
+        set(value) = prefs.edit().putString("chat_choices", value.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+
     // ---------- PHP Host Settings ----------
     var serverUrl: String
         get() = prefs.getString("server_url", "")?.trim().orEmpty().ifEmpty { DEFAULT_SERVER_URL }

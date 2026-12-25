@@ -11,6 +11,8 @@ import ir.sarvak.app.ui.components.NotesBackButton
 import ir.sarvak.app.ui.components.HubTitle
 import ir.sarvak.app.ui.components.HubSectionHeader
 import ir.sarvak.app.ui.components.HubRow
+import ir.sarvak.app.ui.components.HubQuietHeader
+import ir.sarvak.app.ui.components.HubRecentRow
 import ir.sarvak.app.ui.components.HubDivider
 import ir.sarvak.app.ui.components.HubCard
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,7 +124,7 @@ fun OverviewScreen(
         transitionSpec = { notesPush(back = targetState == null) },
         label = "followNav"
     ) { current ->
-        if (current == null) FollowHub(items, Modifier.then(underPageDim())) { page = it }
+        if (current == null) FollowHub(items, underPageDim(), onOpen, { if (!it.entry.isDone) target = it }) { page = it }
         else FollowList(
             items = items,
             filter = if (current == DONE_PAGE) null else FollowFilter.valueOf(current),
@@ -151,11 +153,18 @@ private fun iconOf(filter: FollowFilter): ImageVector = when (filter) {
 }
 
 @Composable
-private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSelect: (String) -> Unit) {
+private fun FollowHub(
+    items: List<OverviewEntryItem>,
+    modifier: Modifier,
+    onOpen: (EntryEntity) -> Unit,
+    onOutcome: (OverviewEntryItem) -> Unit,
+    onSelect: (String) -> Unit
+) {
     val extra = LocalSarvakColors.current
     val now = System.currentTimeMillis()
     val due = remember(items) { FollowFilter.entries.associateWith { FollowUps.dueCount(items, it, now) } }
     val doneCount = remember(items) { FollowUps.done(items).size }
+    val recents = remember(items) { FollowUps.recent(items) }
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val state = rememberLazyListState()
     LazyColumn(
@@ -185,6 +194,27 @@ private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSele
         }
         item(key = "done") {
             HubCard { HubRow(Icons.Outlined.DoneAll, "انجام‌شده‌ها", doneCount) { onSelect(DONE_PAGE) } }
+            Spacer(Modifier.height(18.dp))
+        }
+        if (recents.isNotEmpty()) item(key = "recent") {
+            HubQuietHeader("آخرین اقدامات و OKRها")
+            HubCard {
+                recents.forEachIndexed { i, item ->
+                    val e = item.entry
+                    if (i > 0) HubDivider()
+                    HubRecentRow(followTitle(e), PersianDate.formatShortDate(e.updatedAt), onLongClick = { onOutcome(item) }, onClick = { onOpen(e) }, faded = e.isDone) {
+                        Icon(
+                            when {
+                                e.isDone -> Icons.Rounded.Check
+                                e.type == EntryType.OKR -> iconOf(FollowFilter.OKR)
+                                Meeting.isMeeting(e) -> iconOf(FollowFilter.MEETING)
+                                else -> iconOf(FollowFilter.ACTION)
+                            },
+                            contentDescription = if (e.isDone) "انجام‌شده" else null, tint = extra.mutedText, modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

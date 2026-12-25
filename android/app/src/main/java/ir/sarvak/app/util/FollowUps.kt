@@ -45,6 +45,11 @@ object FollowUps {
     fun done(items: List<OverviewEntryItem>): List<OverviewEntryItem> =
         items.filter { it.entry.isDone && isFollowable(it.entry) }.sortedByDescending { it.entry.updatedAt }
 
+    /** تازه‌ترین اقدام‌ها، جلسه‌ها و OKRها، انجام‌شده یا نشده. */
+    fun recent(items: List<OverviewEntryItem>): List<OverviewEntryItem> =
+        items.filter { !it.entry.isDeleted && (it.entry.type == EntryType.ACTION || it.entry.type == EntryType.OKR) }
+            .sortedByDescending { it.entry.updatedAt }.take(8)
+
     /** گزینه‌های «دوباره یادآوری کن». */
     fun snoozeOptions(now: Long): List<Pair<String, Long>> = buildList {
         val evening = at(now, 0, 18)

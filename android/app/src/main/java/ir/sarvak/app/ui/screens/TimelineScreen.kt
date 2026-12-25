@@ -169,6 +169,9 @@ import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -229,6 +232,7 @@ fun TimelineScreen(
     onConvertEntryType: (entry: EntryEntity, newType: EntryType) -> Unit = { _, _ -> },
     onToggleDone: (EntryEntity) -> Unit,
     onSaveMeeting: (existing: EntryEntity?, draft: MeetingDraft) -> Unit,
+    chatChoice: ChatChannel?,
     onReach: (ChatChannel) -> Unit,
     onSendEntrySms: (EntryEntity) -> Unit,
     onConfirmSmsStatus: (EntryEntity, SmsStatus) -> Unit,
@@ -247,7 +251,6 @@ fun TimelineScreen(
 
     var more by remember { mutableStateOf(false) }
     var createMenuOpen by remember { mutableStateOf(false) }
-    var profile by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(TimelineFilter.ALL) }
     var compText by remember { mutableStateOf("") }
     var directSmsMode by remember { mutableStateOf(false) }
@@ -362,10 +365,10 @@ fun TimelineScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.Start,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 10.dp)
+                            .padding(start = 10.dp, end = 4.dp)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onEditContact)
                     ) {
                         Box(
@@ -403,26 +406,18 @@ fun TimelineScreen(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.then(if (balance.dealCount > 0) Modifier.clickable { showBalanceDialog = true } else Modifier)
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(10.dp))
-                                Text(balanceMeta, fontFamily = Vazirmatn, fontSize = 10.5.sp, color = extra.mutedText, maxLines = 1)
+                                Text(balanceMeta.removeSuffix(" تومان"), fontFamily = Vazirmatn, fontSize = 11.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
 
-                    Box {
-                        HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
-                        SarvakDropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
-                            DropdownMenuItem(text = { Text("ویرایش مخاطب") }, onClick = { profile = false; onEditContact() })
-                            DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق مخاطب") }, onClick = { profile = false; onTogglePin() })
-                            DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { profile = false; showBalanceDialog = true })
-                        }
+                    ContactActions(hasPhone = contact.phone.isNotBlank(), chosen = chatChoice, onReach = onReach) { changeApp, dismiss ->
+                        DropdownMenuItem(text = { Text("ویرایش مشخصات") }, onClick = { dismiss(); onEditContact() })
+                        DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق") }, onClick = { dismiss(); onTogglePin() })
+                        DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { dismiss(); showBalanceDialog = true })
+                        if (changeApp != null) DropdownMenuItem(text = { Text("تغییر پیام‌رسان") }, onClick = changeApp)
                     }
                 }
-            }
-
-            // هنگام نوشتن کنار می‌رود تا جای متن تنگ نشود
-            AnimatedVisibility(visible = contact.phone.isNotBlank() && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-                ReachRow { channel -> onReach(channel) }
             }
 
             // نوار تأیید ارسال پیامک
@@ -845,31 +840,56 @@ private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: 
     }
 }
 
-/** تماس و پیام‌رسان‌ها؛ فقط برنامه‌های نصب‌شده دیده می‌شوند. */
+/** تماس، گفتگو و گزینه‌ها در یک کپسول. گفتگو پیام‌رسان انتخاب‌شده‌ی همین فرد را باز می‌کند؛ نگه‌داشتن، فهرست را. */
 @Composable
-private fun ReachRow(onReach: (ChatChannel) -> Unit) {
+private fun ContactActions(
+    hasPhone: Boolean,
+    chosen: ChatChannel?,
+    onReach: (ChatChannel) -> Unit,
+    options: @Composable (changeApp: (() -> Unit)?, dismiss: () -> Unit) -> Unit
+) {
     val context = LocalContext.current
-    val extra = LocalSarvakColors.current
-    val channels = remember { ChatLauncher.available(context) }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        channels.forEach { channel ->
-            Column(
-                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(extra.cardBg).iosPressScale { onReach(channel) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    when (channel) {
-                        ChatChannel.CALL -> NotesGlyphs.Phone
-                        ChatChannel.SMS -> NotesGlyphs.Bubble
-                        ChatChannel.BALE -> NotesGlyphs.BaleChat
-                        ChatChannel.WHATSAPP -> NotesGlyphs.WhatsApp
-                        ChatChannel.TELEGRAM -> NotesGlyphs.Plane
-                    },
-                    contentDescription = null, tint = extra.note, modifier = Modifier.size(22.dp)
-                )
-                Text(channel.label, fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    val ink = MaterialTheme.colorScheme.onSurface
+    val chats = remember { ChatLauncher.available(context) - ChatChannel.CALL }
+    val direct = chats.singleOrNull() ?: chosen?.takeIf { it in chats }
+    var picking by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    LiquidGlassSurface(shape = RoundedCornerShape(999.dp), elevation = 5.dp, modifier = Modifier.height(45.dp)) {
+        Row(Modifier.height(45.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hasPhone) {
+                CapsuleIcon(NotesGlyphs.Phone, "تماس", ink) { onReach(ChatChannel.CALL) }
+                Box {
+                    CapsuleIcon(NotesGlyphs.Bubble, "گفتگو", ink, onLongClick = { picking = true }) { if (direct != null) onReach(direct) else picking = true }
+                    SarvakDropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        chats.forEach { channel ->
+                            val icon = remember(channel) { ChatLauncher.icon(context, channel)?.let { runCatching { it.toBitmap(96, 96).asImageBitmap() }.getOrNull() } }
+                            DropdownMenuItem(
+                                text = { Text(channel.label, fontSize = 17.sp, fontWeight = FontWeight.Normal) },
+                                leadingIcon = {
+                                    if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
+                                    else Icon(NotesGlyphs.Bubble, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+                                },
+                                trailingIcon = if (channel == chosen) ({ Icon(Icons.Rounded.Check, contentDescription = "انتخاب‌شده", tint = LocalSarvakColors.current.note, modifier = Modifier.size(20.dp)) }) else null,
+                                onClick = { picking = false; onReach(channel) }
+                            )
+                        }
+                    }
+                }
+            }
+            Box {
+                CapsuleIcon(NotesGlyphs.More, "گزینه‌ها", ink) { more = true }
+                SarvakDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    options(if (hasPhone && chats.size > 1 && direct != null) ({ more = false; picking = true }) else null) { more = false }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CapsuleIcon(icon: ImageVector, label: String, tint: Color, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(Modifier.width(42.dp).height(45.dp).clip(CircleShape).iosPressClickable(onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
     }
 }
 
