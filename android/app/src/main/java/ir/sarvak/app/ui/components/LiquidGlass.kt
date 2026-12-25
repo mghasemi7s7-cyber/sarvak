@@ -40,7 +40,7 @@ fun LiquidGlassSurface(
             colors = listOf(
                 Color(0xFF323236).copy(alpha = (alphaDark + 0.04f).coerceAtMost(0.95f)),
                 Color(0xFF29292E).copy(alpha = alphaDark),
-                Color(0xFF1E1E22).copy(alpha = alphaDark * 0.97f)
+                Color(0xFF1E1E22).copy(alpha = if (alphaDark >= 1f) 1f else alphaDark * 0.97f)
             )
         )
     } else {
@@ -48,7 +48,7 @@ fun LiquidGlassSurface(
             colors = listOf(
                 Color.White.copy(alpha = (alphaLight + 0.06f).coerceAtMost(1f)),
                 Color.White.copy(alpha = alphaLight),
-                Color(0xFFF3F3F8).copy(alpha = alphaLight * 0.96f)
+                Color(0xFFF3F3F8).copy(alpha = if (alphaLight >= 1f) 1f else alphaLight * 0.96f)
             )
         )
     }
@@ -64,9 +64,9 @@ fun LiquidGlassSurface(
         // لبه ظریف و برجسته شبیه شیشه واقعی iOS 26 (کاملاً واضح روی پس‌زمینه سفید خالص)
         Brush.verticalGradient(
             colors = listOf(
-                Color(0x88FFFFFF),
-                Color(0x14000000),
-                Color(0x1C000000)
+                Color(0x1A000000),
+                Color(0x1F000000),
+                Color(0x24000000)
             )
         )
     }

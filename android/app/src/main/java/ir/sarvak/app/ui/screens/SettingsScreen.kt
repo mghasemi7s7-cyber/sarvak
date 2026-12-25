@@ -1,5 +1,11 @@
 package ir.sarvak.app.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SwitchDefaults
+import ir.sarvak.app.BuildConfig
+import ir.sarvak.app.ui.components.SarvakMenuSurface
+import ir.sarvak.app.ui.components.RowChevron
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,6 +116,8 @@ fun SettingsScreen(
     onTestSupabase: (url: String, anonKey: String) -> Unit,
     onLogin: (url: String, email: String, password: String) -> Unit,
     onRegister: (url: String, name: String, email: String, password: String) -> Unit,
+    onRequestOtp: (phone: String, onSent: () -> Unit) -> Unit,
+    onVerifyOtp: (phone: String, code: String) -> Unit,
     onLoginSupabase: (url: String, anonKey: String, email: String, password: String) -> Unit,
     onRegisterSupabase: (url: String, anonKey: String, name: String, email: String, password: String) -> Unit,
     onCopySupabaseSql: () -> Unit,
@@ -144,6 +152,12 @@ fun SettingsScreen(
     var nameInput by remember { mutableStateOf("") }
     var emailInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
+    var phoneInput by remember { mutableStateOf("") }
+    var codeInput by remember { mutableStateOf("") }
+    var codeSent by remember { mutableStateOf(false) }
+    var resendIn by remember { mutableStateOf(0) }
+    var showOtherLogin by remember { mutableStateOf(false) }
+    LaunchedEffect(resendIn) { if (resendIn > 0) { delay(1000); resendIn-- } }
 
     fun openPicker(title: String, options: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
         pickerTitle = title
@@ -214,12 +228,7 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                    contentDescription = null,
-                    tint = Color(0xFFC7C7CC),
-                    modifier = Modifier.size(13.dp)
-                )
+                RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
             }
         }
 
@@ -247,18 +256,6 @@ fun SettingsScreen(
                 onClick = {
                     openPicker("شروع یادداشت جدید با", NoteStartStyle.entries.map { it.label to (it == noteStartStyle) }) {
                         onNoteStartStyleChange(NoteStartStyle.entries[it])
-                    }
-                }
-            )
-            IosSettingsDivider()
-            IosSettingsRow(
-                icon = Icons.Rounded.Checklist,
-                badgeColor = Color(0xFF007AFF),
-                label = "مرتب‌سازی تیک‌خورده‌ها",
-                value = checkedSortMode.label,
-                onClick = {
-                    openPicker("مرتب‌سازی موارد تیک‌خورده", CheckedSortMode.entries.map { it.label to (it == checkedSortMode) }) {
-                        onCheckedSortModeChange(CheckedSortMode.entries[it])
                     }
                 }
             )
@@ -294,8 +291,20 @@ fun SettingsScreen(
                 checked = autoSaveNotes,
                 onCheckedChange = onAutoSaveChange
             )
+            IosSettingsDivider()
+            IosSettingsRow(
+                icon = Icons.Rounded.Checklist,
+                badgeColor = Color(0xFF007AFF),
+                label = "مرتب‌سازی تیک‌خورده‌ها",
+                value = checkedSortMode.label,
+                onClick = {
+                    openPicker("مرتب‌سازی موارد تیک‌خورده", CheckedSortMode.entries.map { it.label to (it == checkedSortMode) }) {
+                        onCheckedSortModeChange(CheckedSortMode.entries[it])
+                    }
+                }
+            )
         }
-        IosSettingsFootnote("با انتخاب حالت خودکار، موارد تیک‌خورده چک‌لیست به انتهای فهرست منتقل می‌شوند.")
+        IosSettingsFootnote("با انتخاب «خودکار» در مرتب‌سازی تیک‌خورده‌ها، موارد تیک‌خورده چک‌لیست به انتهای فهرست منتقل می‌شوند.")
 
         Spacer(Modifier.height(18.dp))
 
@@ -311,6 +320,53 @@ fun SettingsScreen(
             AnimatedVisibility(visible = showCloudEditor) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
+                    if (statusMessage != null) {
+                        Text(statusMessage, fontFamily = Vazirmatn, fontSize = 12.5.sp, color = extra.mutedText)
+                    }
+
+                    if (isLoggedIn) {
+                        if (lastSyncTime > 0) {
+                            Text("آخرین همگام‌سازی: ${PersianDate.formatDateTime(lastSyncTime)}", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("همگام‌سازی خودکار", fontFamily = Vazirmatn, fontSize = 14.sp)
+                            Switch(checked = autoSync, onCheckedChange = onAutoSyncChange, colors = SwitchDefaults.colors(checkedTrackColor = extra.note))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                                if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                else Text("همگام‌سازی الان")
+                            }
+                            OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(12.dp)) {
+                                Text("خروج")
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(value = phoneInput, onValueChange = { phoneInput = it; codeSent = false; codeInput = "" }, label = { Text("شماره‌ی موبایل") }, placeholder = { Text("۰۹۱۲۳۴۵۶۷۸۹") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                        if (codeSent) {
+                            OutlinedTextField(value = codeInput, onValueChange = { codeInput = it }, label = { Text("کد پیامک‌شده") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                            Button(onClick = { onVerifyOtp(phoneInput, codeInput) }, enabled = !isBusy && codeInput.length >= 5, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)), modifier = Modifier.fillMaxWidth()) { Text("ورود") }
+                        }
+                        TextButton(
+                            onClick = { onRequestOtp(phoneInput) { codeSent = true; codeInput = ""; resendIn = 60 } },
+                            enabled = !isBusy && resendIn == 0 && phoneInput.trim().length >= 10,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when {
+                                    resendIn > 0 -> "ارسال دوباره تا ${PersianDate.toPersianDigits(resendIn.toString())} ثانیه"
+                                    codeSent -> "ارسال دوباره‌ی کد"
+                                    else -> "دریافت کد"
+                                }
+                            )
+                        }
+                    }
+                    if (!isLoggedIn) {
+                        TextButton(onClick = { showOtherLogin = !showOtherLogin }) {
+                            Text(if (showOtherLogin) "بستن روش‌های دیگر" else "روش‌های دیگر (ایمیل، سرور دلخواه، Supabase)", color = extra.mutedText, fontSize = 12.5.sp)
+                        }
+                    }
+                    if (!isLoggedIn && showOtherLogin) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CloudProvider.entries.forEach { provider ->
                             val sel = cloudProvider == provider
@@ -331,28 +387,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (statusMessage != null) {
-                        Text(statusMessage, fontFamily = Vazirmatn, fontSize = 12.5.sp, color = extra.mutedText)
-                    }
-
-                    if (isLoggedIn) {
-                        if (lastSyncTime > 0) {
-                            Text("آخرین همگام‌سازی: ${PersianDate.formatDateTime(lastSyncTime)}", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("همگام‌سازی خودکار", fontFamily = Vazirmatn, fontSize = 14.sp)
-                            Switch(checked = autoSync, onCheckedChange = onAutoSyncChange)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onSyncNow, enabled = !isBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                                if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                                else Text("همگام‌سازی الان")
-                            }
-                            OutlinedButton(onClick = onLogout, colors = ButtonDefaults.outlinedButtonColors(contentColor = extra.red), shape = RoundedCornerShape(12.dp)) {
-                                Text("خروج")
-                            }
-                        }
-                    } else if (cloudProvider == CloudProvider.SUPABASE) {
+                    if (cloudProvider == CloudProvider.SUPABASE) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onCopySupabaseSql, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -367,10 +402,10 @@ fun SettingsScreen(
                         }
                         OutlinedTextField(value = supaUrlInput, onValueChange = { supaUrlInput = it }, label = { Text("Supabase Project URL") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = supaKeyInput, onValueChange = { supaKeyInput = it }, label = { Text("Anon / Publishable Key") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { onTestSupabase(supaUrlInput, supaKeyInput) }, enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        TextButton(onClick = { onTestSupabase(supaUrlInput, supaKeyInput) }, enabled = !isBusy && supaUrlInput.isNotBlank() && supaKeyInput.isNotBlank()) { Text("تست اتصال", color = extra.noteText) }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
-                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
                         }
                         if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
@@ -386,10 +421,10 @@ fun SettingsScreen(
                         ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
                     } else {
                         OutlinedTextField(value = urlInput, onValueChange = { urlInput = it }, label = { Text("آدرس سرور سروک") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) { Text("تست اتصال", color = extra.note) }
+                        TextButton(onClick = { onTestServer(urlInput) }, enabled = !isBusy && urlInput.isNotBlank()) { Text("تست اتصال", color = extra.noteText) }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
-                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.note else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
+                            Text("ورود", fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (!isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = false })
+                            Text("ساخت حساب", fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Normal, color = if (isRegisterMode) extra.noteText else extra.mutedText, modifier = Modifier.clickable { isRegisterMode = true })
                         }
                         if (isRegisterMode) OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("نام نمایشی") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = emailInput, onValueChange = { emailInput = it }, label = { Text("ایمیل") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth())
@@ -403,6 +438,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
+                    }
                     }
                 }
             }
@@ -484,7 +520,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "سروک نسخه ۶.۰.۰",
+            text = "سروک نسخه ${PersianDate.toPersianDigits(BuildConfig.VERSION_NAME)}",
             fontFamily = Vazirmatn,
             fontSize = 12.5.sp,
             color = extra.mutedText,
@@ -495,13 +531,7 @@ fun SettingsScreen(
 
     pickerTitle?.let { title ->
         Dialog(onDismissRequest = { pickerTitle = null }) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(26.dp),
-                elevation = 20.dp,
-                alphaLight = 0.96f,
-                alphaDark = 0.92f,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SarvakMenuSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Text(
                         text = title,
@@ -606,12 +636,7 @@ private fun IosSettingsRow(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-            contentDescription = null,
-            tint = Color(0xFFC7C7CC),
-            modifier = Modifier.size(13.dp)
-        )
+        RowChevron(modifier = Modifier, tint = Color(0xFFC7C7CC), size = 13.dp)
     }
 }
 
@@ -647,7 +672,7 @@ private fun IosSettingsSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = SwitchDefaults.colors(checkedTrackColor = LocalSarvakColors.current.note))
     }
 }
 

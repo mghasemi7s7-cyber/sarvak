@@ -1,5 +1,17 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.ui.components.SyncProgressOverlay
+import ir.sarvak.app.ui.screens.OnboardingStep
+import ir.sarvak.app.ui.screens.OnboardingScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.window.Popup
+import ir.sarvak.app.ui.components.UndoBar
+import ir.sarvak.app.ui.components.ConfirmDeleteDialog
 import ir.sarvak.app.ui.components.NotesGlyphs
 import android.Manifest
 import android.content.ClipData
@@ -162,7 +174,10 @@ fun SarvakMain(
     var deletedNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderEntity>>(emptyList()) }
     var stats by remember { mutableStateOf(OverviewStats()) }
-    var overviewTab by remember { mutableStateOf("actions") }
+    var syncProgress by remember { mutableStateOf<Pair<Float, String>?>(null) }
+    var onboarding by remember {
+        mutableStateOf(if (!repository.prefs.onboardingDone && !repository.prefs.isLoggedIn) OnboardingStep.PHONE else null)
+    }
     var overviewItems by remember { mutableStateOf<List<OverviewEntryItem>>(emptyList()) }
 
     var viewMode by remember { mutableStateOf(repository.prefs.notesViewMode) }
@@ -175,6 +190,7 @@ fun SarvakMain(
     var customCategories by remember { mutableStateOf(repository.prefs.customContactCategories) }
     var hasPin by remember { mutableStateOf(repository.prefs.hasPin) }
     var biometricEnabled by remember { mutableStateOf(repository.prefs.biometricEnabled) }
+    var notesListOpen by remember { mutableStateOf(false) }
     var timelineProgress by remember { mutableFloatStateOf(0f) }
     var editorProgress by remember { mutableFloatStateOf(0f) }
 
@@ -199,6 +215,11 @@ fun SarvakMain(
     var showPinSheet by remember { mutableStateOf(false) }
     var pinMode by remember { mutableStateOf(PinSheetMode.UNLOCK) }
     var pendingLockAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinSheetTitle by remember { mutableStateOf("یادداشت قفل‌شده") }
+
+    // حذف‌ها: مخاطب با تأیید، و همه‌چیز با امکان واگرد
+    var contactPendingDelete by remember { mutableStateOf<Pair<ContactEntity, Int>?>(null) }
+    var undo by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
 
     // سرور / همگام‌سازی ابری
     var cloudProvider by remember { mutableStateOf(repository.prefs.cloudProvider) }
@@ -252,7 +273,7 @@ fun SarvakMain(
         deletedNotes = repository.getAllNotesWithMeta(includeDeleted = true)
         folders = repository.getFolders()
         stats = repository.getStats()
-        overviewItems = repository.getOverviewItems(overviewTab)
+        overviewItems = repository.getOverviewItems("follow")
         val cid = activeContactUuid
         if (cid != null) {
             activeContact = repository.getContact(cid)
@@ -270,7 +291,9 @@ fun SarvakMain(
         }
         scope.launch {
             isSyncing = true
-            val res = repository.syncWithServer()
+            // همگام‌سازی خودکارِ پس‌زمینه بی‌صدا می‌ماند
+            val res = repository.syncWithServer { f, label -> if (!silent) syncProgress = f to label }
+            if (!silent) { delay(350); syncProgress = null }
             isSyncing = false
             lastSyncTime = repository.prefs.lastSyncTime
             reloadAll()
@@ -281,7 +304,41 @@ fun SarvakMain(
         }
     }
 
+    /** اعلان یادآوری را با وضعیت فعلی مورد هماهنگ می‌کند؛ متن قفل‌شده در اعلان نمی‌آید. */
+    suspend fun syncReminder(e: EntryEntity) {
+        val at = e.reminderAt
+        if (at != null && at > System.currentTimeMillis() && !e.isDone && !e.isDeleted) {
+            val name = repository.getContact(e.contactUuid)?.name ?: "سروک"
+            val body = if (e.isLocked) "یادداشت قفل‌شده" else e.content
+            ReminderScheduler.schedule(context, e.uuid, name, e.type.label, body, at)
+        } else {
+            ReminderScheduler.cancel(context, e.uuid)
+        }
+    }
+
+    fun deleteEntriesWithUndo(uuids: Collection<String>, message: String = "حذف شد") {
+        val ids = uuids.toList()
+        scope.launch {
+            ids.forEach { ReminderScheduler.cancel(context, it) }
+            repository.deleteEntries(ids)
+            reloadAll()
+            undo = message to suspend {
+                ids.forEach { repository.restoreEntry(it) }
+                reloadAll()
+                ids.forEach { id -> timelineEntries.firstOrNull { it.uuid == id }?.let { syncReminder(it) } }
+            }
+        }
+    }
+
+    fun askDeleteContact(uuid: String) {
+        scope.launch {
+            val c = repository.getContact(uuid) ?: return@launch
+            contactPendingDelete = c to repository.getEntriesForContact(uuid).size
+        }
+    }
+
     fun requireUnlockOrRun(action: () -> Unit) {
+        pinSheetTitle = "یادداشت قفل‌شده"
         if (!repository.prefs.hasPin) {
             pinMode = PinSheetMode.SETUP
             pendingLockAction = action
@@ -331,7 +388,10 @@ fun SarvakMain(
 
     fun doImportPhoneContacts() {
         scope.launch {
-            val count = repository.importPhoneContacts()
+            val count = runCatching { repository.importPhoneContacts() }.getOrElse {
+                Toast.makeText(context, "خواندن مخاطبین ناموفق بود.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
             reloadAll()
             Toast.makeText(
                 context,
@@ -352,21 +412,27 @@ fun SarvakMain(
         }
     }
 
+    fun isPermanentlyDenied(permission: String): Boolean {
+        val act = context as? android.app.Activity ?: return false
+        return repository.prefs.wasPermissionRequested(permission) &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+    }
+
     val contactsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) doImportPhoneContacts()
+        else if (isPermanentlyDenied(Manifest.permission.READ_CONTACTS)) permDialogKind = "contacts"
         else Toast.makeText(context, "مجوز دسترسی به مخاطبین لازم است.", Toast.LENGTH_LONG).show()
     }
 
     fun requestImportPhoneContacts() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             doImportPhoneContacts()
-        } else contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
-    }
-
-    fun isPermanentlyDenied(permission: String): Boolean {
-        val act = context as? android.app.Activity ?: return false
-        return repository.prefs.wasPermissionRequested(permission) &&
-            !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+        } else if (isPermanentlyDenied(Manifest.permission.READ_CONTACTS)) {
+            permDialogKind = "contacts"
+        } else {
+            repository.prefs.markPermissionRequested(Manifest.permission.READ_CONTACTS)
+            contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
     }
 
     fun savePickedImage(uri: android.net.Uri?) {
@@ -646,13 +712,19 @@ fun SarvakMain(
         }
         isRecordingVoice = false
         activeNote = null
-        scope.launch { reloadAll() }
+        // بازخوانی فهرست بعد از پایان حرکت، تا انیمیشن برگشت گیر نکند
+        scope.launch { delay(450); reloadAll() }
     }
 
+    // بک در صفحه‌ی اول هر تب به مخاطبان برمی‌گردد و فقط از مخاطبان خارج می‌شود.
+    // همیشه پیش از صفحه‌ها ثبت می‌شود تا بکِ داخل پوشه‌ها اولویت داشته باشد.
+    BackHandler(enabled = currentTab != MainTab.CONTACTS && !isShowingNoteEditor && !isShowingTimeline) { currentTab = MainTab.CONTACTS }
     if (isShowingNoteEditor) BackHandler { closeNoteEditor() }
     else if (isShowingTimeline) BackHandler { closeTimeline() }
 
-    val maxOverlayProgress = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
+    // فقط هنگام رسم خوانده می‌شود تا انیمیشن روان بماند
+    fun overlayProgress() = maxOf(timelineProgress, editorProgress).coerceIn(0f, 1f)
+    val overlayShown by remember { derivedStateOf { overlayProgress() > 0.005f } }
 
     val rtlNavigation = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     LiquidGlassBackdrop {
@@ -662,7 +734,7 @@ fun SarvakMain(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * maxOverlayProgress
+                        translationX = (if (rtlNavigation) 1f else -1f) * 0.30f * size.width * overlayProgress()
                     }
                     .statusBarsPadding()
             ) {
@@ -692,6 +764,7 @@ fun SarvakMain(
                             navigationEnabled = currentTab == MainTab.NOTES && !isShowingNoteEditor && !isShowingTimeline,
                             onSelectionModeChange = { notesSelectionMode = it },
                             onNewNote = { fUuid -> createNewStandaloneNote(fUuid) },
+                            onListPageChange = { notesListOpen = it },
                             onCreateFolder = { name, color ->
                                 scope.launch {
                                     repository.saveFolder(name, color)
@@ -731,7 +804,7 @@ fun SarvakMain(
                                         pendingLockAction = {
                                             hasPin = true
                                             scope.launch {
-                                                repository.toggleEntryLock(targetEntry, true)
+                                                repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                                 reloadAll()
                                                 Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
                                             }
@@ -739,7 +812,7 @@ fun SarvakMain(
                                         showPinSheet = true
                                     } else {
                                         scope.launch {
-                                            repository.toggleEntryLock(targetEntry, true)
+                                            repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                             reloadAll()
                                             Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
                                         }
@@ -747,7 +820,7 @@ fun SarvakMain(
                                 } else {
                                     requireUnlockOrRun {
                                         scope.launch {
-                                            repository.toggleEntryLock(targetEntry, false)
+                                            repository.toggleEntryLock(targetEntry, false).also { syncReminder(it) }
                                             reloadAll()
                                             Toast.makeText(context, "قفل یادداشت برداشته شد.", Toast.LENGTH_SHORT).show()
                                         }
@@ -761,13 +834,7 @@ fun SarvakMain(
                                     Toast.makeText(context, "نسخه کپی یادداشت ساخته شد.", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onDeleteNote = { entry ->
-                                scope.launch {
-                                    repository.deleteEntry(entry.uuid)
-                                    reloadAll()
-                                    Toast.makeText(context, "به حذف‌شده‌های اخیر منتقل شد.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onDeleteNote = { entry -> deleteEntriesWithUndo(listOf(entry.uuid), "به حذف‌شده‌ها منتقل شد") },
                             onMoveNotesToFolder = { uuids, folderUuid ->
                                 scope.launch {
                                     repository.moveEntriesToFolder(uuids, folderUuid)
@@ -788,16 +855,11 @@ fun SarvakMain(
                                     Toast.makeText(context, "برچسب «#$tag» اضافه شد.", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onBatchDelete = { uuids ->
-                                scope.launch {
-                                    repository.deleteEntries(uuids)
-                                    reloadAll()
-                                    Toast.makeText(context, "موارد انتخاب‌شده حذف شدند.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onBatchDelete = { uuids -> deleteEntriesWithUndo(uuids, "موارد انتخاب‌شده حذف شدند") },
                             onRestoreNote = { entry ->
                                 scope.launch {
                                     repository.restoreEntry(entry.uuid)
+                                    syncReminder(entry.copy(isDeleted = false))
                                     reloadAll()
                                     Toast.makeText(context, "یادداشت بازیابی شد.", Toast.LENGTH_SHORT).show()
                                 }
@@ -813,7 +875,8 @@ fun SarvakMain(
                                     repository.emptyTrash()
                                     reloadAll()
                                 }
-                            }
+                            },
+                            onUnlockThen = { action -> requireUnlockOrRun(action) }
                         )
 
                         MainTab.CONTACTS -> ContactsScreen(
@@ -872,13 +935,7 @@ fun SarvakMain(
                                     reloadAll()
                                 }
                             },
-                            onDeleteContact = { uuid ->
-                                scope.launch {
-                                    repository.deleteContact(uuid)
-                                    reloadAll()
-                                    Toast.makeText(context, "مخاطب حذف شد.", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            onDeleteContact = { uuid -> askDeleteContact(uuid) },
                             onAddContact = {
                                 editingContact = null
                                 showContactSheet = true
@@ -890,30 +947,37 @@ fun SarvakMain(
                         )
 
                         MainTab.OVERVIEW -> OverviewScreen(
-                            stats = stats,
-                            activeTab = overviewTab,
+                            navigationEnabled = !isShowingTimeline && !isShowingNoteEditor,
                             items = overviewItems,
-                            onTabChange = { t ->
-                                overviewTab = t
-                                scope.launch { overviewItems = repository.getOverviewItems(t) }
-                            },
-                            onOpenContact = { uuid ->
+                            onOpen = { entry ->
                                 scope.launch {
-                                    val loaded = repository.getContact(uuid)
+                                    val loaded = repository.getContact(entry.contactUuid)
                                     if (loaded != null) {
-                                        timelineEntries = repository.getEntriesForContact(uuid)
+                                        timelineEntries = repository.getEntriesForContact(loaded.uuid)
                                         activeContact = loaded
-                                        activeContactUuid = uuid
-                                    } else {
-                                        currentTab = MainTab.NOTES
-                                    }
+                                        activeContactUuid = loaded.uuid
+                                    } else openNoteEditor(entry)
                                 }
                             },
-                            onToggleDone = { entry ->
+                            onOutcome = { entry, done, remindAt, result ->
+                                if (remindAt != null) ensureNotificationPermission()
                                 scope.launch {
-                                    repository.toggleEntryDone(entry)
+                                    val updated = repository.recordOutcome(entry, done, remindAt, result)
+                                    syncReminder(updated)
                                     reloadAll()
+                                    undo = (if (done) "انجام شد" else "یادآوری تنظیم شد") to suspend {
+                                        val back = updated.copy(isDone = entry.isDone, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
+                                        repository.saveFullEntry(back)
+                                        syncReminder(back)
+                                        reloadAll()
+                                    }
                                     if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                                }
+                            },
+                            onReopen = { entry ->
+                                scope.launch {
+                                    syncReminder(repository.toggleEntryDone(entry))
+                                    reloadAll()
                                 }
                             }
                         )
@@ -990,6 +1054,36 @@ fun SarvakMain(
                                             triggerSync(silent = false)
                                         },
                                         onFailure = { settingsStatus = "خطا در ورود: ${it.message}" }
+                                    )
+                                }
+                            },
+                            onRequestOtp = { phone, onSent ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.requestOtp(serverUrl, phone)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { onSent(); settingsStatus = "کد پیامک شد." },
+                                        onFailure = { settingsStatus = it.message ?: "ارسال کد ناموفق بود." }
+                                    )
+                                }
+                            },
+                            onVerifyOtp = { phone, code ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.verifyOtp(serverUrl, phone, code)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { auth ->
+                                            cloudProvider = CloudProvider.PHP_HOST
+                                            serverUrl = repository.prefs.serverUrl
+                                            user = auth.user
+                                            isLoggedIn = true
+                                            lastSyncTime = repository.prefs.lastSyncTime
+                                            settingsStatus = "ورود موفق! همگام‌سازی شروع شد..."
+                                            triggerSync(silent = false)
+                                        },
+                                        onFailure = { settingsStatus = it.message ?: "ورود ناموفق بود." }
                                     )
                                 }
                             },
@@ -1088,17 +1182,26 @@ fun SarvakMain(
                             onOpenAppleImport = { showImportSheet = true },
                             onThemeChange = onThemeChange,
                             onSetupPin = {
-                                pinMode = PinSheetMode.SETUP
-                                pendingLockAction = {
-                                    hasPin = true
-                                    Toast.makeText(context, "رمز ۴ رقمی فعال شد.", Toast.LENGTH_SHORT).show()
+                                val startSetup = {
+                                    pinMode = PinSheetMode.SETUP
+                                    pendingLockAction = {
+                                        hasPin = true
+                                        Toast.makeText(context, "رمز ۴ رقمی فعال شد.", Toast.LENGTH_SHORT).show()
+                                    }
+                                    showPinSheet = true
                                 }
-                                showPinSheet = true
+                                if (repository.prefs.hasPin) {
+                                    requireUnlockOrRun(startSetup)
+                                    pinSheetTitle = "رمز فعلی را وارد کنید"
+                                } else startSetup()
                             },
                             onRemovePin = {
-                                repository.prefs.clearPin()
-                                hasPin = false
-                                Toast.makeText(context, "رمز حذف شد.", Toast.LENGTH_SHORT).show()
+                                requireUnlockOrRun {
+                                    repository.prefs.clearPin()
+                                    hasPin = false
+                                    Toast.makeText(context, "رمز حذف شد.", Toast.LENGTH_SHORT).show()
+                                }
+                                pinSheetTitle = "رمز فعلی را وارد کنید"
                             },
                             onBiometricChange = {
                                 biometricEnabled = it
@@ -1113,7 +1216,8 @@ fun SarvakMain(
             }
 
             // Keep scrolling text clear of the floating controls and gesture inset.
-            if (!(currentTab == MainTab.NOTES && notesSelectionMode)) {
+            // مثل Notes اپل: داخل فهرست یادداشت‌ها فقط جستجو و نوشتن پایین است
+            if (!(currentTab == MainTab.NOTES && (notesSelectionMode || notesListOpen))) {
             val dockBase = extra.groupedBg
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -1173,7 +1277,7 @@ fun SarvakMain(
                             tabs.forEach { tab ->
                                 val selected = currentTab == tab
                                 val tabInk by animateColorAsState(
-                                    targetValue = if (selected) extra.note else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                    targetValue = if (selected) extra.noteText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                                     animationSpec = tween(170), label = "tabInk"
                                 )
                                 Column(
@@ -1233,8 +1337,8 @@ fun SarvakMain(
                         Icon(
                             imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else NotesGlyphs.Compose,
                             contentDescription = if (currentTab == MainTab.CONTACTS) "مخاطب جدید" else "یادداشت جدید",
-                            tint = extra.note,
-                            modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 26.dp)
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 24.dp)
                         )
                     }
                 }
@@ -1243,11 +1347,11 @@ fun SarvakMain(
             }
 
             // لایه سایه ملایم پارالاکس روی صفحه زیرین (rgba(0,0,0,0.08))
-            if (maxOverlayProgress > 0.005f) {
+            if (overlayShown) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.08f * maxOverlayProgress))
+                        .drawBehind { drawRect(Color.Black.copy(alpha = 0.10f * overlayProgress())) }
                 )
             }
 
@@ -1299,7 +1403,7 @@ fun SarvakMain(
                                 smsPhone = if (sendSms) currentContact.phone.ifBlank { null } else null
                             )
                             if (reminderAt != null && reminderAt > now) {
-                                ReminderScheduler.schedule(context, saved.uuid, currentContact.name, type.label, content, reminderAt)
+                                syncReminder(saved)
                             }
                             reloadAll()
                             if (sendSms) {
@@ -1330,11 +1434,7 @@ fun SarvakMain(
                                 mediaDurationMs = entry.mediaDurationMs, mediaUploaded = entry.mediaUploaded,
                                 existingUuid = entry.uuid, existingCreatedAt = entry.createdAt
                             )
-                            if (newReminderAt != null && newReminderAt > System.currentTimeMillis() && !updated.isDone) {
-                                ReminderScheduler.schedule(context, updated.uuid, currentContact.name, updated.type.label, newContent, newReminderAt)
-                            } else {
-                                ReminderScheduler.cancel(context, updated.uuid)
-                            }
+                            syncReminder(updated)
                             reloadAll()
                         }
                     },
@@ -1371,13 +1471,7 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
-                    onDeleteEntry = { entry ->
-                        scope.launch {
-                            ReminderScheduler.cancel(context, entry.uuid)
-                            repository.deleteEntry(entry.uuid)
-                            reloadAll()
-                        }
-                    },
+                    onDeleteEntry = { entry -> deleteEntriesWithUndo(listOf(entry.uuid)) },
                     onPickGallery = { requestGallery(forEditor = false) },
                     onCaptureCamera = { requestCamera(forEditor = false) },
                     onStartVoiceRecord = { startVoice(forEditor = false) },
@@ -1412,6 +1506,7 @@ fun SarvakMain(
                             scope.launch {
                                 val saved = repository.saveFullEntry(updated)
                                 if (activeNote?.uuid == saved.uuid) activeNote = saved
+                                if (activeNote == null) delay(450)
                                 reloadAll()
                             }
                         }
@@ -1423,7 +1518,7 @@ fun SarvakMain(
                                 pendingLockAction = {
                                     hasPin = true
                                     scope.launch {
-                                        val saved = repository.toggleEntryLock(targetEntry, true)
+                                        val saved = repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                         activeNote = saved
                                         reloadAll()
                                         Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
@@ -1432,7 +1527,7 @@ fun SarvakMain(
                                 showPinSheet = true
                             } else {
                                 scope.launch {
-                                    val saved = repository.toggleEntryLock(targetEntry, true)
+                                    val saved = repository.toggleEntryLock(targetEntry, true).also { syncReminder(it) }
                                     activeNote = saved
                                     reloadAll()
                                     Toast.makeText(context, "یادداشت قفل شد.", Toast.LENGTH_SHORT).show()
@@ -1441,7 +1536,7 @@ fun SarvakMain(
                         } else {
                             requireUnlockOrRun {
                                 scope.launch {
-                                    val saved = repository.toggleEntryLock(targetEntry, false)
+                                    val saved = repository.toggleEntryLock(targetEntry, false).also { syncReminder(it) }
                                     activeNote = saved
                                     reloadAll()
                                     Toast.makeText(context, "قفل یادداشت برداشته شد.", Toast.LENGTH_SHORT).show()
@@ -1450,12 +1545,8 @@ fun SarvakMain(
                         }
                     },
                     onDelete = { target ->
-                        scope.launch {
-                            repository.deleteEntry(target.uuid)
-                            activeNote = null
-                            reloadAll()
-                            Toast.makeText(context, "به حذف‌شده‌های اخیر منتقل شد.", Toast.LENGTH_SHORT).show()
-                        }
+                        activeNote = null
+                        deleteEntriesWithUndo(listOf(target.uuid), "به حذف‌شده‌ها منتقل شد")
                     },
                     onSendSms = { target ->
                         val text = listOf(target.title, target.content).filter { it.isNotBlank() }.joinToString("\n")
@@ -1506,16 +1597,90 @@ fun SarvakMain(
             },
             onDelete = editingContact?.let { target ->
                 {
-                    scope.launch {
-                        repository.deleteContact(target.uuid)
-                        showContactSheet = false
-                        activeContactUuid = null
-                        activeContact = null
-                        reloadAll()
-                    }
+                    showContactSheet = false
+                    askDeleteContact(target.uuid)
                 }
             }
         )
+    }
+
+    fun finishOnboarding() {
+        repository.prefs.onboardingDone = true
+        onboarding = null
+    }
+
+    val accessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        finishOnboarding()
+        triggerSync(silent = false)
+    }
+
+    onboarding?.let { step ->
+        OnboardingScreen(
+            step = step,
+            requestCode = { phone -> repository.requestOtp(serverUrl, phone) },
+            verifyCode = { phone, code ->
+                repository.verifyOtp(serverUrl, phone, code).map { auth ->
+                    cloudProvider = CloudProvider.PHP_HOST
+                    serverUrl = repository.prefs.serverUrl
+                    user = auth.user
+                    isLoggedIn = true
+                    lastSyncTime = repository.prefs.lastSyncTime
+                    onboarding = OnboardingStep.PERMISSIONS
+                }
+            },
+            onSkip = { finishOnboarding() },
+            onAllowAccess = {
+                val wanted = buildList {
+                    add(Manifest.permission.READ_CONTACTS)
+                    add(Manifest.permission.RECORD_AUDIO)
+                    add(Manifest.permission.CAMERA)
+                    if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                wanted.forEach { repository.prefs.markPermissionRequested(it) }
+                accessLauncher.launch(wanted.toTypedArray())
+            }
+        )
+    }
+
+    syncProgress?.let { (fraction, label) -> SyncProgressOverlay(fraction, label) }
+
+    contactPendingDelete?.let { (contact, count) ->
+        ConfirmDeleteDialog(
+            title = "حذف «${contact.name}»",
+            message = if (count == 0) "این مخاطب حذف شود؟"
+                else "این مخاطب و ${PersianDate.toPersianDigits(count.toString())} مورد ثبت‌شده برای او حذف می‌شوند.",
+            onConfirm = {
+                contactPendingDelete = null
+                scope.launch {
+                    repository.getEntriesForContact(contact.uuid).forEach { ReminderScheduler.cancel(context, it.uuid) }
+                    if (activeContactUuid == contact.uuid) {
+                        activeContactUuid = null
+                        activeContact = null
+                    }
+                    val at = repository.deleteContact(contact.uuid)
+                    reloadAll()
+                    undo = "مخاطب حذف شد" to suspend {
+                        repository.restoreContact(contact.uuid, at)
+                        repository.getEntriesForContact(contact.uuid).forEach { syncReminder(it) }
+                        reloadAll()
+                    }
+                }
+            },
+            onDismiss = { contactPendingDelete = null }
+        )
+    }
+
+    undo?.let { current ->
+        LaunchedEffect(current) {
+            delay(6000)
+            if (undo === current) undo = null
+        }
+        Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, with(LocalDensity.current) { -96.dp.roundToPx() })) {
+            UndoBar(current.first, onUndo = {
+                undo = null
+                scope.launch { current.second() }
+            })
+        }
     }
 
     if (showImportSheet) {
@@ -1548,6 +1713,7 @@ fun SarvakMain(
         val bioReady = biometricEnabled && canUseBiometric(activity)
         PinLockSheet(
             mode = pinMode,
+            unlockTitle = pinSheetTitle,
             biometricAvailable = bioReady,
             onVerifyPin = { repository.prefs.verifyPin(it) },
             onPinSet = {
@@ -1558,7 +1724,8 @@ fun SarvakMain(
                 showPinSheet = false
                 val act = pendingLockAction
                 pendingLockAction = null
-                act?.invoke()
+                // یک فریم صبر تا پنجره‌ی قبلی بسته شود و مرحله‌ی بعد از صفر شروع شود
+                scope.launch { withFrameNanos { }; act?.invoke() }
             },
             onRequestBiometric = {
                 if (activity != null && bioReady) {
@@ -1610,6 +1777,7 @@ fun SarvakMain(
     permDialogKind?.let { kind ->
         val (title, msg) = when (kind) {
             "mic" -> "دسترسی به میکروفون" to "برای ضبط پیام صوتی، لطفاً اجازه دسترسی به میکروفون را از تنظیمات برنامه فعال کنید."
+            "contacts" -> "دسترسی به مخاطبین" to "برای اضافه کردن مخاطبان گوشی، لطفاً اجازه دسترسی به مخاطبین را از تنظیمات برنامه فعال کنید."
             "camera" -> "دسترسی به دوربین" to "برای گرفتن عکس و پیوست به یادداشت، لطفاً اجازه دسترسی به دوربین را از تنظیمات برنامه فعال کنید."
             else -> "دسترسی به گالری" to "برای انتخاب عکس از گالری، لطفاً اجازه دسترسی به تصاویر را از تنظیمات برنامه فعال کنید یا از پنجره انتخاب سیستم استفاده کنید."
         }

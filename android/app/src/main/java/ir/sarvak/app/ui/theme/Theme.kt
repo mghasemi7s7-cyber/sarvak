@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.theme
 
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -39,6 +41,8 @@ val IosPopSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
 
 data class SarvakExtraColors(
     val note: Color,
+    /** زرد مناسب متن؛ در حالت روشن تیره‌تر است تا خوانا باشد. */
+    val noteText: Color,
     val noteSoft: Color,
     val action: Color,
     val actionSoft: Color,
@@ -65,6 +69,7 @@ data class SarvakExtraColors(
 // پالت دقیق Apple iOS 26 Liquid Glass (Light Mode)
 private val LightExtra = SarvakExtraColors(
     note = Color(0xFFE5AF0A),
+    noteText = Color(0xFF8A6200),
     noteSoft = Color(0xFFFFF6DC),
     action = Color(0xFF007AFF),
     actionSoft = Color(0xFFE8F2FF),
@@ -76,7 +81,7 @@ private val LightExtra = SarvakExtraColors(
     smsSoft = Color(0xFFE6F6EA),
     mediaOrange = Color(0xFFFF9500),
     mediaSoft = Color(0x1FFF9500),
-    red = Color(0xFFFF3B30),
+    red = Color(0xFFFF383C),
     hairline = Color(0x303C3C43),
     groupedBg = Color(0xFFF2F2F7),
     cardBg = Color(0xFFFFFFFF),
@@ -91,6 +96,7 @@ private val LightExtra = SarvakExtraColors(
 // پالت دقیق Apple Notes (iOS 26 Dark Mode)
 private val DarkExtra = SarvakExtraColors(
     note = Color(0xFFFFD60A),
+    noteText = Color(0xFFFFD60A),
     noteSoft = Color(0x29FFD60A),
     action = Color(0xFF0A84FF),
     actionSoft = Color(0x260A84FF),
@@ -117,18 +123,22 @@ private val DarkExtra = SarvakExtraColors(
 val LocalSarvakColors = staticCompositionLocalOf { LightExtra }
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFFE4AF0A),
+    primary = Color(0xFF8A6200),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFF4CC),
     onPrimaryContainer = Color(0xFF3A2800),
     secondary = Color(0xFF34C759),
     onSecondary = Color.White,
     background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF1C1C1E),
+    onBackground = Color(0xFF000000),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1C1C1E),
+    onSurface = Color(0xFF000000),
     surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFFA8A8B0),
+    onSurfaceVariant = Color(0xFF696970),
+    // زمینه‌ی پنجره‌ها و منوها سفید، نه ته‌رنگ پیش‌فرض متریال
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
     outline = Color(0xFFC6C6C8),
     error = Color(0xFFFF3B30)
 )
@@ -146,6 +156,9 @@ private val DarkScheme = darkColorScheme(
     onSurface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFF2C2C2E),
     onSurfaceVariant = Color(0xFFAEAEB2),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF2C2C2E),
+    surfaceContainerHigh = Color(0xFF2C2C2E),
     outline = Color(0xFF38383A),
     error = Color(0xFFFF453A)
 )
@@ -207,13 +220,26 @@ fun SarvakTheme(
         ThemeMode.DARK -> true
     }
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        // چینش مثل Notes اپل چپ‌به‌راست است؛ متن فارسی داخل آن طبیعی خوانده می‌شود
+        LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalSarvakColors provides if (isDark) DarkExtra else LightExtra
     ) {
         MaterialTheme(
             colorScheme = if (isDark) DarkScheme else LightScheme,
-            typography = SarvakTypography,
+            typography = SarvakTypography.startingLeft(),
             content = content
         )
     }
+}
+
+private fun Typography.startingLeft(): Typography {
+    // جهت خواندن از خود متن گرفته می‌شود تا جمله‌های فارسی عددی به‌هم نریزند
+    fun TextStyle.left() = copy(textAlign = TextAlign.Left, textDirection = TextDirection.ContentOrRtl)
+    return Typography(
+        displayLarge.left(), displayMedium.left(), displaySmall.left(),
+        headlineLarge.left(), headlineMedium.left(), headlineSmall.left(),
+        titleLarge.left(), titleMedium.left(), titleSmall.left(),
+        bodyLarge.left(), bodyMedium.left(), bodySmall.left(),
+        labelLarge.left(), labelMedium.left(), labelSmall.left()
+    )
 }

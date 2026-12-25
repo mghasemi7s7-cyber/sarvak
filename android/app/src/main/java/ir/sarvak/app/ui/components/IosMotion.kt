@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -69,6 +71,7 @@ object IosMotion {
 fun Modifier.iosPressClickable(
     enabled: Boolean = true,
     baseColor: Color = Color.Transparent,
+    pressColor: Color = Color.Unspecified,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -77,7 +80,7 @@ fun Modifier.iosPressClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bg by animateColorAsState(
-        targetValue = if (pressed) extra.pressHighlight else baseColor,
+        targetValue = if (!pressed) baseColor else if (pressColor != Color.Unspecified) pressColor else extra.pressHighlight,
         animationSpec = tween(durationMillis = if (pressed) 55 else 210),
         label = "iosPressBg"
     )
@@ -96,6 +99,11 @@ fun Modifier.iosPressClickable(
             onClick = onClick
         )
 }
+
+/** خاکستری ردیف فهرست هنگام لمس، مثل iOS. */
+@Composable
+fun rowPressColor(): Color =
+    if (LocalSarvakColors.current.groupedBg == Color(0xFF000000)) Color(0xFF3A3A3C) else Color(0xFFD1D1D6)
 
 /**
  * مقیاس فنری ظریف هنگام لمس (scale: 0.94) بدون هیچ موج Material Ripple
@@ -156,12 +164,16 @@ fun CupertinoParallaxOverlay(
     var keepMounted by remember { mutableStateOf(visible) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val slideProgress = remember { Animatable(if (visible) 0f else 1f) }
-    val travel = tween<Float>(285, easing = IosMotion.CupertinoEasing)
+    // فنر بدون پرش مثل ناوبری iOS: شروع سریع و توقف نرم
+    val travel = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.001f)
 
     LaunchedEffect(visible) {
         if (visible) {
             keepMounted = true
             dragFraction = null
+            // صبر تا صفحه‌ی تازه ساخته شود؛ وگرنه فریم سنگین اول، ابتدای حرکت را می‌خورد
+            withFrameNanos { }
+            withFrameNanos { }
             slideProgress.animateTo(0f, travel)
         } else if (keepMounted) {
             dragFraction?.let { slideProgress.snapTo(it) }
@@ -171,8 +183,12 @@ fun CupertinoParallaxOverlay(
         }
     }
 
-    val progress = (dragFraction ?: slideProgress.value).coerceIn(0f, 1f)
-    LaunchedEffect(progress) { onProgressChange(1f - progress) }
+    // مقدار حرکت در composition خوانده نمی‌شود تا هر فریم کل صفحه دوباره ساخته نشود
+    val progressChanged by androidx.compose.runtime.rememberUpdatedState(onProgressChange)
+    LaunchedEffect(Unit) {
+        snapshotFlow { (dragFraction ?: slideProgress.value).coerceIn(0f, 1f) }
+            .collect { progressChanged(1f - it) }
+    }
 
     if (!keepMounted && !visible) return
 
@@ -259,11 +275,7 @@ fun IosGlassPopoverMenu(
                     )
             )
         }
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(26.dp),
-            elevation = 20.dp,
-            alphaLight = 0.94f,
-            alphaDark = 0.90f,
+        SarvakMenuSurface(
             modifier = modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale

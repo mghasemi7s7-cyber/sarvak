@@ -81,6 +81,12 @@ object PersianDate {
         return toPersianDigits("${j.day} $month ${j.year}")
     }
 
+    fun monthOrYearLabel(millis: Long): String {
+        val d = fromMillis(millis)
+        val now = fromMillis(System.currentTimeMillis())
+        return if (d.year == now.year) MONTH_NAMES[d.month] else toPersianDigits(d.year.toString())
+    }
+
     fun formatShortDate(millis: Long): String {
         val today = fromMillis(System.currentTimeMillis())
         val j = fromMillis(millis)

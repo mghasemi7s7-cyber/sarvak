@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -21,12 +22,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
-// Keep the detail above its parent in both directions. Physical offsets are RTL.
+/** صفحه‌ی تازه از راست می‌آید و صفحه‌ی زیرین کمی به چپ می‌رود؛ برگشت برعکس. */
 internal fun notesPush(back: Boolean): ContentTransform {
-    val travel = tween<IntOffset>(durationMillis = 285, easing = FastOutSlowInEasing)
-    val enter = slideInHorizontally(travel) { if (back) it / 4 else -it }
-    val leave = slideOutHorizontally(travel) { if (back) -it else it / 4 }
+    val travel = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = IntOffset(1, 1))
+    val enter = slideInHorizontally(travel) { if (back) -it * 3 / 10 else it }
+    val leave = slideOutHorizontally(travel) { if (back) it else -it * 3 / 10 }
     return (enter togetherWith leave).apply { targetContentZIndex = if (back) -1f else 1f }
+}
+
+/** سایه‌ی ملایم روی صفحه‌ی زیرین هنگام حرکت. */
+@Composable
+internal fun AnimatedVisibilityScope.underPageDim(): Modifier {
+    val dim = transition.animateFloat({ spring(dampingRatio = 1f, stiffness = 500f) }, label = "underDim") {
+        if (it == EnterExitState.Visible) 0f else 0.10f
+    }
+    return Modifier.drawWithContent {
+        drawContent()
+        if (dim.value > 0f) drawRect(Color.Black, alpha = dim.value)
+    }
 }
 
 @Composable

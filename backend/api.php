@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/otp.php';
 
 sarvak_cors();
 
@@ -16,7 +17,9 @@ try {
         sarvak_json([
             'ok' => true,
             'app' => 'sarvak',
-            'version' => '2.0.0',
+            'version' => '2.2.0',
+            'schema' => 3,
+            'sms_login' => sarvak_sms_config() !== null,
             'server_time' => sarvak_now_ms(),
         ]);
     }
@@ -25,6 +28,12 @@ try {
     $cfg = sarvak_config();
 
     // -------- احراز هویت --------
+    if ($action === 'request_otp' || $action === 'verify_otp') {
+        sarvak_otp_schema($pdo, sarvak_is_sqlite());
+        if ($action === 'request_otp') sarvak_handle_request_otp($pdo, sarvak_input());
+        sarvak_handle_verify_otp($pdo, $cfg, sarvak_input());
+    }
+
     if ($action === 'register') {
         if (isset($cfg['allow_registration']) && !$cfg['allow_registration']) {
             sarvak_json(['ok' => false, 'error' => 'ثبت‌نام کاربر جدید روی این سرور غیرفعال است.'], 403);
@@ -38,7 +47,7 @@ try {
         if ($name === '' || $email === '' || strlen($password) < 6) {
             sarvak_json(['ok' => false, 'error' => 'نام، ایمیل و رمز عبور حداقل ۶ کاراکتری الزامی است.'], 422);
         }
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || str_ends_with($email, SARVAK_PHONE_DOMAIN)) {
             sarvak_json(['ok' => false, 'error' => 'فرمت ایمیل معتبر نیست.'], 422);
         }
 
@@ -458,6 +467,7 @@ try {
         $since = isset($in['since']) ? max(0, (int)$in['since']) : 0;
         $contactsIn = is_array($in['contacts'] ?? null) ? $in['contacts'] : [];
         $entriesIn = is_array($in['entries'] ?? null) ? $in['entries'] : [];
+        $foldersIn = is_array($in['folders'] ?? null) ? $in['folders'] : [];
         $serverTime = sarvak_now_ms();
 
         $pushedContacts = 0;
@@ -465,6 +475,9 @@ try {
 
         $pdo->beginTransaction();
         try {
+            foreach ($foldersIn as $f) {
+                if (is_array($f)) sarvak_upsert_folder($pdo, $userId, $f, $serverTime);
+            }
             foreach ($contactsIn as $c) {
                 if (is_array($c) && sarvak_upsert_contact($pdo, $userId, $c, $serverTime)) {
                     $pushedContacts++;
@@ -493,8 +506,14 @@ try {
         $eStmt->execute([$userId, $since]);
         $entriesOut = array_map('sarvak_format_entry', $eStmt->fetchAll());
 
+        $fStmt = $pdo->prepare('SELECT * FROM sarvak_folders WHERE user_id = ? AND server_updated_at > ?');
+        $fStmt->execute([$userId, $since]);
+        $foldersOut = array_map('sarvak_format_folder', $fStmt->fetchAll());
+
         sarvak_json([
             'ok' => true,
+            'schema' => 3,
+            'folders' => $foldersOut,
             'server_time' => $serverTime,
             'pushed_contacts' => $pushedContacts,
             'pushed_entries' => $pushedEntries,

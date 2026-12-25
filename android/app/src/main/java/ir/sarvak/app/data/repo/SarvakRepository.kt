@@ -1,5 +1,6 @@
 package ir.sarvak.app.data.repo
 
+import ir.sarvak.app.util.PersianDate
 import android.content.Context
 import android.net.Uri
 import ir.sarvak.app.data.contacts.PhoneContactsReader
@@ -93,8 +94,15 @@ class SarvakRepository(private val context: Context) {
         saved
     }
 
-    suspend fun deleteContact(uuid: String) = withContext(Dispatchers.IO) {
-        db.softDeleteContact(uuid, System.currentTimeMillis())
+    /** زمان حذف را برمی‌گرداند تا بتوان آن را واگرد کرد. */
+    suspend fun deleteContact(uuid: String): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        db.softDeleteContact(uuid, now)
+        now
+    }
+
+    suspend fun restoreContact(uuid: String, deletedAt: Long) = withContext(Dispatchers.IO) {
+        db.restoreContact(uuid, deletedAt, System.currentTimeMillis())
     }
 
     // ---------- Notes / Entries ----------
@@ -200,8 +208,36 @@ class SarvakRepository(private val context: Context) {
         updated
     }
 
+    /** نتیجه‌ی پیگیری: انجام شد یا یادآوری دوباره؛ متن نتیجه به‌صورت یادداشت جدا ثبت می‌شود. */
+    suspend fun recordOutcome(entry: EntryEntity, done: Boolean, remindAt: Long?, result: String): EntryEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val updated = entry.copy(
+            isDone = done,
+            dueAt = remindAt ?: entry.dueAt,
+            reminderAt = remindAt ?: entry.reminderAt,
+            updatedAt = now,
+            needsSync = true
+        )
+        db.upsertEntry(updated, markNeedsSync = true)
+        if (result.isNotBlank()) {
+            db.upsertEntry(
+                EntryEntity(
+                    contactUuid = entry.contactUuid, type = EntryType.NOTE, folderUuid = entry.folderUuid,
+                    isLocked = entry.isLocked, content = "نتیجه‌ی پیگیری: ${result.trim()}",
+                    createdAt = now, updatedAt = now
+                ),
+                markNeedsSync = true
+            )
+        }
+        updated
+    }
+
+    /** سنجاق‌کردن نباید یادداشت دیروز را «امروز» نشان دهد؛ Supabase تغییرات را با همین تاریخ پیدا می‌کند. */
+    private fun pinStamp(e: EntryEntity): Long =
+        if (prefs.cloudProvider == CloudProvider.SUPABASE) System.currentTimeMillis() else e.updatedAt + 1
+
     suspend fun toggleEntryPin(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
-        val updated = entry.copy(isPinned = !entry.isPinned, updatedAt = System.currentTimeMillis(), needsSync = true)
+        val updated = entry.copy(isPinned = !entry.isPinned, updatedAt = pinStamp(entry), needsSync = true)
         db.upsertEntry(updated, markNeedsSync = true)
         updated
     }
@@ -272,10 +308,9 @@ class SarvakRepository(private val context: Context) {
     }
 
     suspend fun setEntriesPinned(uuids: Collection<String>, pinned: Boolean) = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
         for (u in uuids) {
             val e = db.getEntryByUuid(u) ?: continue
-            db.upsertEntry(e.copy(isPinned = pinned, updatedAt = now, needsSync = true), markNeedsSync = true)
+            db.upsertEntry(e.copy(isPinned = pinned, updatedAt = pinStamp(e), needsSync = true), markNeedsSync = true)
         }
     }
 
@@ -490,6 +525,23 @@ class SarvakRepository(private val context: Context) {
                 prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
+                // حساب یا سرور ممکن است عوض شده باشد
+                prefs.lastSyncTime = 0L
+                resp
+            }
+        }
+
+    suspend fun requestOtp(url: String, phone: String): Result<Unit> =
+        withContext(Dispatchers.IO) { runCatching { api.requestOtp(url, phone) } }
+
+    suspend fun verifyOtp(url: String, phone: String, code: String): Result<AuthResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val resp = api.verifyOtp(url, phone, code)
+                prefs.cloudProvider = CloudProvider.PHP_HOST
+                prefs.serverUrl = url
+                prefs.saveSession(resp.user, resp.token)
+                prefs.lastSyncTime = 0L
                 resp
             }
         }
@@ -501,6 +553,8 @@ class SarvakRepository(private val context: Context) {
                 prefs.cloudProvider = CloudProvider.PHP_HOST
                 prefs.serverUrl = url
                 prefs.saveSession(resp.user, resp.token)
+                // حساب یا سرور ممکن است عوض شده باشد
+                prefs.lastSyncTime = 0L
                 resp
             }
         }
@@ -587,8 +641,10 @@ class SarvakRepository(private val context: Context) {
         }
     }
 
-    suspend fun syncWithServer(): SyncResult = withContext(Dispatchers.IO) {
+    suspend fun syncWithServer(onProgress: (Float, String) -> Unit = { _, _ -> }): SyncResult = withContext(Dispatchers.IO) {
+        onProgress(0.05f, "اتصال به سرور")
         if (prefs.cloudProvider == CloudProvider.SUPABASE) {
+            onProgress(0.3f, "همگام‌سازی")
             return@withContext syncWithSupabase()
         }
         if (!prefs.isPhpLoggedIn) {
@@ -596,8 +652,13 @@ class SarvakRepository(private val context: Context) {
         }
         try {
             var uploadedMedia = 0
+            api.requireCurrentServer(prefs.serverUrl)
+            // اولین همگام‌سازی بعد از ورود: همه‌ی داده‌ی گوشی ارسال می‌شود
+            if (prefs.lastSyncTime == 0L) db.markAllForFullSync()
+
             val pendingMedia = db.getPendingMediaUploads()
-            for (pm in pendingMedia) {
+            for ((i, pm) in pendingMedia.withIndex()) {
+                onProgress(0.1f + 0.45f * i / pendingMedia.size, "ارسال عکس و صدا: ${PersianDate.toPersianDigits("${i + 1}")} از ${PersianDate.toPersianDigits("${pendingMedia.size}")}")
                 val mUuid = pm.mediaUuid ?: continue
                 val path = pm.mediaLocalPath ?: continue
                 if (api.uploadMedia(prefs.serverUrl, prefs.authToken, mUuid, pm.uuid, File(path))) {
@@ -606,13 +667,18 @@ class SarvakRepository(private val context: Context) {
                 }
             }
 
+            onProgress(0.6f, "ارسال و دریافت یادداشت‌ها")
+            val dirtyFolders = db.getDirtyFolders()
             val dirtyContacts = db.getDirtyContacts()
             val dirtyEntries = db.getDirtyEntries()
-            val resp = api.sync(prefs.serverUrl, prefs.authToken, prefs.lastSyncTime, dirtyContacts, dirtyEntries)
-            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
-            for (rc in resp.contacts) db.upsertContactFromServer(rc)
-            for (re in resp.entries) {
-                db.upsertEntryFromServer(re, authoritativeV3 = false)
+            val resp = api.sync(prefs.serverUrl, prefs.authToken, prefs.lastSyncTime, dirtyFolders, dirtyContacts, dirtyEntries)
+            db.clearDirtyFolderFlags(dirtyFolders)
+            db.clearDirtyFlags(dirtyContacts, dirtyEntries)
+            for (rf in resp.folders) db.upsertFolderFromServer(rf)
+            for (rc in resp.contacts) db.upsertContactFromServer(rc, remoteHasCategory = true)
+            for ((i, re) in resp.entries.withIndex()) {
+                onProgress(0.75f + 0.25f * i / resp.entries.size, "دریافت اطلاعات")
+                db.upsertEntryFromServer(re, remoteHasActionFields = true)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
                     val existingPath = local?.mediaLocalPath
@@ -626,6 +692,7 @@ class SarvakRepository(private val context: Context) {
                 }
             }
             prefs.lastSyncTime = resp.serverTime
+            onProgress(1f, "تمام شد")
             SyncResult(
                 ok = true,
                 message = "همگام‌سازی با هاست کامل شد.",
@@ -682,8 +749,8 @@ class SarvakRepository(private val context: Context) {
             supabase.pushContacts(url, key, token, uid, dirtyContacts)
             supabase.pushEntries(url, key, token, uid, dirtyEntries)
 
-            db.clearDirtyFolderFlags(dirtyFolders.map { it.uuid })
-            db.clearDirtyFlags(dirtyContacts.map { it.uuid }, dirtyEntries.map { it.uuid })
+            db.clearDirtyFolderFlags(dirtyFolders)
+            db.clearDirtyFlags(dirtyContacts, dirtyEntries)
 
             // ۳) دریافت تغییرات جدید از Supabase
             val pullSince = if (prevSync > 5_000L) prevSync - 5_000L else 0L
@@ -692,9 +759,9 @@ class SarvakRepository(private val context: Context) {
             val remoteEntries = supabase.pullEntries(url, key, token, pullSince)
 
             for (rf in remoteFolders) db.upsertFolderFromServer(rf)
-            for (rc in remoteContacts) db.upsertContactFromServer(rc)
+            for (rc in remoteContacts) db.upsertContactFromServer(rc, remoteHasCategory = false)
             for (re in remoteEntries) {
-                db.upsertEntryFromServer(re, authoritativeV3 = true)
+                db.upsertEntryFromServer(re, remoteHasActionFields = false)
                 if (!re.isDeleted && re.mediaUuid != null && re.mediaType != null) {
                     val local = db.getEntryByUuid(re.uuid)
                     val existingPath = local?.mediaLocalPath

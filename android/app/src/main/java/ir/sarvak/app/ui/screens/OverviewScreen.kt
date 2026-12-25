@@ -1,22 +1,55 @@
 package ir.sarvak.app.ui.screens
 
-import androidx.compose.animation.core.animateDpAsState
+import ir.sarvak.app.ui.components.rowPressColor
+import ir.sarvak.app.ui.components.rememberSwipeGroup
+import ir.sarvak.app.ui.components.collapseTitle
+import ir.sarvak.app.ui.components.SwipeRow
+import ir.sarvak.app.ui.components.SwipeGroup
+import ir.sarvak.app.ui.components.SwipeAction
+import ir.sarvak.app.ui.components.NotesGlyphs
+import ir.sarvak.app.ui.components.NotesBackButton
+import ir.sarvak.app.ui.components.HubTitle
+import ir.sarvak.app.ui.components.HubSectionHeader
+import ir.sarvak.app.ui.components.HubRow
+import ir.sarvak.app.ui.components.HubDivider
+import ir.sarvak.app.ui.components.HubCard
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,323 +57,323 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.OverviewEntryItem
-import ir.sarvak.app.data.model.OverviewStats
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.theme.LocalSarvakColors
-import ir.sarvak.app.ui.theme.Vazirmatn
-import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.BalanceCalculator
+import ir.sarvak.app.util.FollowFilter
+import ir.sarvak.app.util.FollowSection
+import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.PersianDate
 
+private const val DONE_PAGE = "DONE"
+
+/**
+ * «پیگیری‌ها»: پوشه‌ها مثل صفحه‌ی مخاطبان و یادداشت‌ها؛ داخل هر پوشه موعدرسیده‌ها بالا و بقیه زیرشان.
+ */
 @Composable
 fun OverviewScreen(
-    stats: OverviewStats,
-    activeTab: String,
     items: List<OverviewEntryItem>,
-    onTabChange: (String) -> Unit,
-    onOpenContact: (String) -> Unit,
-    onToggleDone: (EntryEntity) -> Unit
+    onOpen: (EntryEntity) -> Unit,
+    onOutcome: (entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) -> Unit,
+    onReopen: (EntryEntity) -> Unit,
+    navigationEnabled: Boolean = true
 ) {
-    val extra = LocalSarvakColors.current
-    val isDark = extra.groupedBg == Color(0xFF000000)
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var target by remember { mutableStateOf<OverviewEntryItem?>(null) }
+    BackHandler(enabled = navigationEnabled && page != null) { page = null }
 
-    val tabs = remember {
-        listOf(
-            "actions" to "اقدامات",
-            "deals" to "معاملات",
-            "sms" to "پیامک‌ها",
-            "media" to "رسانه"
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.clipToBounds(),
+        transitionSpec = { notesPush(back = targetState == null) },
+        label = "followNav"
+    ) { current ->
+        if (current == null) FollowHub(items, Modifier.then(underPageDim())) { page = it }
+        else FollowList(
+            items = items,
+            filter = if (current == DONE_PAGE) null else FollowFilter.valueOf(current),
+            onBack = { page = null },
+            onOpen = onOpen,
+            onCircle = { if (it.entry.isDone) onReopen(it.entry) else target = it },
+            onDone = { onOutcome(it.entry, true, null, "") }
         )
     }
-    val selectedIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Transparent)
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = "پیگیری‌ها",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)
+    target?.let { item ->
+        OutcomeSheet(
+            item = item,
+            onDismiss = { target = null },
+            onOutcome = { done, at, result -> target = null; onOutcome(item.entry, done, at, result) }
         )
+    }
+}
 
-        // خلاصه آرام و یکدست (بدون تکرار تعداد کل مخاطبان و بدون رنگ‌بندی شلوغ)
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = extra.cardBg,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MinimalStatCell(
-                    label = "اقدامات باز",
-                    value = PersianDate.toPersianDigits(stats.openActionsCount.toString()),
-                    modifier = Modifier.weight(1f)
-                )
-                Box(modifier = Modifier.width(0.5.dp).height(34.dp).background(extra.hairline))
-                MinimalStatCell(
-                    label = "جمع معاملات",
-                    value = PersianDate.formatMoney(stats.dealsTotalAmount).ifBlank { "۰ تومان" },
-                    compact = true,
-                    modifier = Modifier.weight(1.35f)
-                )
-                Box(modifier = Modifier.width(0.5.dp).height(34.dp).background(extra.hairline))
-                MinimalStatCell(
-                    label = "عکس و ویس",
-                    value = PersianDate.toPersianDigits(stats.mediaCount.toString()),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+private fun iconOf(filter: FollowFilter): ImageVector = when (filter) {
+    FollowFilter.ALL -> NotesGlyphs.Folder
+    FollowFilter.ACTION -> Icons.Outlined.CheckCircle
+    FollowFilter.MONEY -> Icons.Outlined.Paid
+    FollowFilter.OKR -> Icons.Outlined.TrackChanges
+}
+
+@Composable
+private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSelect: (String) -> Unit) {
+    val extra = LocalSarvakColors.current
+    val now = System.currentTimeMillis()
+    val due = remember(items) { FollowFilter.entries.associateWith { FollowUps.dueCount(items, it, now) } }
+    val doneCount = remember(items) { FollowUps.done(items).size }
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+    val state = rememberLazyListState()
+    LazyColumn(
+        state = state,
+        modifier = modifier.fillMaxSize().background(extra.groupedBg),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)
+    ) {
+        item(key = "title") {
+            val n = due.getValue(FollowFilter.ALL)
+            HubTitle("پیگیری‌ها", if (n == 0) "موعد رسیده‌ای نیست" else "${PersianDate.toPersianDigits(n.toString())} موعد رسیده", Modifier.collapseTitle(state))
         }
-
-        Spacer(Modifier.height(14.dp))
-
-        // کنترل سگمنت دقیق iOS با کپسول سفید لغزنده
-        val trackBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE9E9EE)
-        val thumbBg = if (isDark) Color(0xFF3A3A3C) else Color.White
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .background(trackBg)
-                .padding(3.dp)
-        ) {
-            val segW = maxWidth / tabs.size
-            val offsetX by animateDpAsState(
-                targetValue = segW * selectedIndex,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                label = "ovSegSlide"
-            )
-            Box(
-                modifier = Modifier
-                    .offset(x = offsetX)
-                    .width(segW)
-                    .height(34.dp)
-                    .shadow(2.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.08f))
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(thumbBg)
-            )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                tabs.forEach { (key, lbl) ->
-                    val selected = activeTab == key
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onTabChange(key) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = lbl,
-                            fontFamily = Vazirmatn,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
+        item(key = "hdr") { HubSectionHeader("همه دسته‌ها", collapsed) { collapsed = !collapsed } }
+        item(key = "folders") {
+            AnimatedVisibility(
+                visible = !collapsed,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
+                exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
+            ) {
+                HubCard {
+                    FollowFilter.entries.forEachIndexed { i, f ->
+                        if (i > 0) HubDivider()
+                        HubRow(iconOf(f), f.label, due.getValue(f)) { onSelect(f.name) }
                     }
                 }
             }
+            Spacer(Modifier.height(18.dp))
         }
-
-        Spacer(Modifier.height(14.dp))
-
-        if (items.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize().padding(bottom = 110.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "موردی در این بخش ثبت نشده است.",
-                    fontFamily = Vazirmatn,
-                    fontSize = 14.5.sp,
-                    color = extra.mutedText
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp)
-            ) {
-                items(
-                    count = items.size,
-                    key = { idx -> items[idx].entry.uuid }
-                ) { idx ->
-                    val item = items[idx]
-                    val e = item.entry
-                    val isFirst = idx == 0
-                    val isLast = idx == items.lastIndex
-                    val shape = RoundedCornerShape(
-                        topStart = if (isFirst) 22.dp else 0.dp,
-                        topEnd = if (isFirst) 22.dp else 0.dp,
-                        bottomStart = if (isLast) 22.dp else 0.dp,
-                        bottomEnd = if (isLast) 22.dp else 0.dp
-                    )
-                    Surface(
-                        color = extra.cardBg,
-                        shape = shape,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .iosPressClickable { onOpenContact(e.contactUuid) }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                if (e.type == EntryType.ACTION) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 2.dp, end = 12.dp)
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(if (e.isDone) extra.note else Color.Transparent)
-                                            .border(1.8.dp, if (e.isDone) extra.note else Color(0xFFC7C7CC), CircleShape)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) { onToggleDone(e) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (e.isDone) {
-                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                        }
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = item.contactName,
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 15.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = PersianDate.formatShortDate(e.createdAt),
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 12.sp,
-                                            color = extra.mutedText
-                                        )
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = e.content,
-                                        fontFamily = Vazirmatn,
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp,
-                                        textDecoration = if (e.type == EntryType.ACTION && e.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                        color = if (e.type == EntryType.ACTION && e.isDone) extra.mutedText else extra.bodyText,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val metaParts = buildList {
-                                        e.amount?.let { add(PersianDate.formatMoney(it)) }
-                                        if (e.mediaType == "audio") add("ویس · ${MediaUtils.formatDuration(e.mediaDurationMs)}")
-                                        if (e.mediaType == "image") add("تصویر")
-                                        if (e.sentViaSms) add(e.smsStatus.label)
-                                    }
-                                    if (metaParts.isNotEmpty()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = metaParts.joinToString(" · "),
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 12.sp,
-                                            color = extra.mutedText
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                                    contentDescription = null,
-                                    tint = Color(0xFFC7C7CC),
-                                    modifier = Modifier.padding(top = 4.dp).size(13.dp)
-                                )
-                            }
-                            if (!isLast) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extra.hairline,
-                                    modifier = Modifier.padding(start = if (e.type == EntryType.ACTION) 50.dp else 16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        item(key = "done") {
+            HubCard { HubRow(Icons.Outlined.DoneAll, "انجام‌شده‌ها", doneCount) { onSelect(DONE_PAGE) } }
         }
     }
 }
 
+/** [filter] خالی یعنی پوشه‌ی انجام‌شده‌ها. */
 @Composable
-private fun MinimalStatCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
+private fun FollowList(
+    items: List<OverviewEntryItem>,
+    filter: FollowFilter?,
+    onBack: () -> Unit,
+    onOpen: (EntryEntity) -> Unit,
+    onCircle: (OverviewEntryItem) -> Unit,
+    onDone: (OverviewEntryItem) -> Unit
 ) {
     val extra = LocalSarvakColors.current
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val now = System.currentTimeMillis()
+    val groups: List<Pair<String, List<OverviewEntryItem>>> = remember(items, filter) {
+        if (filter == null) FollowUps.done(items).let { if (it.isEmpty()) emptyList() else listOf("" to it) }
+        else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
+    }
+    val title = filter?.label ?: "انجام‌شده‌ها"
+    val subtitle = "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
+    val state = rememberLazyListState()
+    val swipeGroup = rememberSwipeGroup(state)
+    val titleHidden by remember(state) {
+        derivedStateOf {
+            val first = state.layoutInfo.visibleItemsInfo.firstOrNull()
+            first != null && (first.index > 0 || -first.offset > first.size * 0.55f)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(extra.groupedBg)) {
+        LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)) {
+            item(key = "title") { HubTitle(title, subtitle) }
+            if (filter == FollowFilter.MONEY) item(key = "money") {
+                HubCard {
+                    Row(Modifier.padding(vertical = 14.dp)) {
+                        MoneyCell("طلب شما", money.paidTotal, extra.deal, Modifier.weight(1f))
+                        MoneyCell("بدهی شما", money.receivedTotal, extra.red, Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            groups.forEach { (label, rows) ->
+                if (label.isNotEmpty()) item(key = "h_$label") { Box(Modifier.animateItem()) { HubSectionHeader(label) } }
+                items(rows.size, key = { "f_${rows[it].entry.uuid}" }, contentType = { "follow" }) { i ->
+                    FollowRow(rows[i], now, i == 0, i == rows.lastIndex, swipeGroup, Modifier.animateItem(), onOpen, onCircle, onDone)
+                }
+                item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
+            }
+            if (groups.isEmpty()) item(key = "empty") {
+                Text(
+                    if (filter == null) "هنوز موردی انجام نشده است." else "چیزی برای پیگیری نیست.",
+                    color = extra.mutedText, fontSize = 16.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 72.dp)
+                )
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(84.dp).background(
+                Brush.verticalGradient(0f to extra.groupedBg, 0.62f to extra.groupedBg.copy(alpha = 0.96f), 1f to extra.groupedBg.copy(alpha = 0f))
+            )
+        )
+        AnimatedVisibility(
+            visible = titleHidden,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
+            modifier = Modifier.fillMaxWidth().padding(top = 11.dp, start = 76.dp, end = 76.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, fontSize = 14.sp, lineHeight = 19.sp, color = extra.mutedText)
+            }
+        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { NotesBackButton(onClick = onBack) }
+    }
+}
+
+@Composable
+private fun MoneyCell(label: String, value: Long, color: Color, modifier: Modifier) {
+    val extra = LocalSarvakColors.current
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(PersianDate.formatMoney(value).ifBlank { "۰ تومان" }, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = color)
+        Text(label, fontSize = 13.sp, color = extra.mutedText)
+    }
+}
+
+/** ردیف هم‌اندازه‌ی فهرست یادداشت‌ها، با دایره‌ی ثبت نتیجه. */
+@Composable
+private fun FollowRow(
+    item: OverviewEntryItem,
+    now: Long,
+    isFirst: Boolean,
+    isLast: Boolean,
+    swipeGroup: SwipeGroup,
+    modifier: Modifier,
+    onOpen: (EntryEntity) -> Unit,
+    onCircle: (OverviewEntryItem) -> Unit,
+    onDone: (OverviewEntryItem) -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val e = item.entry
+    val current by rememberUpdatedState(item)
+    SwipeRow(
+        key = e.uuid,
+        group = swipeGroup,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(
+            topStart = if (isFirst) 28.dp else 0.dp, topEnd = if (isFirst) 28.dp else 0.dp,
+            bottomStart = if (isLast) 28.dp else 0.dp, bottomEnd = if (isLast) 28.dp else 0.dp
+        ),
+        cardColor = extra.cardBg,
+        leading = if (e.isDone) null else SwipeAction(if (e.type == EntryType.DEAL) "تسویه" else "انجام شد", Icons.Rounded.Check, extra.feedback) { onDone(current) }
     ) {
-        Text(
-            text = value,
-            fontFamily = Vazirmatn,
-            fontSize = if (compact) 15.sp else 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            fontFamily = Vazirmatn,
-            fontSize = 12.sp,
-            color = extra.mutedText,
-            maxLines = 1
-        )
+        Row(
+            Modifier.fillMaxWidth().iosPressClickable(pressColor = rowPressColor()) { onOpen(e) }.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable { onCircle(current) }
+                    .semantics { contentDescription = if (e.isDone) "برگرداندن" else "ثبت نتیجه" },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape)
+                        .background(if (e.isDone) extra.note else Color.Transparent)
+                        .border(1.5.dp, if (e.isDone) extra.note else Color(0xFFC2C2C6), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { if (e.isDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    followTitle(e), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface
+                )
+                val due = FollowUps.dueOf(e)
+                if (due != null) Text(
+                    "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
+                    fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,
+                    color = if (!e.isDone && due < now) extra.red else extra.mutedText
+                )
+                val amount = if (e.type == EntryType.DEAL && !e.isLocked) {
+                    val owed = BalanceCalculator.compute(listOf(e.copy(isDone = false))).receivedTotal == 0L
+                    "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}"
+                } else null
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(NotesGlyphs.People, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
+                    Text(
+                        listOfNotNull(item.contactName.ifBlank { null }, amount).joinToString(" · "),
+                        fontSize = 15.sp, lineHeight = 20.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (!isLast) HorizontalDivider(thickness = 0.75.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 60.dp, end = 16.dp))
+    }
+}
+
+private fun followTitle(e: EntryEntity): String =
+    if (e.isLocked) "یادداشت قفل‌شده"
+    else e.title.ifBlank { e.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { e.type.label }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun OutcomeSheet(item: OverviewEntryItem, onDismiss: () -> Unit, onOutcome: (done: Boolean, remindAt: Long?, result: String) -> Unit) {
+    val extra = LocalSarvakColors.current
+    var result by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = extra.cardBg, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(followTitle(item.entry), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            OutlinedTextField(
+                value = result, onValueChange = { result = it }, label = { Text("نتیجه (اختیاری)") },
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = { onOutcome(true, null, result) },
+                colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)),
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) { Text(if (item.entry.type == EntryType.DEAL) "تسویه شد" else "انجام شد", fontSize = 17.sp) }
+            Text("دوباره یادآوری کن", color = extra.mutedText, fontSize = 14.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FollowUps.snoozeOptions(System.currentTimeMillis()).forEach { (label, at) ->
+                    Surface(color = extra.groupedBg, shape = RoundedCornerShape(999.dp), modifier = Modifier.clickable { onOutcome(false, at, result) }) {
+                        Text(label, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                    }
+                }
+            }
+        }
     }
 }

@@ -300,7 +300,7 @@ button:active{transform:scale(0.96);}
 <script>
 const API = 'api.php?action=';
 const COLORS = ['#D49B00','#007AFF','#34C759','#AF52DE','#FF9500','#5AC8FA','#FF2D55'];
-const TYPE_LABELS = { note:'یادداشت', action:'اقدام', feedback:'بازخورد', deal:'معامله' };
+const TYPE_LABELS = { note:'یادداشت', action:'اقدام', feedback:'بازخورد', deal:'معامله', okr:'OKR' };
 
 let state = {
   token: localStorage.getItem('sarvak_token') || '',
@@ -534,7 +534,7 @@ function renderTimeline(){
 }
 
 function renderComposerTypes(){
-  compTypes.innerHTML=Object.entries(TYPE_LABELS).map(([k,v])=>
+  compTypes.innerHTML=Object.entries(TYPE_LABELS).filter(([k])=>k!=='okr').map(([k,v])=>
     `<button class="tag-btn ${state.compType===k?'active':''}" onclick="state.compType='${k}';renderComposerTypes();">${v}</button>`
   ).join('');
   compExtras.innerHTML=state.compType==='deal'

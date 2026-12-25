@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
@@ -101,7 +104,8 @@ fun PinLockSheet(
     onPinSet: (String) -> Unit,
     onUnlocked: () -> Unit,
     onRequestBiometric: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    unlockTitle: String = "یادداشت قفل‌شده"
 ) {
     val extra = LocalSarvakColors.current
     val haptics = LocalHapticFeedback.current
@@ -161,7 +165,7 @@ fun PinLockSheet(
     }
 
     val titleText = when {
-        mode == PinSheetMode.UNLOCK -> "یادداشت قفل‌شده"
+        mode == PinSheetMode.UNLOCK -> unlockTitle
         firstSetupPin == null -> "تعیین رمز ۴ رقمی قفل"
         else -> "تکرار رمز ۴ رقمی"
     }
@@ -202,80 +206,86 @@ fun PinLockSheet(
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
-            Row(
-                modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                repeat(4) { i ->
-                    val filled = i < pin.length
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(if (filled) extra.note else Color.Transparent)
-                            .border(1.5.dp, if (filled) extra.note else extra.mutedText, CircleShape)
-                    )
-                }
-            }
+            // صفحه‌کلید عددی مثل گوشی همیشه چپ‌به‌راست است (۱ ۲ ۳)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        repeat(4) { i ->
+                            val filled = i < pin.length
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(if (filled) extra.note else Color.Transparent)
+                                    .border(1.5.dp, if (filled) extra.note else extra.mutedText, CircleShape)
+                            )
+                        }
+                    }
 
-            Spacer(Modifier.height(24.dp))
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("bio", "0", "del")
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                rows.forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        row.forEach { key ->
-                            when (key) {
-                                "bio" -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(66.dp)
-                                            .clip(CircleShape)
-                                            .clickable(enabled = mode == PinSheetMode.UNLOCK && biometricAvailable) {
-                                                onRequestBiometric()
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (mode == PinSheetMode.UNLOCK && biometricAvailable) {
-                                            Icon(Icons.Rounded.Fingerprint, contentDescription = "اثر انگشت", tint = extra.note, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.height(24.dp))
+                    val rows = listOf(
+                        listOf("1", "2", "3"),
+                        listOf("4", "5", "6"),
+                        listOf("7", "8", "9"),
+                        listOf("bio", "0", "del")
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rows.forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                                row.forEach { key ->
+                                    when (key) {
+                                        "bio" -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(66.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable(enabled = mode == PinSheetMode.UNLOCK && biometricAvailable) {
+                                                        onRequestBiometric()
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (mode == PinSheetMode.UNLOCK && biometricAvailable) {
+                                                    Icon(Icons.Rounded.Fingerprint, contentDescription = "اثر انگشت", tint = extra.note, modifier = Modifier.size(30.dp))
+                                                }
+                                            }
                                         }
-                                    }
-                                }
-                                "del" -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(66.dp)
-                                            .clip(CircleShape)
-                                            .clickable { if (pin.isNotEmpty()) pin = pin.dropLast(1) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "پاک کردن", tint = MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                                else -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(66.dp)
-                                            .clip(CircleShape)
-                                            .background(extra.groupedBg)
-                                            .clickable { onDigit(key) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = PersianDate.toPersianDigits(key),
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                        "del" -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(66.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { if (pin.isNotEmpty()) pin = pin.dropLast(1) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "پاک کردن", tint = MaterialTheme.colorScheme.onSurface)
+                                            }
+                                        }
+                                        else -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(66.dp)
+                                                    .clip(CircleShape)
+                                                    .background(extra.groupedBg)
+                                                    .clickable { onDigit(key) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = PersianDate.toPersianDigits(key),
+                                                    fontSize = 24.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
                 }
             }
 

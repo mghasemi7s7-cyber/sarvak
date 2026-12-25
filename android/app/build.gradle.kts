@@ -21,8 +21,8 @@ android {
         applicationId = "ir.sarvak.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 23
-        versionName = "6.1.4"
+        versionCode = 30
+        versionName = "6.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -91,6 +91,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.biometric:biometric:1.1.0")
+    // نسخه‌ی قدیمی fragment که biometric می‌آورد، هر درخواست دسترسی را به خروج از برنامه تبدیل می‌کرد
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
