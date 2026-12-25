@@ -135,6 +135,7 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.PersianDate
+import ir.sarvak.app.util.ChatLauncher
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ReminderScheduler
@@ -1464,8 +1465,8 @@ fun SarvakMain(
                             reloadAll()
                         }
                     },
-                    onCall = {
-                        PhoneUtils.openDialer(context, currentContact.phone)
+                    onReach = { channel ->
+                        ChatLauncher.open(context, channel, currentContact.phone)
                         touchContact(currentContact.uuid)
                     },
                     onSaveMeeting = { existing, draft ->

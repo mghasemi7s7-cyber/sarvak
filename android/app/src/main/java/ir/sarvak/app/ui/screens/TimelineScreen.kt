@@ -59,7 +59,6 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -164,6 +163,12 @@ import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.OkrCodec
+import ir.sarvak.app.util.ChatChannel
+import ir.sarvak.app.util.ChatLauncher
+import ir.sarvak.app.ui.components.NotesGlyphs
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
@@ -224,7 +229,7 @@ fun TimelineScreen(
     onConvertEntryType: (entry: EntryEntity, newType: EntryType) -> Unit = { _, _ -> },
     onToggleDone: (EntryEntity) -> Unit,
     onSaveMeeting: (existing: EntryEntity?, draft: MeetingDraft) -> Unit,
-    onCall: () -> Unit,
+    onReach: (ChatChannel) -> Unit,
     onSendEntrySms: (EntryEntity) -> Unit,
     onConfirmSmsStatus: (EntryEntity, SmsStatus) -> Unit,
     onDeleteEntry: (EntryEntity) -> Unit,
@@ -404,7 +409,6 @@ fun TimelineScreen(
                         }
                     }
 
-                    if (contact.phone.isNotBlank()) HeaderPillIcon(Icons.Rounded.Call, "تماس", extra.note) { onCall() }
                     Box {
                         HeaderPillIcon(Icons.Rounded.MoreHoriz, "گزینه‌های مخاطب", MaterialTheme.colorScheme.onSurface) { profile = true }
                         SarvakDropdownMenu(expanded = profile, onDismissRequest = { profile = false }) {
@@ -414,6 +418,11 @@ fun TimelineScreen(
                         }
                     }
                 }
+            }
+
+            // هنگام نوشتن کنار می‌رود تا جای متن تنگ نشود
+            AnimatedVisibility(visible = contact.phone.isNotBlank() && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                ReachRow { channel -> onReach(channel) }
             }
 
             // نوار تأیید ارسال پیامک
@@ -833,6 +842,34 @@ private fun ComposerActionChip(label: String, icon: ImageVector, fg: Color, bg: 
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.5.dp))
         Spacer(Modifier.width(3.dp))
         Text(label, fontFamily = Vazirmatn, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Clip)
+    }
+}
+
+/** تماس و پیام‌رسان‌ها؛ فقط برنامه‌های نصب‌شده دیده می‌شوند. */
+@Composable
+private fun ReachRow(onReach: (ChatChannel) -> Unit) {
+    val context = LocalContext.current
+    val extra = LocalSarvakColors.current
+    val channels = remember { ChatLauncher.available(context) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        channels.forEach { channel ->
+            Column(
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(extra.cardBg).iosPressScale { onReach(channel) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    when (channel) {
+                        ChatChannel.CALL -> NotesGlyphs.Phone
+                        ChatChannel.SMS -> NotesGlyphs.Bubble
+                        ChatChannel.BALE -> NotesGlyphs.BaleChat
+                        ChatChannel.WHATSAPP -> NotesGlyphs.WhatsApp
+                        ChatChannel.TELEGRAM -> NotesGlyphs.Plane
+                    },
+                    contentDescription = null, tint = extra.note, modifier = Modifier.size(22.dp)
+                )
+                Text(channel.label, fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
     }
 }
 
