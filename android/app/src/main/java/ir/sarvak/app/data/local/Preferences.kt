@@ -13,16 +13,23 @@ import ir.sarvak.app.data.model.UserProfile
 import java.security.MessageDigest
 import java.util.UUID
 
+/** آدرس سرور پیش‌فرض تا کاربر چیزی تایپ نکند. */
+const val DEFAULT_SERVER_URL = "https://servak.yaldaroshd.com"
+
 class Preferences(context: Context) {
     private val prefs = context.getSharedPreferences("sarvak_prefs", Context.MODE_PRIVATE)
 
     var cloudProvider: CloudProvider
-        get() = CloudProvider.fromKey(prefs.getString("cloud_provider", CloudProvider.SUPABASE.key))
+        get() = CloudProvider.fromKey(
+            prefs.getString("cloud_provider", null)
+                // نصب تازه روی سرور سروک است؛ کاربر قدیمی Supabase همان‌جا می‌ماند
+                ?: if (supabaseAccessToken.isNotEmpty()) CloudProvider.SUPABASE.key else CloudProvider.PHP_HOST.key
+        )
         set(value) = prefs.edit().putString("cloud_provider", value.key).apply()
 
     // ---------- PHP Host Settings ----------
     var serverUrl: String
-        get() = prefs.getString("server_url", "")?.trim() ?: ""
+        get() = prefs.getString("server_url", "")?.trim().orEmpty().ifEmpty { DEFAULT_SERVER_URL }
         set(value) = prefs.edit().putString("server_url", value.trim().trimEnd('/')).apply()
 
     var authToken: String

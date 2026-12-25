@@ -130,6 +130,31 @@ class ApiClient {
         )
     }
 
+    private fun requireSmsServer(baseUrl: String) {
+        if (!request(baseUrl, "ping", "GET").optBoolean("sms_login", false)) {
+            throw ApiException("ورود با پیامک هنوز روی سرور فعال نشده است.")
+        }
+    }
+
+    fun requestOtp(baseUrl: String, phone: String) {
+        requireSmsServer(baseUrl)
+        request(baseUrl, "request_otp", "POST", JSONObject().put("phone", phone.trim()))
+    }
+
+    fun verifyOtp(baseUrl: String, phone: String, code: String): AuthResponse {
+        val body = JSONObject().apply {
+            put("phone", phone.trim())
+            put("code", code.trim())
+            put("device_name", "android-${android.os.Build.MODEL}")
+        }
+        val json = request(baseUrl, "verify_otp", "POST", body)
+        val u = json.getJSONObject("user")
+        return AuthResponse(
+            user = UserProfile(u.optLong("id"), u.optString("name"), u.optString("email")),
+            token = json.getString("token")
+        )
+    }
+
     fun logout(baseUrl: String, token: String) {
         try {
             request(baseUrl, "logout", "POST", JSONObject(), token)

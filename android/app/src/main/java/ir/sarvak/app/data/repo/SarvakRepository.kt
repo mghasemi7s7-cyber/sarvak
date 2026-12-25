@@ -503,6 +503,21 @@ class SarvakRepository(private val context: Context) {
             }
         }
 
+    suspend fun requestOtp(url: String, phone: String): Result<Unit> =
+        withContext(Dispatchers.IO) { runCatching { api.requestOtp(url, phone) } }
+
+    suspend fun verifyOtp(url: String, phone: String, code: String): Result<AuthResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val resp = api.verifyOtp(url, phone, code)
+                prefs.cloudProvider = CloudProvider.PHP_HOST
+                prefs.serverUrl = url
+                prefs.saveSession(resp.user, resp.token)
+                prefs.lastSyncTime = 0L
+                resp
+            }
+        }
+
     suspend fun register(url: String, name: String, email: String, password: String): Result<AuthResponse> =
         withContext(Dispatchers.IO) {
             runCatching {

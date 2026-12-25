@@ -53,7 +53,7 @@ jobs:
       - name: Rename APK and package backend zip
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk sarvak-release.apk
-          (cd backend && zip -r ../sarvak-host-backend.zip . -x "*.sqlite" "*.db" "config.php" "uploads/*")
+          (cd backend && zip -r ../sarvak-host-backend.zip . -x "*.sqlite" "*.db" "config.php" "sms.php" "uploads/*")
           rm -f android/sarvak-release.jks android/keystore.properties
 
       - name: Upload build artifacts

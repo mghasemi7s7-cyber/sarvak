@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.SwitchDefaults
 import ir.sarvak.app.BuildConfig
 import ir.sarvak.app.ui.components.SarvakMenuSurface
@@ -114,6 +116,8 @@ fun SettingsScreen(
     onTestSupabase: (url: String, anonKey: String) -> Unit,
     onLogin: (url: String, email: String, password: String) -> Unit,
     onRegister: (url: String, name: String, email: String, password: String) -> Unit,
+    onRequestOtp: (phone: String, onSent: () -> Unit) -> Unit,
+    onVerifyOtp: (phone: String, code: String) -> Unit,
     onLoginSupabase: (url: String, anonKey: String, email: String, password: String) -> Unit,
     onRegisterSupabase: (url: String, anonKey: String, name: String, email: String, password: String) -> Unit,
     onCopySupabaseSql: () -> Unit,
@@ -148,6 +152,12 @@ fun SettingsScreen(
     var nameInput by remember { mutableStateOf("") }
     var emailInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
+    var phoneInput by remember { mutableStateOf("") }
+    var codeInput by remember { mutableStateOf("") }
+    var codeSent by remember { mutableStateOf(false) }
+    var resendIn by remember { mutableStateOf(0) }
+    var showOtherLogin by remember { mutableStateOf(false) }
+    LaunchedEffect(resendIn) { if (resendIn > 0) { delay(1000); resendIn-- } }
 
     fun openPicker(title: String, options: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
         pickerTitle = title
@@ -310,26 +320,6 @@ fun SettingsScreen(
             AnimatedVisibility(visible = showCloudEditor) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CloudProvider.entries.forEach { provider ->
-                            val sel = cloudProvider == provider
-                            Surface(
-                                color = if (sel) MaterialTheme.colorScheme.onSurface else Color(0xFFF2F2F7),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.iosPressClickable { onCloudProviderChange(provider) }
-                            ) {
-                                Text(
-                                    text = provider.label,
-                                    fontFamily = Vazirmatn,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-
                     if (statusMessage != null) {
                         Text(statusMessage, fontFamily = Vazirmatn, fontSize = 12.5.sp, color = extra.mutedText)
                     }
@@ -351,7 +341,53 @@ fun SettingsScreen(
                                 Text("خروج")
                             }
                         }
-                    } else if (cloudProvider == CloudProvider.SUPABASE) {
+                    } else {
+                        OutlinedTextField(value = phoneInput, onValueChange = { phoneInput = it; codeSent = false; codeInput = "" }, label = { Text("شماره‌ی موبایل") }, placeholder = { Text("۰۹۱۲۳۴۵۶۷۸۹") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                        if (codeSent) {
+                            OutlinedTextField(value = codeInput, onValueChange = { codeInput = it }, label = { Text("کد پیامک‌شده") }, singleLine = true, shape = RoundedCornerShape(12.dp), textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                            Button(onClick = { onVerifyOtp(phoneInput, codeInput) }, enabled = !isBusy && codeInput.length >= 5, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = extra.note, contentColor = Color(0xFF1C1C1E)), modifier = Modifier.fillMaxWidth()) { Text("ورود") }
+                        }
+                        TextButton(
+                            onClick = { onRequestOtp(phoneInput) { codeSent = true; codeInput = ""; resendIn = 60 } },
+                            enabled = !isBusy && resendIn == 0 && phoneInput.trim().length >= 10,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when {
+                                    resendIn > 0 -> "ارسال دوباره تا ${PersianDate.toPersianDigits(resendIn.toString())} ثانیه"
+                                    codeSent -> "ارسال دوباره‌ی کد"
+                                    else -> "دریافت کد"
+                                }
+                            )
+                        }
+                    }
+                    if (!isLoggedIn) {
+                        TextButton(onClick = { showOtherLogin = !showOtherLogin }) {
+                            Text(if (showOtherLogin) "بستن روش‌های دیگر" else "روش‌های دیگر (ایمیل، سرور دلخواه، Supabase)", color = extra.mutedText, fontSize = 12.5.sp)
+                        }
+                    }
+                    if (!isLoggedIn && showOtherLogin) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CloudProvider.entries.forEach { provider ->
+                            val sel = cloudProvider == provider
+                            Surface(
+                                color = if (sel) MaterialTheme.colorScheme.onSurface else Color(0xFFF2F2F7),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.iosPressClickable { onCloudProviderChange(provider) }
+                            ) {
+                                Text(
+                                    text = provider.label,
+                                    fontFamily = Vazirmatn,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (cloudProvider == CloudProvider.SUPABASE) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onCopySupabaseSql, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -402,6 +438,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (isRegisterMode) "ساخت حساب و اتصال" else "ورود و همگام‌سازی") }
+                    }
                     }
                 }
             }

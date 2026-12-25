@@ -1027,6 +1027,36 @@ fun SarvakMain(
                                     )
                                 }
                             },
+                            onRequestOtp = { phone, onSent ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.requestOtp(serverUrl, phone)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { onSent(); settingsStatus = "کد پیامک شد." },
+                                        onFailure = { settingsStatus = it.message ?: "ارسال کد ناموفق بود." }
+                                    )
+                                }
+                            },
+                            onVerifyOtp = { phone, code ->
+                                scope.launch {
+                                    isSyncing = true
+                                    val res = repository.verifyOtp(serverUrl, phone, code)
+                                    isSyncing = false
+                                    res.fold(
+                                        onSuccess = { auth ->
+                                            cloudProvider = CloudProvider.PHP_HOST
+                                            serverUrl = repository.prefs.serverUrl
+                                            user = auth.user
+                                            isLoggedIn = true
+                                            lastSyncTime = repository.prefs.lastSyncTime
+                                            settingsStatus = "ورود موفق! همگام‌سازی شروع شد..."
+                                            triggerSync(silent = false)
+                                        },
+                                        onFailure = { settingsStatus = it.message ?: "ورود ناموفق بود." }
+                                    )
+                                }
+                            },
                             onRegister = { url, name, email, pass ->
                                 scope.launch {
                                     isSyncing = true

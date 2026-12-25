@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/otp.php';
 
 sarvak_cors();
 
@@ -16,8 +17,9 @@ try {
         sarvak_json([
             'ok' => true,
             'app' => 'sarvak',
-            'version' => '2.1.0',
+            'version' => '2.2.0',
             'schema' => 3,
+            'sms_login' => sarvak_sms_config() !== null,
             'server_time' => sarvak_now_ms(),
         ]);
     }
@@ -26,6 +28,12 @@ try {
     $cfg = sarvak_config();
 
     // -------- احراز هویت --------
+    if ($action === 'request_otp' || $action === 'verify_otp') {
+        sarvak_otp_schema($pdo, sarvak_is_sqlite());
+        if ($action === 'request_otp') sarvak_handle_request_otp($pdo, sarvak_input());
+        sarvak_handle_verify_otp($pdo, $cfg, sarvak_input());
+    }
+
     if ($action === 'register') {
         if (isset($cfg['allow_registration']) && !$cfg['allow_registration']) {
             sarvak_json(['ok' => false, 'error' => 'ثبت‌نام کاربر جدید روی این سرور غیرفعال است.'], 403);
@@ -39,7 +47,7 @@ try {
         if ($name === '' || $email === '' || strlen($password) < 6) {
             sarvak_json(['ok' => false, 'error' => 'نام، ایمیل و رمز عبور حداقل ۶ کاراکتری الزامی است.'], 422);
         }
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || str_ends_with($email, SARVAK_PHONE_DOMAIN)) {
             sarvak_json(['ok' => false, 'error' => 'فرمت ایمیل معتبر نیست.'], 422);
         }
 

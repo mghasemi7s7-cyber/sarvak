@@ -19,3 +19,4 @@ backend/*.db
 .DS_Store
 .idea/
 *.iml
+backend/sms.php
