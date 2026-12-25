@@ -7,7 +7,7 @@ import java.util.Calendar
 
 enum class FollowSection(val label: String) { DUE("موعد رسیده"), UPCOMING("پیش‌رو"), NO_DATE("بدون موعد") }
 
-enum class FollowFilter(val label: String) { ALL("همه"), ACTION("اقدام"), MONEY("مالی"), OKR("OKR") }
+enum class FollowFilter(val label: String) { ALL("همه پیگیری‌ها"), ACTION("اقدامات"), MONEY("مالی"), OKR("OKR") }
 
 /** منطق صفحه‌ی پیگیری‌ها: چه چیزی باید دنبال شود و در کدام دسته. */
 object FollowUps {
@@ -36,6 +36,13 @@ object FollowUps {
             .sortedWith(compareBy({ dueOf(it.entry) ?: Long.MAX_VALUE }, { -it.entry.priority }, { -it.entry.createdAt }))
             .groupBy { sectionOf(it.entry, now) }
             .toSortedMap()
+
+    /** عدد کنار هر پوشه: بازهایی که موعدشان امروز یا قبل از آن است. */
+    fun dueCount(items: List<OverviewEntryItem>, filter: FollowFilter, now: Long): Int =
+        items.count { !it.entry.isDone && isFollowable(it.entry) && matches(it.entry, filter) && sectionOf(it.entry, now) == FollowSection.DUE }
+
+    fun done(items: List<OverviewEntryItem>): List<OverviewEntryItem> =
+        items.filter { it.entry.isDone && isFollowable(it.entry) }.sortedByDescending { it.entry.updatedAt }
 
     /** گزینه‌های «دوباره یادآوری کن». */
     fun snoozeOptions(now: Long): List<Pair<String, Long>> = buildList {

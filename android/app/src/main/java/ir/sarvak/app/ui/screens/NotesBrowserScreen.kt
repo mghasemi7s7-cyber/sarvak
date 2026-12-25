@@ -1,5 +1,16 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.PermMedia
+import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.PushPin
+import ir.sarvak.app.ui.components.HubSectionHeader
+import ir.sarvak.app.ui.components.HubTitle
+import ir.sarvak.app.ui.components.HubDivider
+import ir.sarvak.app.ui.components.HubCard
+import ir.sarvak.app.ui.components.HubRow
 import ir.sarvak.app.ui.components.rowPressColor
 import ir.sarvak.app.ui.components.rememberSwipeGroup
 import ir.sarvak.app.ui.components.SwipeGroup
@@ -165,12 +176,12 @@ import kotlin.math.abs
 private enum class SmartCategory(val key: String, val label: String, val icon: ImageVector) {
     ALL("all", "همه یادداشت‌ها", NotesGlyphs.Note),
     SHARED("shared", "یادداشت‌های مخاطبان", NotesGlyphs.People),
-    PINNED("pinned", "سنجاق‌شده", Icons.Rounded.PushPin),
+    PINNED("pinned", "سنجاق‌شده", Icons.Outlined.PushPin),
     LOCKED("locked", "قفل‌شده", NotesGlyphs.Lock),
-    ACTIONS("actions", "اقدامات", NotesGlyphs.CheckList),
-    DEALS("deals", "معاملات", Icons.Rounded.Paid),
-    MEDIA("media", "عکس و ویس", Icons.Rounded.Photo),
-    SMS("sms", "پیامک", Icons.Rounded.Sms),
+    ACTIONS("actions", "اقدامات", Icons.Outlined.CheckCircle),
+    DEALS("deals", "معاملات", Icons.Outlined.Paid),
+    MEDIA("media", "عکس و ویس", Icons.Outlined.PermMedia),
+    SMS("sms", "پیامک", Icons.Outlined.Sms),
     TRASH("trash", "حذف‌شده‌های اخیر", NotesGlyphs.Trash)
 }
 
@@ -425,7 +436,7 @@ fun NotesBrowserScreen(
                         LazyColumn(
                             state = noteListState,
                             modifier = Modifier.fillMaxSize().imePadding(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (searching) 6.dp else 68.dp, bottom = if (selectMode) 108.dp else 96.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (searching) 6.dp else 69.dp, bottom = if (selectMode) 108.dp else 96.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             if (!searching) item(key = "header") {
@@ -471,7 +482,8 @@ fun NotesBrowserScreen(
                                         text = "${PersianDate.toPersianDigits(filtered.size.toString())} یادداشت",
                                         fontFamily = Vazirmatn,
                                         fontSize = 16.sp, lineHeight = 21.sp,
-                                        color = listSecondary()
+                                        color = listSecondary(),
+                                        modifier = Modifier.padding(top = 2.dp)
                                     )
                                     if (isTrash && deletedNotes.isNotEmpty()) {
                                         TextButton(onClick = { confirmEmptyTrash = true }, contentPadding = PaddingValues(0.dp)) {
@@ -586,7 +598,7 @@ fun NotesBrowserScreen(
                                     val isCollapsed = collapsedSections[secKey] == true
                                     item(key = "sh_$secKey") {
                                         Column(Modifier.animateItem()) {
-                                        CollapsibleSectionHeader(
+                                        HubSectionHeader(
                                             title = "سنجاق‌شده",
                                             collapsed = isCollapsed,
                                             onToggle = { collapsedSections[secKey] = !isCollapsed }
@@ -639,7 +651,7 @@ fun NotesBrowserScreen(
                                         if (label.isNotEmpty()) {
                                             item(key = "sh_$gKey") {
                                         Column(Modifier.animateItem()) {
-                                                CollapsibleSectionHeader(
+                                                HubSectionHeader(
                                                     title = label,
                                                     collapsed = isCollapsed,
                                                     showChevron = false,
@@ -1210,19 +1222,19 @@ private fun FoldersHubContent(
         state = folderListState,
         modifier = modifier.fillMaxSize().background(extra.groupedBg),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         // هدر پوشه‌ها: دکمه دایره‌ای پوشه جدید + فاصله 10dp + دکمه کپسولی Edit (ارتفاع 40dp)
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GlassCircleIconBtn(
-                    icon = Icons.Rounded.Cloud,
+                    icon = Icons.Outlined.Cloud,
                     contentDescription = "ابر",
-                    iconTint = if (isCloudConnected) extra.feedback else extra.action,
+                    iconTint = MaterialTheme.colorScheme.onSurface,
                     onClick = onOpenCloudSheet
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1236,10 +1248,10 @@ private fun FoldersHubContent(
                         shape = RoundedCornerShape(999.dp),
                         elevation = 5.dp,
                         modifier = Modifier
-                            .height(44.dp)
+                            .height(45.dp)
                             .iosPressClickable(onClick = onToggleEditFolders)
                     ) {
-                        Box(modifier = Modifier.height(44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.height(45.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = if (editingFolders) "انجام شد" else "ویرایش",
                                 fontFamily = Vazirmatn,
@@ -1254,32 +1266,12 @@ private fun FoldersHubContent(
         }
 
         item {
-            Text(
-                "پوشه‌ها",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.collapseTitle(folderListState, index = 1).padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-
-        // کارت دوتایی بالای پوشه‌ها مطابق دقیق تصویر مرجع 5oloqr.png (Quick Notes + Shared)
-        item {
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    BadgeHubRow(
-                        icon = NotesGlyphs.People,
-                        badgeBg = Color(0xFF007AFF),
-                        label = "یادداشت‌های مخاطبان",
-                        count = sharedCount,
-                        onClick = { onSelectSmart(SmartCategory.SHARED) }
-                    )
-                }
-            }
+            HubTitle("پوشه‌ها", "${PersianDate.toPersianDigits(notes.size.toString())} یادداشت", Modifier.collapseTitle(folderListState, index = 1))
         }
 
         // بخش باز/بسته‌شونده همه پوشه‌ها (دقیقاً مطابق Apple Notes Folders و صفحه مخاطبان)
         item {
-            CollapsibleSectionHeader(
+            HubSectionHeader(
                 title = "همه پوشه‌ها",
                 collapsed = collapsedFolders,
                 onToggle = onToggleFoldersCollapse
@@ -1291,87 +1283,69 @@ private fun FoldersHubContent(
                 enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
                 exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
             ) {
-                Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column {
+                HubCard {
+                    HubRow(
+                        icon = NotesGlyphs.Folder,
+                        label = "همه یادداشت‌ها",
+                        count = notes.size,
+                        onClick = { onSelectSmart(SmartCategory.ALL) }
+                    )
+                    HubDivider()
+                    HubRow(NotesGlyphs.People, "یادداشت‌های مخاطبان", sharedCount) { onSelectSmart(SmartCategory.SHARED) }
+                    if (folders.isNotEmpty()) HubDivider()
+                    folders.forEachIndexed { idx, f ->
+                        val cnt = notes.count { it.entry.folderUuid == f.uuid }
+                        val isCustom = !f.uuid.startsWith("folder-")
                         HubRow(
                             icon = NotesGlyphs.Folder,
-                            iconTint = yellow,
-                            label = "همه یادداشت‌ها",
-                            count = notes.size,
-                            onClick = { onSelectSmart(SmartCategory.ALL) }
+                            label = f.name,
+                            count = cnt,
+                            onLongClick = { onRenameFolderClick(f) },
+                            actions = if (!editingFolders) null else ({
+                                Icon(NotesGlyphs.Compose, contentDescription = "تغییر نام", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(48.dp).clickable { onRenameFolderClick(f) }.padding(14.dp))
+                                if (isCustom) Icon(NotesGlyphs.Trash, contentDescription = "حذف پوشه", tint = extra.red, modifier = Modifier.size(48.dp).clickable { onDeleteFolderClick(f) }.padding(14.dp))
+                            }),
+                            onClick = { if (editingFolders) onRenameFolderClick(f) else onSelectFolder(f.uuid) }
                         )
-                        if (folders.isNotEmpty()) HubDivider()
-                        folders.forEachIndexed { idx, f ->
-                            val cnt = notes.count { it.entry.folderUuid == f.uuid }
-                            val isCustom = !f.uuid.startsWith("folder-")
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .iosPressClickable(
-                                        onLongClick = { onRenameFolderClick(f) }
-                                    ) {
-                                        if (editingFolders) onRenameFolderClick(f)
-                                        else onSelectFolder(f.uuid)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(NotesGlyphs.Folder, contentDescription = null, tint = if (f.colorIndex == 0) yellow else AvatarPalette.getOrElse(f.colorIndex) { yellow }, modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Text(f.name, fontFamily = Vazirmatn, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                if (editingFolders) {
-                                    Icon(NotesGlyphs.Compose, contentDescription = "تغییر نام", tint = yellow, modifier = Modifier.size(48.dp).clickable { onRenameFolderClick(f) }.padding(14.dp))
-                                    if (isCustom) {
-                                        Spacer(Modifier.width(12.dp))
-                                        Icon(NotesGlyphs.Trash, contentDescription = "حذف پوشه", tint = extra.red, modifier = Modifier.size(48.dp).clickable { onDeleteFolderClick(f) }.padding(14.dp))
-                                    }
-                                } else {
-                                    Text(PersianDate.toPersianDigits(cnt.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
-                                    Spacer(Modifier.width(6.dp))
-                                    RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
-                                }
-                            }
-                            if (idx < folders.lastIndex) HubDivider()
-                        }
+                        if (idx < folders.lastIndex) HubDivider()
                     }
                 }
             }
+            Spacer(Modifier.height(18.dp))
         }
 
         // دسته‌های هوشمند (سنجاق‌شده، قفل‌شده، اقدامات، معاملات، عکس و ویس، پیامک، سطل زباله)
         item {
             val smartRows = SmartCategory.entries.filter { it != SmartCategory.ALL && it != SmartCategory.SHARED }
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    smartRows.forEachIndexed { idx, cat ->
-                        val cnt = when (cat) {
-                            SmartCategory.ALL -> notes.size
-                            SmartCategory.SHARED -> sharedCount
-                            SmartCategory.PINNED -> notes.count { it.entry.isPinned }
-                            SmartCategory.LOCKED -> stats.lockedCount
-                            SmartCategory.ACTIONS -> stats.openActionsCount
-                            SmartCategory.DEALS -> stats.dealsCount
-                            SmartCategory.MEDIA -> stats.mediaCount
-                            SmartCategory.SMS -> stats.smsCount
-                            SmartCategory.TRASH -> deletedCount
-                        }
-                        HubRow(
-                            icon = cat.icon,
-                            iconTint = if (cat == SmartCategory.TRASH) extra.red else yellow,
-                            label = cat.label,
-                            count = cnt,
-                            onClick = { onSelectSmart(cat) }
-                        )
-                        if (idx < smartRows.lastIndex) HubDivider()
+            HubCard {
+                smartRows.forEachIndexed { idx, cat ->
+                    val cnt = when (cat) {
+                        SmartCategory.ALL -> notes.size
+                        SmartCategory.SHARED -> sharedCount
+                        SmartCategory.PINNED -> notes.count { it.entry.isPinned }
+                        SmartCategory.LOCKED -> stats.lockedCount
+                        SmartCategory.ACTIONS -> stats.openActionsCount
+                        SmartCategory.DEALS -> stats.dealsCount
+                        SmartCategory.MEDIA -> stats.mediaCount
+                        SmartCategory.SMS -> stats.smsCount
+                        SmartCategory.TRASH -> deletedCount
                     }
+                    HubRow(
+                        icon = cat.icon,
+                        label = cat.label,
+                        count = cnt,
+                        onClick = { onSelectSmart(cat) }
+                    )
+                    if (idx < smartRows.lastIndex) HubDivider()
                 }
             }
+            Spacer(Modifier.height(18.dp))
         }
 
         // بخش باز/بسته‌شونده برچسب‌ها (FlowRow داخل کارت سفید ۲۱dp مطابق دقیق تصویر 5oloqr.png)
         if (allTags.isNotEmpty()) {
             item {
-                CollapsibleSectionHeader(
+                HubSectionHeader(
                     title = "برچسب‌ها",
                     collapsed = tagsCollapsed,
                     onToggle = { tagsCollapsed = !tagsCollapsed }
@@ -1385,7 +1359,7 @@ private fun FoldersHubContent(
                 ) {
                     Surface(
                         color = extra.cardBg,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(26.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         FlowRow(
@@ -1435,128 +1409,11 @@ private fun FoldersHubContent(
 
         // ابزار انتقال یادداشت‌ها
         item {
-            Surface(color = extra.cardBg, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                HubRow(Icons.Rounded.CloudDownload, yellow, "ایمپورت اپل و گوگل کیپ", null, onOpenImport)
+            if (allTags.isNotEmpty()) Spacer(Modifier.height(18.dp))
+            HubCard {
+                HubRow(Icons.Rounded.CloudDownload, "ایمپورت اپل و گوگل کیپ", null, onClick = onOpenImport)
             }
         }
-    }
-}
-
-@Composable
-private fun BadgeHubRow(
-    icon: ImageVector,
-    badgeBg: Color,
-    label: String,
-    count: Int?,
-    onClick: () -> Unit
-) {
-    val extra = LocalSarvakColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .iosPressClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(badgeBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontFamily = Vazirmatn,
-            fontSize = 17.sp, lineHeight = 24.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        if (count != null) {
-            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
-            Spacer(Modifier.width(6.dp))
-        }
-        RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
-    }
-}
-
-@Composable
-private fun HubRow(
-    icon: ImageVector,
-    iconTint: Color,
-    label: String,
-    count: Int?,
-    onClick: () -> Unit
-) {
-    val extra = LocalSarvakColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .iosPressClickable(pressColor = rowPressColor(), onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontFamily = Vazirmatn,
-            fontSize = 17.sp, lineHeight = 24.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        if (count != null) {
-            Text(PersianDate.toPersianDigits(count.toString()), fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.mutedText)
-            Spacer(Modifier.width(6.dp))
-        }
-        RowChevron(modifier = Modifier, tint = extra.mutedText.copy(alpha = 0.55f), size = 13.dp)
-    }
-}
-
-@Composable
-private fun HubDivider() {
-    val extra = LocalSarvakColors.current
-    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 50.dp))
-}
-
-@Composable
-private fun CollapsibleSectionHeader(
-    title: String,
-    collapsed: Boolean,
-    showChevron: Boolean = true,
-    onToggle: () -> Unit
-) {
-    val extra = LocalSarvakColors.current
-    val rotation by animateFloatAsState(
-        targetValue = if (collapsed) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
-        label = "sectionChevron"
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onToggle
-            )
-            .padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp), color = MaterialTheme.colorScheme.onSurface)
-        if (showChevron || collapsed) Icon(
-            imageVector = Icons.Rounded.ExpandMore,
-            contentDescription = null,
-            tint = extra.mutedText,
-            modifier = Modifier.size(21.dp).rotate(rotation)
-        )
     }
 }
 

@@ -716,6 +716,9 @@ fun SarvakMain(
         scope.launch { delay(450); reloadAll() }
     }
 
+    // بک در صفحه‌ی اول هر تب به مخاطبان برمی‌گردد و فقط از مخاطبان خارج می‌شود.
+    // همیشه پیش از صفحه‌ها ثبت می‌شود تا بکِ داخل پوشه‌ها اولویت داشته باشد.
+    BackHandler(enabled = currentTab != MainTab.CONTACTS && !isShowingNoteEditor && !isShowingTimeline) { currentTab = MainTab.CONTACTS }
     if (isShowingNoteEditor) BackHandler { closeNoteEditor() }
     else if (isShowingTimeline) BackHandler { closeTimeline() }
 
@@ -944,6 +947,7 @@ fun SarvakMain(
                         )
 
                         MainTab.OVERVIEW -> OverviewScreen(
+                            navigationEnabled = !isShowingTimeline && !isShowingNoteEditor,
                             items = overviewItems,
                             onOpen = { entry ->
                                 scope.launch {

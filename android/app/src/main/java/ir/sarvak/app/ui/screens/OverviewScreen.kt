@@ -1,5 +1,39 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.rowPressColor
+import ir.sarvak.app.ui.components.rememberSwipeGroup
+import ir.sarvak.app.ui.components.collapseTitle
+import ir.sarvak.app.ui.components.SwipeRow
+import ir.sarvak.app.ui.components.SwipeGroup
+import ir.sarvak.app.ui.components.SwipeAction
+import ir.sarvak.app.ui.components.NotesGlyphs
+import ir.sarvak.app.ui.components.NotesBackButton
+import ir.sarvak.app.ui.components.HubTitle
+import ir.sarvak.app.ui.components.HubSectionHeader
+import ir.sarvak.app.ui.components.HubRow
+import ir.sarvak.app.ui.components.HubDivider
+import ir.sarvak.app.ui.components.HubCard
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +54,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +68,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +83,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,128 +97,167 @@ import ir.sarvak.app.util.FollowSection
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.PersianDate
 
+private const val DONE_PAGE = "DONE"
+
 /**
- * «پیگیری‌ها»: فقط چیزهایی که کاری از شما می‌خواهند.
- * دایره‌ی کنار هر ردیف برگه‌ی «نتیجه» را باز می‌کند.
+ * «پیگیری‌ها»: پوشه‌ها مثل صفحه‌ی مخاطبان و یادداشت‌ها؛ داخل هر پوشه موعدرسیده‌ها بالا و بقیه زیرشان.
  */
 @Composable
 fun OverviewScreen(
     items: List<OverviewEntryItem>,
     onOpen: (EntryEntity) -> Unit,
     onOutcome: (entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) -> Unit,
-    onReopen: (EntryEntity) -> Unit
+    onReopen: (EntryEntity) -> Unit,
+    navigationEnabled: Boolean = true
 ) {
-    val extra = LocalSarvakColors.current
-    var filterName by rememberSaveable { mutableStateOf(FollowFilter.ALL.name) }
-    val filter = FollowFilter.valueOf(filterName)
-    var showDone by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<OverviewEntryItem?>(null) }
-    val now = System.currentTimeMillis()
-    val groups = remember(items, filter) { FollowUps.open(items, filter, now) }
-    val done = remember(items, filter) {
-        items.filter { it.entry.isDone && FollowUps.isFollowable(it.entry) && FollowUps.matches(it.entry, filter) }
-            .sortedByDescending { it.entry.updatedAt }.take(50)
-    }
-    val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
+    BackHandler(enabled = navigationEnabled && page != null) { page = null }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 112.dp)
-    ) {
-        item(key = "title") {
-            Text(
-                text = "پیگیری‌ها",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)
-            )
-            Segments(FollowFilter.entries.map { it.label }, filter.ordinal) { filterName = FollowFilter.entries[it].name }
-        }
-
-        if (filter == FollowFilter.MONEY) {
-            item(key = "money") {
-                Spacer(Modifier.height(14.dp))
-                Surface(color = extra.cardBg, shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(vertical = 14.dp)) {
-                        MoneyCell("طلب شما", money.paidTotal, extra.deal, Modifier.weight(1f))
-                        MoneyCell("بدهی شما", money.receivedTotal, extra.red, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        FollowSection.entries.forEach { section ->
-            val rows = groups[section].orEmpty()
-            if (rows.isNotEmpty()) {
-                item(key = "h_$section") {
-                    SectionTitle(section.label, rows.size, if (section == FollowSection.DUE) extra.red else extra.mutedText)
-                }
-                item(key = "s_$section") {
-                    FollowCard(rows, now, onOpen, onCircle = { target = it })
-                }
-            }
-        }
-
-        if (groups.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    text = "چیزی برای پیگیری نیست.",
-                    color = extra.mutedText,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 72.dp, bottom = 24.dp)
-                )
-            }
-        }
-
-        if (done.isNotEmpty()) {
-            item(key = "done_toggle") {
-                TextButton(onClick = { showDone = !showDone }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text(
-                        if (showDone) "پنهان کردن انجام‌شده‌ها" else "نمایش انجام‌شده‌ها (${PersianDate.toPersianDigits(done.size.toString())})",
-                        color = extra.noteText
-                    )
-                }
-            }
-            if (showDone) item(key = "done") { FollowCard(done, now, onOpen, onCircle = { onReopen(it.entry) }) }
-        }
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.clipToBounds(),
+        transitionSpec = { notesPush(back = targetState == null) },
+        label = "followNav"
+    ) { current ->
+        if (current == null) FollowHub(items, Modifier.then(underPageDim())) { page = it }
+        else FollowList(
+            items = items,
+            filter = if (current == DONE_PAGE) null else FollowFilter.valueOf(current),
+            onBack = { page = null },
+            onOpen = onOpen,
+            onCircle = { if (it.entry.isDone) onReopen(it.entry) else target = it },
+            onDone = { onOutcome(it.entry, true, null, "") }
+        )
     }
 
     target?.let { item ->
         OutcomeSheet(
             item = item,
             onDismiss = { target = null },
-            onOutcome = { done2, at, result -> target = null; onOutcome(item.entry, done2, at, result) }
+            onOutcome = { done, at, result -> target = null; onOutcome(item.entry, done, at, result) }
         )
     }
 }
 
+private fun iconOf(filter: FollowFilter): ImageVector = when (filter) {
+    FollowFilter.ALL -> NotesGlyphs.Folder
+    FollowFilter.ACTION -> Icons.Outlined.CheckCircle
+    FollowFilter.MONEY -> Icons.Outlined.Paid
+    FollowFilter.OKR -> Icons.Outlined.TrackChanges
+}
+
 @Composable
-private fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun FollowHub(items: List<OverviewEntryItem>, modifier: Modifier, onSelect: (String) -> Unit) {
     val extra = LocalSarvakColors.current
-    val isDark = extra.groupedBg == Color(0xFF000000)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp))
-            .background(if (isDark) Color(0xFF1C1C1E) else Color(0xFFE9E9EE)).padding(3.dp)
+    val now = System.currentTimeMillis()
+    val due = remember(items) { FollowFilter.entries.associateWith { FollowUps.dueCount(items, it, now) } }
+    val doneCount = remember(items) { FollowUps.done(items).size }
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+    val state = rememberLazyListState()
+    LazyColumn(
+        state = state,
+        modifier = modifier.fillMaxSize().background(extra.groupedBg),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)
     ) {
-        labels.forEachIndexed { i, label ->
-            Box(
-                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(999.dp))
-                    .background(if (i != selected) Color.Transparent else if (isDark) Color(0xFF3A3A3C) else Color.White)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center
+        item(key = "title") {
+            val n = due.getValue(FollowFilter.ALL)
+            HubTitle("پیگیری‌ها", if (n == 0) "موعد رسیده‌ای نیست" else "${PersianDate.toPersianDigits(n.toString())} موعد رسیده", Modifier.collapseTitle(state))
+        }
+        item(key = "hdr") { HubSectionHeader("همه دسته‌ها", collapsed) { collapsed = !collapsed } }
+        item(key = "folders") {
+            AnimatedVisibility(
+                visible = !collapsed,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(160)),
+                exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(120))
             ) {
-                Text(label, fontSize = 14.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                HubCard {
+                    FollowFilter.entries.forEachIndexed { i, f ->
+                        if (i > 0) HubDivider()
+                        HubRow(iconOf(f), f.label, due.getValue(f)) { onSelect(f.name) }
+                    }
+                }
             }
+            Spacer(Modifier.height(18.dp))
+        }
+        item(key = "done") {
+            HubCard { HubRow(Icons.Outlined.DoneAll, "انجام‌شده‌ها", doneCount) { onSelect(DONE_PAGE) } }
         }
     }
 }
 
+/** [filter] خالی یعنی پوشه‌ی انجام‌شده‌ها. */
 @Composable
-private fun SectionTitle(label: String, count: Int, countColor: Color) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp), color = MaterialTheme.colorScheme.onBackground)
-        Text(PersianDate.toPersianDigits(count.toString()), color = countColor, fontSize = 17.sp)
+private fun FollowList(
+    items: List<OverviewEntryItem>,
+    filter: FollowFilter?,
+    onBack: () -> Unit,
+    onOpen: (EntryEntity) -> Unit,
+    onCircle: (OverviewEntryItem) -> Unit,
+    onDone: (OverviewEntryItem) -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val now = System.currentTimeMillis()
+    val groups: List<Pair<String, List<OverviewEntryItem>>> = remember(items, filter) {
+        if (filter == null) FollowUps.done(items).let { if (it.isEmpty()) emptyList() else listOf("" to it) }
+        else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
+    }
+    val title = filter?.label ?: "انجام‌شده‌ها"
+    val subtitle = "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
+    val state = rememberLazyListState()
+    val swipeGroup = rememberSwipeGroup(state)
+    val titleHidden by remember(state) {
+        derivedStateOf {
+            val first = state.layoutInfo.visibleItemsInfo.firstOrNull()
+            first != null && (first.index > 0 || -first.offset > first.size * 0.55f)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(extra.groupedBg)) {
+        LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 65.dp, bottom = 112.dp)) {
+            item(key = "title") { HubTitle(title, subtitle) }
+            if (filter == FollowFilter.MONEY) item(key = "money") {
+                HubCard {
+                    Row(Modifier.padding(vertical = 14.dp)) {
+                        MoneyCell("طلب شما", money.paidTotal, extra.deal, Modifier.weight(1f))
+                        MoneyCell("بدهی شما", money.receivedTotal, extra.red, Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            groups.forEach { (label, rows) ->
+                if (label.isNotEmpty()) item(key = "h_$label") { Box(Modifier.animateItem()) { HubSectionHeader(label) } }
+                items(rows.size, key = { "f_${rows[it].entry.uuid}" }, contentType = { "follow" }) { i ->
+                    FollowRow(rows[i], now, i == 0, i == rows.lastIndex, swipeGroup, Modifier.animateItem(), onOpen, onCircle, onDone)
+                }
+                item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
+            }
+            if (groups.isEmpty()) item(key = "empty") {
+                Text(
+                    if (filter == null) "هنوز موردی انجام نشده است." else "چیزی برای پیگیری نیست.",
+                    color = extra.mutedText, fontSize = 16.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 72.dp)
+                )
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(84.dp).background(
+                Brush.verticalGradient(0f to extra.groupedBg, 0.62f to extra.groupedBg.copy(alpha = 0.96f), 1f to extra.groupedBg.copy(alpha = 0f))
+            )
+        )
+        AnimatedVisibility(
+            visible = titleHidden,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
+            modifier = Modifier.fillMaxWidth().padding(top = 11.dp, start = 76.dp, end = 76.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, fontSize = 14.sp, lineHeight = 19.sp, color = extra.mutedText)
+            }
+        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { NotesBackButton(onClick = onBack) }
     }
 }
 
@@ -200,56 +270,75 @@ private fun MoneyCell(label: String, value: Long, color: Color, modifier: Modifi
     }
 }
 
+/** ردیف هم‌اندازه‌ی فهرست یادداشت‌ها، با دایره‌ی ثبت نتیجه. */
 @Composable
-private fun FollowCard(rows: List<OverviewEntryItem>, now: Long, onOpen: (EntryEntity) -> Unit, onCircle: (OverviewEntryItem) -> Unit) {
+private fun FollowRow(
+    item: OverviewEntryItem,
+    now: Long,
+    isFirst: Boolean,
+    isLast: Boolean,
+    swipeGroup: SwipeGroup,
+    modifier: Modifier,
+    onOpen: (EntryEntity) -> Unit,
+    onCircle: (OverviewEntryItem) -> Unit,
+    onDone: (OverviewEntryItem) -> Unit
+) {
     val extra = LocalSarvakColors.current
-    Surface(color = extra.cardBg, shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-        Column {
-            rows.forEachIndexed { index, item ->
-                val e = item.entry
-                Row(
-                    Modifier.fillMaxWidth().iosPressClickable { onOpen(e) }.padding(start = 16.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        Modifier.size(32.dp).clip(CircleShape).clickable { onCircle(item) }
-                            .semantics { contentDescription = if (e.isDone) "برگرداندن" else "ثبت نتیجه" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier.size(24.dp).clip(CircleShape)
-                                .background(if (e.isDone) extra.note else Color.Transparent)
-                                .border(1.8.dp, if (e.isDone) extra.note else Color(0xFFC7C7CC), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { if (e.isDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            followTitle(e), fontSize = 17.sp, lineHeight = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            color = if (e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (e.isDone) TextDecoration.LineThrough else TextDecoration.None
-                        )
-                        Text(item.contactName, fontSize = 15.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (e.type == EntryType.DEAL && !e.isLocked) {
-                            val owed = BalanceCalculator.compute(listOf(e.copy(isDone = false))).receivedTotal == 0L
-                            Text(
-                                "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}",
-                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (owed) extra.deal else extra.red
-                            )
-                        }
-                        FollowUps.dueOf(e)?.let { due ->
-                            val late = !e.isDone && due < now
-                            Text(
-                                "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
-                                fontSize = 14.sp, color = if (late) extra.red else extra.mutedText
-                            )
-                        }
-                    }
+    val e = item.entry
+    val current by rememberUpdatedState(item)
+    SwipeRow(
+        key = e.uuid,
+        group = swipeGroup,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(
+            topStart = if (isFirst) 28.dp else 0.dp, topEnd = if (isFirst) 28.dp else 0.dp,
+            bottomStart = if (isLast) 28.dp else 0.dp, bottomEnd = if (isLast) 28.dp else 0.dp
+        ),
+        cardColor = extra.cardBg,
+        leading = if (e.isDone) null else SwipeAction(if (e.type == EntryType.DEAL) "تسویه" else "انجام شد", Icons.Rounded.Check, extra.feedback) { onDone(current) }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().iosPressClickable(pressColor = rowPressColor()) { onOpen(e) }.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable { onCircle(current) }
+                    .semantics { contentDescription = if (e.isDone) "برگرداندن" else "ثبت نتیجه" },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape)
+                        .background(if (e.isDone) extra.note else Color.Transparent)
+                        .border(1.5.dp, if (e.isDone) extra.note else Color(0xFFC2C2C6), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { if (e.isDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    followTitle(e), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface
+                )
+                val due = FollowUps.dueOf(e)
+                if (due != null) Text(
+                    "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
+                    fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,
+                    color = if (!e.isDone && due < now) extra.red else extra.mutedText
+                )
+                val amount = if (e.type == EntryType.DEAL && !e.isLocked) {
+                    val owed = BalanceCalculator.compute(listOf(e.copy(isDone = false))).receivedTotal == 0L
+                    "${if (owed) "طلب" else "بدهی"} ${PersianDate.formatMoney(e.amount)}"
+                } else null
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(NotesGlyphs.People, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(17.dp))
+                    Text(
+                        listOfNotNull(item.contactName.ifBlank { null }, amount).joinToString(" · "),
+                        fontSize = 15.sp, lineHeight = 20.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
-                if (index != rows.lastIndex) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 58.dp, end = 18.dp))
             }
         }
+        if (!isLast) HorizontalDivider(thickness = 0.75.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 60.dp, end = 16.dp))
     }
 }
 
