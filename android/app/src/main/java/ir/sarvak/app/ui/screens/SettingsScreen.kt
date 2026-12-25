@@ -26,6 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.util.ReminderScheduler
+import ir.sarvak.app.SarvakApp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.NotificationsActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -524,6 +529,9 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
+        ReminderCard()
+
+        Spacer(Modifier.height(18.dp))
         UpdateCard()
         Spacer(Modifier.height(104.dp))
     }
@@ -572,6 +580,39 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** زنگ سر وقت و امتحان کردنش؛ اگر اعلان گوشی بسته باشد همین‌جا معلوم می‌شود. */
+@Composable
+private fun ReminderCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { (context.applicationContext as SarvakApp).repository.prefs }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    fun allowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var ring by remember { mutableStateOf(prefs.ringOnTime) }
+    var enabled by remember { mutableStateOf(allowed()) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = allowed() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    IosSettingsCard {
+        IosSettingsSwitchRow(icon = Icons.Rounded.NotificationsActive, badgeColor = Color(0xFFFF3B30), label = "زنگ سر وقت", checked = ring, onCheckedChange = { ring = it; prefs.ringOnTime = it })
+        IosSettingsDivider()
+        if (enabled) IosSettingsRow(icon = Icons.Rounded.PlayArrow, badgeColor = Color(0xFF34C759), label = "امتحان یادآوری") {
+            ReminderScheduler.scheduleTest(context)
+            android.widget.Toast.makeText(context, "ده ثانیه‌ی دیگر خبر می‌دهد.", android.widget.Toast.LENGTH_LONG).show()
+        } else IosSettingsRow(icon = Icons.Rounded.NotificationsOff, badgeColor = Color(0xFF8E8E93), label = "روشن کردن اعلان", value = "بسته است") {
+            val direct = if (android.os.Build.VERSION.SDK_INT >= 26) android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+            runCatching { context.startActivity(direct) }
+        }
+    }
+    IosSettingsFootnote(
+        if (!enabled) "اعلان سروک در گوشی بسته است و هیچ یادآوری‌ای نمی‌رسد. بزنید و روشنش کنید."
+        else if (ring) "در زمان جلسه، اقدام یا هدف، گوشی تا ۴۵ ثانیه زنگ می‌زند. اگر گوشی بی‌صدا باشد زنگ نمی‌زند."
+        else "در زمان جلسه، اقدام یا هدف فقط یک اعلان می‌آید."
+    )
 }
 
 private enum class UpdateState { IDLE, CHECKING, LATEST, FAILED }

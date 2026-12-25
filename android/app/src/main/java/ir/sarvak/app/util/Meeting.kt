@@ -2,7 +2,11 @@ package ir.sarvak.app.util
 
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
+import ir.sarvak.app.data.model.OverviewEntryItem
 import java.util.Calendar
+
+/** یک ستون از سه روز پیش‌رو. */
+data class MeetingDay(val label: String, val start: Long, val items: List<OverviewEntryItem>)
 
 /**
  * جلسه یک «اقدام» با عنوان ثابت است؛ نوع تازه نساختیم چون سرور نوع ناشناخته را به یادداشت تبدیل می‌کند.
@@ -19,10 +23,39 @@ object Meeting {
 
     fun topic(e: EntryEntity): String = e.content.removePrefix(TITLE).removePrefix(":").trim()
 
+    fun weekday(at: Long): String = WEEKDAYS[Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.DAY_OF_WEEK)]
+
     /** «شنبه ۱۲ دی» */
-    fun dayLabel(at: Long): String {
-        val weekday = WEEKDAYS[Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.DAY_OF_WEEK)]
-        return "$weekday ${PersianDate.formatDate(at).substringBeforeLast(' ')}"
+    fun dayLabel(at: Long): String = "${weekday(at)} ${PersianDate.formatDate(at).substringBeforeLast(' ')}"
+
+    private val NEAR_DAYS = listOf("امروز", "فردا", "پس‌فردا")
+
+    /** سه روز پیش‌رو؛ جلسه‌های انجام‌شده‌ی همان روز هم می‌مانند تا روز کامل دیده شود. */
+    fun nearDays(items: List<OverviewEntryItem>, now: Long): List<MeetingDay> {
+        val meetings = items.filter { !it.entry.isDeleted && isMeeting(it.entry) }.sortedBy { it.entry.dueAt }
+        return NEAR_DAYS.mapIndexed { i, label ->
+            val start = FollowUps.startOfDay(now, i)
+            val end = FollowUps.startOfDay(now, i + 1)
+            MeetingDay(label, start, meetings.filter { it.entry.dueAt!! in start until end })
+        }
+    }
+
+    /** ریز جلسه‌های باز: اول روزهای پیش‌رو به ترتیب، آخر آن‌هایی که گذشته‌اند و نتیجه‌شان ثبت نشده. */
+    fun openGroups(items: List<OverviewEntryItem>, now: Long): List<Pair<String, List<OverviewEntryItem>>> {
+        val open = items.filter { !it.entry.isDeleted && !it.entry.isDone && isMeeting(it.entry) }.sortedBy { it.entry.dueAt }
+        val (past, coming) = open.partition { it.entry.dueAt!! < FollowUps.startOfDay(now, 0) }
+        val byDay = coming.groupBy { m -> NEAR_DAYS.indices.firstOrNull { m.entry.dueAt!! < FollowUps.startOfDay(now, it + 1) } }
+        return NEAR_DAYS.indices.mapNotNull { i -> byDay[i]?.let { NEAR_DAYS[i] to it } } +
+            listOfNotNull(byDay[null]?.let { "روزهای بعد" to it }, past.takeIf { it.isNotEmpty() }?.let { "گذشته، بدون نتیجه" to it })
+    }
+
+    /** «بعدی: امروز ساعت ۱۸:۰۰ با …» */
+    fun nextLabel(items: List<OverviewEntryItem>, now: Long): String {
+        val next = items.filter { !it.entry.isDeleted && !it.entry.isDone && isMeeting(it.entry) && it.entry.dueAt!! >= now }.minByOrNull { it.entry.dueAt!! }
+            ?: return "جلسه‌ای پیش رو نیست"
+        val at = next.entry.dueAt!!
+        val day = NEAR_DAYS.indices.firstOrNull { at < FollowUps.startOfDay(now, it + 1) }?.let { NEAR_DAYS[it] } ?: dayLabel(at)
+        return "بعدی: $day ساعت ${PersianDate.formatTime(at)}" + if (next.contactName.isBlank()) "" else " با ${next.contactName}"
     }
 
     fun whenLabel(at: Long): String = "${dayLabel(at)} · ${PersianDate.formatTime(at)}"

@@ -132,7 +132,11 @@ fun MeetingSheet(
                 )
             }
             InsetLine()
-            SwitchLine("یادآوری یک ساعت قبل", remind) { remind = it }
+            SwitchLine("یادآوری", remind) { remind = it }
+            if (remind) Text(
+                "یک ساعت قبل خبر می‌دهد و سر وقت زنگ می‌زند.", fontSize = 14.sp, lineHeight = 21.sp, color = extra.mutedText,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
+            )
             if (canSms) {
                 InsetLine()
                 SwitchLine("خبر دادن با پیامک", sendSms) { sendSms = it }

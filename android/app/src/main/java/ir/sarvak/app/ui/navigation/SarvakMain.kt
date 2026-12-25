@@ -161,7 +161,9 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 fun SarvakMain(
     repository: SarvakRepository,
     themeMode: ThemeMode,
-    onThemeChange: (ThemeMode) -> Unit
+    onThemeChange: (ThemeMode) -> Unit,
+    openEntryUuid: String? = null,
+    onEntryOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -297,6 +299,8 @@ fun SarvakMain(
             // همگام‌سازی خودکارِ پس‌زمینه بی‌صدا می‌ماند
             val res = repository.syncWithServer { f, label -> if (!silent) syncProgress = f to label }
             if (!silent) { delay(350); syncProgress = null }
+            // جلسه‌ای که روی دستگاه دیگر ثبت شده اینجا هم باید خبر بدهد
+            ReminderScheduler.syncAll(context, repository)
             isSyncing = false
             lastSyncTime = repository.prefs.lastSyncTime
             reloadAll()
@@ -307,22 +311,7 @@ fun SarvakMain(
         }
     }
 
-    /** اعلان یادآوری را با وضعیت فعلی مورد هماهنگ می‌کند؛ متن قفل‌شده در اعلان نمی‌آید. */
-    suspend fun syncReminder(e: EntryEntity) {
-        val at = e.reminderAt
-        if (at != null && at > System.currentTimeMillis() && !e.isDone && !e.isDeleted) {
-            val name = repository.getContact(e.contactUuid)?.name ?: "سروک"
-            val meeting = Meeting.isMeeting(e)
-            val body = when {
-                e.isLocked -> "یادداشت قفل‌شده"
-                meeting -> "${e.content} · ساعت ${PersianDate.formatTime(e.dueAt ?: at)}"
-                else -> e.content
-            }
-            ReminderScheduler.schedule(context, e.uuid, name, if (meeting) Meeting.TITLE else e.type.label, body, at)
-        } else {
-            ReminderScheduler.cancel(context, e.uuid)
-        }
-    }
+    fun syncReminder(e: EntryEntity) = ReminderScheduler.sync(context, e)
 
     fun touchContact(uuid: String) {
         contactTouches = contactTouches + (uuid to System.currentTimeMillis())
@@ -693,9 +682,29 @@ fun SarvakMain(
         }
     }
 
+    fun openFollowItem(entry: EntryEntity) {
+        scope.launch {
+            val loaded = repository.getContact(entry.contactUuid)
+            if (loaded != null) {
+                timelineEntries = repository.getEntriesForContact(loaded.uuid)
+                activeContact = loaded
+                activeContactUuid = loaded.uuid
+            } else openNoteEditor(entry)
+        }
+    }
+
+    // لمس اعلان، همان مورد را باز می‌کند
+    LaunchedEffect(openEntryUuid) {
+        val uuid = openEntryUuid ?: return@LaunchedEffect
+        val entry = withContext(Dispatchers.IO) { repository.db.getEntryByUuid(uuid) }
+        if (entry != null && !entry.isDeleted) openFollowItem(entry)
+        onEntryOpened()
+    }
+
     LaunchedEffect(Unit) {
         repository.seedWelcomeSampleIfEmpty()
         reloadAll()
+        ReminderScheduler.syncAll(context, repository)
         if (repository.prefs.isLoggedIn && repository.prefs.autoSync) triggerSync(silent = true)
     }
 
@@ -970,16 +979,7 @@ fun SarvakMain(
                         MainTab.OVERVIEW -> OverviewScreen(
                             navigationEnabled = !isShowingTimeline && !isShowingNoteEditor,
                             items = overviewItems,
-                            onOpen = { entry ->
-                                scope.launch {
-                                    val loaded = repository.getContact(entry.contactUuid)
-                                    if (loaded != null) {
-                                        timelineEntries = repository.getEntriesForContact(loaded.uuid)
-                                        activeContact = loaded
-                                        activeContactUuid = loaded.uuid
-                                    } else openNoteEditor(entry)
-                                }
-                            },
+                            onOpen = { openFollowItem(it) },
                             onOutcome = { entry, done, remindAt, result ->
                                 if (remindAt != null) ensureNotificationPermission()
                                 scope.launch {
@@ -1465,7 +1465,7 @@ fun SarvakMain(
                     onToggleDone = { entry ->
                         scope.launch {
                             val updated = repository.toggleEntryDone(entry)
-                            if (updated.isDone) ReminderScheduler.cancel(context, updated.uuid)
+                            syncReminder(updated)
                             reloadAll()
                         }
                     },

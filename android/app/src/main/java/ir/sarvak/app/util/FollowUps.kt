@@ -60,7 +60,7 @@ object FollowUps {
         add("ماه بعد" to at(now, 30, 9))
     }
 
-    private fun startOfDay(now: Long, plusDays: Int): Long = at(now, plusDays, 0)
+    fun startOfDay(now: Long, plusDays: Int): Long = at(now, plusDays, 0)
 
     private fun at(now: Long, plusDays: Int, hour: Int): Long = Calendar.getInstance().apply {
         timeInMillis = now

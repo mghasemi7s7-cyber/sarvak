@@ -120,6 +120,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("auto_sync", true)
         set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
 
+    /** در زمان جلسه، اقدام یا هدف گوشی زنگ بزند؛ خاموش یعنی فقط اعلان. */
+    var ringOnTime: Boolean
+        get() = prefs.getBoolean("ring_on_time", true)
+        set(value) = prefs.edit().putBoolean("ring_on_time", value).apply()
+
     var themeMode: ThemeMode
         get() = ThemeMode.fromKey(prefs.getString("theme_mode", ThemeMode.SYSTEM.key))
         set(value) = prefs.edit().putString("theme_mode", value.key).apply()
