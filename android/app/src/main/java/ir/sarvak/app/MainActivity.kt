@@ -14,12 +14,13 @@ import ir.sarvak.app.ui.theme.SarvakTheme
 
 class MainActivity : FragmentActivity() {
     private var openEntryUuid by mutableStateOf<String?>(null)
+    private var openContactUuid by mutableStateOf<String?>(null)
     private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) openEntryUuid = intent?.getStringExtra(EXTRA_OPEN_ENTRY)
+        if (savedInstanceState == null) intent?.let { readTarget(it) }
         val app = application as SarvakApp
         themeModeState = app.repository.prefs.themeMode
 
@@ -30,6 +31,8 @@ class MainActivity : FragmentActivity() {
                     themeMode = themeModeState,
                     openEntryUuid = openEntryUuid,
                     onEntryOpened = { openEntryUuid = null },
+                    openContactUuid = openContactUuid,
+                    onContactOpened = { openContactUuid = null },
                     onThemeChange = { newMode ->
                         app.repository.prefs.themeMode = newMode
                         themeModeState = newMode
@@ -42,10 +45,16 @@ class MainActivity : FragmentActivity() {
     /** لمس اعلان وقتی برنامه باز است. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        readTarget(intent)
+    }
+
+    private fun readTarget(intent: Intent) {
         intent.getStringExtra(EXTRA_OPEN_ENTRY)?.let { openEntryUuid = it }
+        intent.getStringExtra(EXTRA_OPEN_CONTACT)?.let { openContactUuid = it }
     }
 
     companion object {
         const val EXTRA_OPEN_ENTRY = "open_entry"
+        const val EXTRA_OPEN_CONTACT = "open_contact"
     }
 }

@@ -120,6 +120,16 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("auto_sync", true)
         set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
 
+    /** اعلان باز کردن صفحه‌ی فرد بعد از تماس. */
+    var callNotice: Boolean
+        get() = prefs.getBoolean("call_notice", false)
+        set(value) = prefs.edit().putBoolean("call_notice", value).apply()
+
+    /** شناسه‌ی آخرین تماسی که برایش اعلان بررسی شد، تا یک تماس دو بار خبر ندهد. */
+    var lastCallId: Long
+        get() = prefs.getLong("last_call_id", -1L)
+        set(value) = prefs.edit().putLong("last_call_id", value).apply()
+
     /** در زمان جلسه، اقدام یا هدف گوشی زنگ بزند؛ خاموش یعنی فقط اعلان. */
     var ringOnTime: Boolean
         get() = prefs.getBoolean("ring_on_time", true)

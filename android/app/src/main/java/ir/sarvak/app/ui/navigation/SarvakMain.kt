@@ -163,7 +163,9 @@ fun SarvakMain(
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     openEntryUuid: String? = null,
-    onEntryOpened: () -> Unit = {}
+    onEntryOpened: () -> Unit = {},
+    openContactUuid: String? = null,
+    onContactOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -682,14 +684,16 @@ fun SarvakMain(
         }
     }
 
+    suspend fun showContact(contact: ContactEntity) {
+        timelineEntries = repository.getEntriesForContact(contact.uuid)
+        activeContact = contact
+        activeContactUuid = contact.uuid
+    }
+
     fun openFollowItem(entry: EntryEntity) {
         scope.launch {
             val loaded = repository.getContact(entry.contactUuid)
-            if (loaded != null) {
-                timelineEntries = repository.getEntriesForContact(loaded.uuid)
-                activeContact = loaded
-                activeContactUuid = loaded.uuid
-            } else openNoteEditor(entry)
+            if (loaded != null) showContact(loaded) else openNoteEditor(entry)
         }
     }
 
@@ -699,6 +703,17 @@ fun SarvakMain(
         val entry = withContext(Dispatchers.IO) { repository.db.getEntryByUuid(uuid) }
         if (entry != null && !entry.isDeleted) openFollowItem(entry)
         onEntryOpened()
+    }
+
+    // لمس اعلانِ بعد از تماس
+    LaunchedEffect(openContactUuid) {
+        val contact = repository.getContact(openContactUuid ?: return@LaunchedEffect)
+        if (contact != null && !contact.isDeleted) {
+            showContact(contact)
+            // یادداشت نیمه‌کاره را نمی‌بندیم؛ صفحه‌ی فرد زیر آن آماده است
+            if (activeNote != null) Toast.makeText(context, "یادداشت را ببندید؛ صفحه‌ی ${contact.name} باز است.", Toast.LENGTH_LONG).show()
+        }
+        onContactOpened()
     }
 
     LaunchedEffect(Unit) {

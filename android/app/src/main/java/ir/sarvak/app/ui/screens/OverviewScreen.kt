@@ -234,11 +234,12 @@ private fun FollowList(
     val now = System.currentTimeMillis()
     val groups: List<Pair<String, List<OverviewEntryItem>>> = remember(items, filter) {
         if (filter == null) FollowUps.done(items).let { if (it.isEmpty()) emptyList() else listOf("" to it) }
-        else if (filter == FollowFilter.MEETING) Meeting.openGroups(items, now)
+        else if (filter == FollowFilter.MEETING) Meeting.otherGroups(items, now)
         else FollowUps.open(items, filter, now).map { (section, rows) -> section.label to rows }
     }
     val title = filter?.label ?: "انجام‌شده‌ها"
     val subtitle = if (filter == FollowFilter.MEETING) Meeting.nextLabel(items, now) else "${PersianDate.toPersianDigits(groups.sumOf { it.second.size }.toString())} مورد"
+    val nearDays = remember(items, filter) { if (filter == FollowFilter.MEETING) Meeting.nearDays(items, now) else emptyList() }
     val money = remember(items) { BalanceCalculator.compute(items.map { it.entry }) }
     val state = rememberLazyListState()
     val swipeGroup = rememberSwipeGroup(state)
@@ -262,7 +263,7 @@ private fun FollowList(
                 Spacer(Modifier.height(12.dp))
             }
             if (filter == FollowFilter.MEETING) item(key = "days") {
-                MeetingDays(remember(items) { Meeting.nearDays(items, now) }, now, onOpen)
+                MeetingDays(nearDays, now, onOpen, onOutcome = onCircle)
                 Spacer(Modifier.height(16.dp))
             }
             groups.forEach { (label, rows) ->
@@ -272,7 +273,7 @@ private fun FollowList(
                 }
                 item(key = "sp_$label") { Spacer(Modifier.height(12.dp).animateItem()) }
             }
-            if (groups.isEmpty()) item(key = "empty") {
+            if (groups.isEmpty() && nearDays.all { it.items.isEmpty() }) item(key = "empty") {
                 Text(
                     if (filter == null) "هنوز موردی انجام نشده است."
                     else if (filter == FollowFilter.MEETING) "برای گذاشتن جلسه، صفحه‌ی آن فرد را باز کنید و + را بزنید."

@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private fun BroadcastReceiver.async(block: suspend () -> Unit) {
+internal fun BroadcastReceiver.async(block: suspend () -> Unit) {
     val pending = goAsync()
     CoroutineScope(Dispatchers.IO).launch {
         try { block() } catch (_: Exception) { } finally { pending?.finish() }

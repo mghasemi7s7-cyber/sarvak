@@ -249,7 +249,10 @@ fun TimelineScreen(
     var more by remember { mutableStateOf(false) }
     var createMenuOpen by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(TimelineFilter.ALL) }
-    var compText by remember { mutableStateOf("") }
+    // متن نیمه‌کاره‌ی هر فرد برای خودش می‌ماند، حتی اگر از اعلان به صفحه‌ی کس دیگری برویم
+    val drafts = remember { mutableMapOf<String, String>() }
+    var compText by remember(contact.uuid) { mutableStateOf(drafts[contact.uuid].orEmpty()) }
+    LaunchedEffect(contact.uuid, compText) { drafts[contact.uuid] = compText }
     var directSmsMode by remember { mutableStateOf(false) }
 
     // پنجره‌های جمع‌وجور و شناور برای همه بخش‌ها (غیر تمام‌صفحه)

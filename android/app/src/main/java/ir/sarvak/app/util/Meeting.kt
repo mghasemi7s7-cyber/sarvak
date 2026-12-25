@@ -40,13 +40,12 @@ object Meeting {
         }
     }
 
-    /** ریز جلسه‌های باز: اول روزهای پیش‌رو به ترتیب، آخر آن‌هایی که گذشته‌اند و نتیجه‌شان ثبت نشده. */
-    fun openGroups(items: List<OverviewEntryItem>, now: Long): List<Pair<String, List<OverviewEntryItem>>> {
+    /** زیر ستون‌ها: فقط روزهای بعد از پس‌فردا، و آخرش آن‌هایی که پیش از امروز بوده‌اند و نتیجه‌شان ثبت نشده. */
+    fun otherGroups(items: List<OverviewEntryItem>, now: Long): List<Pair<String, List<OverviewEntryItem>>> {
         val open = items.filter { !it.entry.isDeleted && !it.entry.isDone && isMeeting(it.entry) }.sortedBy { it.entry.dueAt }
-        val (past, coming) = open.partition { it.entry.dueAt!! < FollowUps.startOfDay(now, 0) }
-        val byDay = coming.groupBy { m -> NEAR_DAYS.indices.firstOrNull { m.entry.dueAt!! < FollowUps.startOfDay(now, it + 1) } }
-        return NEAR_DAYS.indices.mapNotNull { i -> byDay[i]?.let { NEAR_DAYS[i] to it } } +
-            listOfNotNull(byDay[null]?.let { "روزهای بعد" to it }, past.takeIf { it.isNotEmpty() }?.let { "گذشته، بدون نتیجه" to it })
+        val later = open.filter { it.entry.dueAt!! >= FollowUps.startOfDay(now, NEAR_DAYS.size) }
+        val past = open.filter { it.entry.dueAt!! < FollowUps.startOfDay(now, 0) }
+        return listOf("روزهای بعد" to later, "گذشته، بدون نتیجه" to past).filter { it.second.isNotEmpty() }
     }
 
     /** «بعدی: امروز ساعت ۱۸:۰۰ با …» */

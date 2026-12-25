@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,9 +51,10 @@ private const val MAX_SHOWN = 3
 
 /** امروز، فردا و پس‌فردا کنار هم؛ یک نگاه کافی است تا بدانی کی، با چه کسی. */
 @Composable
-fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit) {
+fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit, onOutcome: (OverviewEntryItem) -> Unit) {
     val extra = LocalSarvakColors.current
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = 380f)).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         days.forEachIndexed { i, day ->
             val today = i == 0
             Surface(color = extra.cardBg, shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -67,11 +74,12 @@ fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit
                     if (day.items.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
                         Text("جلسه‌ای نیست", fontSize = 13.sp, color = extra.mutedText)
                     } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        day.items.take(MAX_SHOWN).forEach { MeetingChip(it, now, onOpen) }
+                        day.items.take(if (expanded) Int.MAX_VALUE else MAX_SHOWN).forEach { MeetingChip(it, now, onOpen, onOutcome) }
                         val more = day.items.size - MAX_SHOWN
                         if (more > 0) Text(
-                            "${PersianDate.toPersianDigits(more.toString())} جلسه‌ی دیگر", fontSize = 12.5.sp, lineHeight = 20.sp, maxLines = 1,
-                            color = extra.mutedText, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp)
+                            if (expanded) "کمتر" else "${PersianDate.toPersianDigits(more.toString())} جلسه‌ی دیگر", fontSize = 13.sp, lineHeight = 20.sp, maxLines = 1,
+                            textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, color = extra.noteText,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).iosPressClickable { expanded = !expanded }.padding(vertical = 8.dp)
                         )
                     }
                 }
@@ -81,7 +89,7 @@ fun MeetingDays(days: List<MeetingDay>, now: Long, onOpen: (EntryEntity) -> Unit
 }
 
 @Composable
-private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity) -> Unit) {
+private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity) -> Unit, onOutcome: (OverviewEntryItem) -> Unit) {
     val extra = LocalSarvakColors.current
     val e = item.entry
     val at = e.dueAt ?: return
@@ -90,7 +98,7 @@ private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity
     val ink = MaterialTheme.colorScheme.onSurface
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .iosPressClickable(baseColor = if (past) extra.groupedBg else extra.noteSoft, onClick = { onOpen(e) })
+            .iosPressClickable(baseColor = if (past) extra.groupedBg else extra.noteSoft, onLongClick = { onOutcome(item) }, onClick = { onOpen(e) })
             .padding(horizontal = 9.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
