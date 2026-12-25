@@ -1,5 +1,12 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.rowPressColor
+import ir.sarvak.app.ui.components.rememberSwipeGroup
+import ir.sarvak.app.ui.components.SwipeGroup
+import ir.sarvak.app.ui.components.SwipeAction
+import ir.sarvak.app.ui.components.SwipeRow
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.ui.focus.onFocusChanged
 import ir.sarvak.app.ui.components.ConfirmDeleteDialog
 import ir.sarvak.app.ui.components.SarvakMenuSurface
 import ir.sarvak.app.ui.components.RowChevron
@@ -84,10 +91,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -359,7 +363,7 @@ fun ContactsScreen(
                 // صفحه اصلی فوق‌مینیمال مشابه Apple Notes iOS 26 (Folders View)
                 // تمرکز ۱۰۰٪ روی پوشه‌های دسته‌بندی مخاطبین
                 // ===============================================================
-                Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
+                Column(modifier = Modifier.fillMaxSize().then(underPageDim()).background(extra.groupedBg)) {
                     // نوار شناور بالا: فقط دکمه‌های تمیز و شیشه‌ای مشابه مرجع
                     Row(
                         modifier = Modifier
@@ -441,6 +445,7 @@ fun ContactsScreen(
                             .fillMaxWidth()
                             .imePadding()
                     ) {
+                        val hubSwipe = rememberSwipeGroup(hubListState)
                         LazyColumn(
                             state = hubListState,
                             modifier = Modifier.fillMaxSize(),
@@ -500,7 +505,9 @@ fun ContactsScreen(
                                             onOpenContact,
                                             onTogglePinContact,
                                             onDeleteContact,
-                                            onLongClickContact = { peekContact = it }
+                                            onLongClickContact = { peekContact = it },
+                                            swipeGroup = hubSwipe,
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
                                 }
@@ -811,6 +818,7 @@ fun ContactsScreen(
                     val pageListState = remember(currentPage.id, savedScrollStates) {
                         savedScrollStates.getOrPut(currentPage.id) { LazyListState() }
                     }
+                    val pageSwipe = rememberSwipeGroup(pageListState)
                     LazyColumn(
                         state = pageListState,
                         modifier = Modifier
@@ -851,7 +859,9 @@ fun ContactsScreen(
                                     onOpenContact,
                                     onTogglePinContact,
                                     onDeleteContact,
-                                    onLongClickContact = { peekContact = it }
+                                    onLongClickContact = { peekContact = it },
+                                    swipeGroup = pageSwipe,
+                                    modifier = Modifier.animateItem()
                                 )
                             }
                         }
@@ -864,7 +874,7 @@ fun ContactsScreen(
         val monoInk = MaterialTheme.colorScheme.onSurface
         IosGlassPopoverMenu(
             expanded = showMoreMenu,
-            transformOrigin = TransformOrigin(0.85f, 0f),
+            transformOrigin = TransformOrigin(0.1f, 0f),
             onDismiss = { showMoreMenu = false },
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -935,10 +945,10 @@ fun ContactsScreen(
                             }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
                         Icon(NotesGlyphs.Trash, contentDescription = null, tint = extra.red, modifier = Modifier.size(19.dp))
+                        Text("حذف مخاطب", fontFamily = Vazirmatn, fontSize = 15.sp, color = extra.red)
                     }
                 }
             }
@@ -1134,7 +1144,8 @@ fun AppleGlassSearchBar(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     cursorColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocusChange: (Boolean) -> Unit = {}
 ) {
     val extra = LocalSarvakColors.current
     LiquidGlassSurface(
@@ -1144,7 +1155,7 @@ fun AppleGlassSearchBar(
         alphaDark = 0.97f,
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(48.dp)
     ) {
         Row(
             modifier = Modifier
@@ -1155,8 +1166,8 @@ fun AppleGlassSearchBar(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = extra.mutedText,
-                modifier = Modifier.size(19.dp)
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(8.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -1164,7 +1175,7 @@ fun AppleGlassSearchBar(
                     Text(
                         text = placeholder,
                         fontFamily = Vazirmatn,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Normal,
                         color = extra.mutedText,
                         maxLines = 1,
@@ -1177,14 +1188,14 @@ fun AppleGlassSearchBar(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(cursorColor),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) }
                 )
             }
             if (query.isNotEmpty()) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = Icons.Rounded.Cancel,
                     contentDescription = "پاک کردن",
-                    tint = extra.mutedText,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable(
@@ -1217,10 +1228,10 @@ private fun ContactsMenuRow(label: String, icon: ImageVector, tint: Color, onCli
             .iosPressClickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(label, fontFamily = Vazirmatn, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+        Text(label, fontFamily = Vazirmatn, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -1237,54 +1248,32 @@ private fun LazyGroupedContactRow(
     onOpenContact: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onDeleteContact: (String) -> Unit,
-    onLongClickContact: ((ContactSummary) -> Unit)? = null
+    onLongClickContact: ((ContactSummary) -> Unit)? = null,
+    swipeGroup: SwipeGroup,
+    modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
     val currentUuid by rememberUpdatedState(summary.contact.uuid)
     val shape = RoundedCornerShape(
-        topStart = if (isFirst) 22.dp else 0.dp, topEnd = if (isFirst) 22.dp else 0.dp,
-        bottomStart = if (isLast) 22.dp else 0.dp, bottomEnd = if (isLast) 22.dp else 0.dp
+        topStart = if (isFirst) 26.dp else 0.dp, topEnd = if (isFirst) 26.dp else 0.dp,
+        bottomStart = if (isLast) 26.dp else 0.dp, bottomEnd = if (isLast) 26.dp else 0.dp
     )
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> { onTogglePin(currentUuid); false }
-                SwipeToDismissBoxValue.EndToStart -> { onDeleteContact(currentUuid); false }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
-
-    Column(modifier = Modifier.fillMaxWidth().clip(shape).background(extra.cardBg)) {
-        SwipeToDismissBox(
-            state = dismissState,
-            backgroundContent = {
-                val dir = dismissState.dismissDirection
-                if (dir == SwipeToDismissBoxValue.Settled) {
-                    Box(modifier = Modifier.fillMaxSize().background(extra.cardBg))
-                } else {
-                    val isPinSwipe = dir == SwipeToDismissBoxValue.StartToEnd
-                    val bg = if (isPinSwipe) extra.note else extra.red
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(bg.copy(alpha = 0.92f)).padding(horizontal = 20.dp),
-                        contentAlignment = if (isPinSwipe) Alignment.CenterStart else Alignment.CenterEnd
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(if (isPinSwipe) Icons.Rounded.PushPin else NotesGlyphs.Trash, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Text(if (isPinSwipe) (if (summary.contact.isPinned) "لغو سنجاق" else "سنجاق") else "حذف", fontFamily = Vazirmatn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        }
-                    }
-                }
-            }
-        ) {
-            AppleContactListRow(
-                summary = summary,
-                customCategories = customCategories,
-                onLongClick = onLongClickContact?.let { cb -> { cb(summary) } },
-                onClick = { onOpenContact(currentUuid) }
-            )
-        }
-        if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(start = 72.dp, end = 16.dp))
+    SwipeRow(
+        key = currentUuid,
+        group = swipeGroup,
+        shape = shape,
+        cardColor = extra.cardBg,
+        modifier = modifier.fillMaxWidth(),
+        leading = SwipeAction(if (summary.contact.isPinned) "لغو سنجاق" else "سنجاق", Icons.Rounded.PushPin, extra.mediaOrange) { onTogglePin(currentUuid) },
+        trailing = SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteContact(currentUuid) }
+    ) {
+        AppleContactListRow(
+            summary = summary,
+            customCategories = customCategories,
+            onLongClick = onLongClickContact?.let { cb -> { cb(summary) } },
+            onClick = { onOpenContact(currentUuid) }
+        )
+        if (!isLast) HorizontalDivider(thickness = 0.75.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 70.dp, end = 16.dp))
     }
 }
 
@@ -1313,8 +1302,7 @@ private fun AppleContactListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(extra.cardBg)
-            .iosPressClickable(onLongClick = onLongClick, onClick = onClick)
+            .iosPressClickable(pressColor = rowPressColor(), onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

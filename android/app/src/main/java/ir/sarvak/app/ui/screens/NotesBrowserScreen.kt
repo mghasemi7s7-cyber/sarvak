@@ -1,5 +1,22 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.rowPressColor
+import ir.sarvak.app.ui.components.rememberSwipeGroup
+import ir.sarvak.app.ui.components.SwipeGroup
+import ir.sarvak.app.ui.components.SwipeAction
+import ir.sarvak.app.ui.components.SwipeRow
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import ir.sarvak.app.ui.components.ConfirmDeleteDialog
 import ir.sarvak.app.ui.components.RowChevron
 import androidx.activity.compose.BackHandler
@@ -219,6 +236,10 @@ fun NotesBrowserScreen(
 
     // Long-Press Haptic Touch Peek & Pop
     var peekNote by remember { mutableStateOf<NoteWithMeta?>(null) }
+    var peekAnchor by remember { mutableStateOf<Rect?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    fun endSearch() { query = ""; searching = false; focusManager.clearFocus() }
     var moveTargetUuids by remember { mutableStateOf<List<String>?>(null) }
 
     // Multi-Select Batch Mode
@@ -239,6 +260,7 @@ fun NotesBrowserScreen(
             peekNote != null -> peekNote = null
             showMoreMenu -> showMoreMenu = false
             selectMode -> finishSelection()
+            searching -> endSearch()
             !showFoldersHub -> { query = ""; showFoldersHub = true }
             else -> editingFolders = false
         }
@@ -330,7 +352,6 @@ fun NotesBrowserScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (peekNote != null) Modifier.blur(18.dp) else Modifier)
         ) {
             AnimatedContent(
                 modifier = Modifier.clipToBounds(),
@@ -340,6 +361,7 @@ fun NotesBrowserScreen(
             ) { inHub ->
                 if (inHub) {
                     FoldersHubContent(
+                        modifier = underPageDim(),
                         notes = notes,
                         deletedCount = deletedNotes.size,
                         folders = folders,
@@ -390,80 +412,24 @@ fun NotesBrowserScreen(
                         onOpenSettingsTab = onOpenSettingsTab
                     )
                 } else {
-                    Column(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
-                        // هدر شناور دقیقاً مطابق مشخصات Notes List
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            if (selectMode) {
-                                LiquidGlassSurface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    elevation = 6.dp,
-                                    modifier = Modifier
-                                        .height(44.dp)
-                                        .iosPressClickable {
-                                            selectedUuids = if (selectedUuids.size == filtered.size) emptySet()
-                                            else filtered.map { it.entry.uuid }.toSet()
-                                        }
-                                ) {
-                                    Box(modifier = Modifier.height(44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            if (selectedUuids.size == filtered.size) "لغو همه" else "انتخاب همه",
-                                            fontFamily = Vazirmatn,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(yellow)
-                                        .iosPressScale(pressedScale = 0.90f) {
-                                            selectMode = false
-                                            selectedUuids = emptySet()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "انجام شد",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            } else {
-                                GlassCircleIconBtn(
-                                    icon = NotesGlyphs.Left,
-                                    contentDescription = "پوشه‌ها",
-                                    onClick = { query = ""; showFoldersHub = true }
-                                )
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    GlassCircleIconBtn(
-                                        icon = NotesGlyphs.More,
-                                        contentDescription = "گزینه‌ها",
-                                        onClick = { showMoreMenu = true }
-                                    )
-                                }
+                    Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
+                        val noteListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                        val swipeGroup = rememberSwipeGroup(noteListState)
+                        val titleHidden by remember(noteListState) {
+                            derivedStateOf {
+                                val first = noteListState.layoutInfo.visibleItemsInfo.firstOrNull()
+                                first != null && (first.index > 0 || -first.offset > first.size * 0.55f)
                             }
                         }
-
-                        val noteListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                        LaunchedEffect(searching) { noteListState.scrollToItem(0) }
                         LazyColumn(
                             state = noteListState,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (selectMode) 108.dp else 128.dp),
+                            modifier = Modifier.fillMaxSize().imePadding(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (searching) 6.dp else 68.dp, bottom = if (selectMode) 108.dp else 96.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
-                            item(key = "header") {
-                                Column(modifier = Modifier.collapseTitle(noteListState).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                            if (!searching) item(key = "header") {
+                                Column(modifier = Modifier.animateItem().padding(horizontal = 4.dp, vertical = 2.dp)) {
                                     val openCustomFolder = if (!selectMode) {
                                         selectedFolderUuid
                                             ?.let { id -> folders.firstOrNull { it.uuid == id } }
@@ -504,7 +470,7 @@ fun NotesBrowserScreen(
                                     Text(
                                         text = "${PersianDate.toPersianDigits(filtered.size.toString())} یادداشت",
                                         fontFamily = Vazirmatn,
-                                        fontSize = 16.sp,
+                                        fontSize = 16.sp, lineHeight = 21.sp,
                                         color = listSecondary()
                                     )
                                     if (isTrash && deletedNotes.isNotEmpty()) {
@@ -561,7 +527,7 @@ fun NotesBrowserScreen(
                                                         selectedUuids = if (isSel) selectedUuids - n.entry.uuid else selectedUuids + n.entry.uuid
                                                     } else if (!isTrash) onOpenNote(n.entry)
                                                 },
-                                                onLongClick = { if (!isTrash && !selectMode) peekNote = n },
+                                                onLongClick = { if (!isTrash && !selectMode) { peekAnchor = null; peekNote = n } },
                                                 onRestore = { onRestoreNote(n.entry) },
                                                 onDeleteForever = { foreverTarget = n.entry },
                                                 modifier = Modifier.weight(1f)
@@ -601,7 +567,7 @@ fun NotesBrowserScreen(
                                                         selectedUuids = if (isSel) selectedUuids - n.entry.uuid else selectedUuids + n.entry.uuid
                                                     } else if (!isTrash) onOpenNote(n.entry)
                                                 },
-                                                onLongClick = { if (!isTrash && !selectMode) peekNote = n },
+                                                onLongClick = { if (!isTrash && !selectMode) { peekAnchor = null; peekNote = n } },
                                                 onRestore = { onRestoreNote(n.entry) },
                                                 onDeleteForever = { foreverTarget = n.entry }
                                             )
@@ -612,24 +578,26 @@ fun NotesBrowserScreen(
                                     }
                                 }
                             } else {
-                                val pinned = if (!isTrash) filtered.filter { it.entry.isPinned } else emptyList()
-                                val unpinned = if (!isTrash) filtered.filter { !it.entry.isPinned } else filtered
+                                val pinned = if (!isTrash && !searching) filtered.filter { it.entry.isPinned } else emptyList()
+                                val unpinned = if (!isTrash && !searching) filtered.filter { !it.entry.isPinned } else filtered
 
                                 if (pinned.isNotEmpty()) {
                                     val secKey = "pinned"
                                     val isCollapsed = collapsedSections[secKey] == true
                                     item(key = "sh_$secKey") {
+                                        Column(Modifier.animateItem()) {
                                         CollapsibleSectionHeader(
                                             title = "سنجاق‌شده",
                                             collapsed = isCollapsed,
                                             onToggle = { collapsedSections[secKey] = !isCollapsed }
                                         )
                                         Spacer(Modifier.height(4.dp))
+                                        }
                                     }
                                     if (!isCollapsed) {
                                         items(
                                             count = pinned.size,
-                                            key = { idx -> "npin_${pinned[idx].entry.uuid}" },
+                                            key = { idx -> "n_${pinned[idx].entry.uuid}" },
                                             contentType = { "note_row" }
                                         ) { idx ->
                                             val n = pinned[idx]
@@ -644,17 +612,23 @@ fun NotesBrowserScreen(
                                                     selectedUuids = if (u in selectedUuids) selectedUuids - u else selectedUuids + u
                                                 },
                                                 onOpenNote = onOpenNote,
-                                                onLongClickNote = { if (!isTrash && !selectMode) peekNote = it },
+                                                onLongClickNote = { target, bounds -> if (!isTrash && !selectMode) { peekAnchor = bounds; peekNote = target } },
+                                                swipeGroup = swipeGroup,
+                                                onTogglePin = onTogglePin,
+                                                onDeleteNote = onDeleteNote,
+                                                modifier = Modifier.animateItem(),
                                                 onRestoreNote = onRestoreNote,
                                                 onDeleteForever = { foreverTarget = it }
                                             )
                                         }
                                     }
-                                    item(key = "sp_$secKey") { Spacer(Modifier.height(12.dp)) }
+                                    item(key = "sp_$secKey") { Spacer(Modifier.height(12.dp).animateItem()) }
                                 }
 
                                 if (unpinned.isNotEmpty()) {
-                                    val groups: List<Pair<String, List<NoteWithMeta>>> = if (viewMode == NotesViewMode.GROUPED_DATE) {
+                                    val groups: List<Pair<String, List<NoteWithMeta>>> = if (searching) {
+                                        listOf((if (query.isBlank()) "یادداشت‌های اخیر" else "نتایج") to unpinned)
+                                    } else if (viewMode == NotesViewMode.GROUPED_DATE) {
                                         unpinned.groupBy { bucketLabelForDate(it.entry.updatedAt) }.toList()
                                     } else {
                                         listOf((if (pinned.isNotEmpty()) "یادداشت‌ها" else "") to unpinned)
@@ -664,18 +638,21 @@ fun NotesBrowserScreen(
                                         val isCollapsed = collapsedSections[gKey] == true
                                         if (label.isNotEmpty()) {
                                             item(key = "sh_$gKey") {
+                                        Column(Modifier.animateItem()) {
                                                 CollapsibleSectionHeader(
                                                     title = label,
                                                     collapsed = isCollapsed,
+                                                    showChevron = false,
                                                     onToggle = { collapsedSections[gKey] = !isCollapsed }
                                                 )
                                                 Spacer(Modifier.height(4.dp))
+                                        }
                                             }
                                         }
                                         if (!isCollapsed) {
                                             items(
                                                 count = groupItems.size,
-                                                key = { idx -> "ng_${label}_${groupItems[idx].entry.uuid}" },
+                                                key = { idx -> "n_${groupItems[idx].entry.uuid}" },
                                                 contentType = { "note_row" }
                                             ) { idx ->
                                                 val n = groupItems[idx]
@@ -690,16 +667,104 @@ fun NotesBrowserScreen(
                                                         selectedUuids = if (u in selectedUuids) selectedUuids - u else selectedUuids + u
                                                     },
                                                     onOpenNote = onOpenNote,
-                                                    onLongClickNote = { if (!isTrash && !selectMode) peekNote = it },
+                                                    onLongClickNote = { target, bounds -> if (!isTrash && !selectMode) { peekAnchor = bounds; peekNote = target } },
+                                                swipeGroup = swipeGroup,
+                                                onTogglePin = onTogglePin,
+                                                onDeleteNote = onDeleteNote,
+                                                modifier = Modifier.animateItem(),
                                                     onRestoreNote = onRestoreNote,
                                                     onDeleteForever = { foreverTarget = it }
                                                 )
                                             }
                                         }
-                                        item(key = "sp_$gKey") { Spacer(Modifier.height(12.dp)) }
+                                        item(key = "sp_$gKey") { Spacer(Modifier.height(12.dp).animateItem()) }
                                     }
                                 }
                             }
+                        }
+
+                        // متن‌ها زیر دکمه‌ها نرم محو می‌شوند
+                        AnimatedVisibility(visible = !searching, enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
+                            Box(
+                                Modifier.fillMaxWidth().height(84.dp).background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        0f to extra.groupedBg, 0.62f to extra.groupedBg.copy(alpha = 0.96f), 1f to extra.groupedBg.copy(alpha = 0f)
+                                    )
+                                )
+                            )
+                            AnimatedVisibility(
+                                visible = titleHidden && !selectMode,
+                                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
+                                exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
+                                modifier = Modifier.fillMaxWidth().padding(top = 11.dp, start = 76.dp, end = 76.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(headerTitle, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${PersianDate.toPersianDigits(filtered.size.toString())} یادداشت", fontSize = 14.sp, lineHeight = 19.sp, color = listSecondary())
+                                }
+                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            if (selectMode) {
+                                LiquidGlassSurface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    elevation = 6.dp,
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .iosPressClickable {
+                                            selectedUuids = if (selectedUuids.size == filtered.size) emptySet()
+                                            else filtered.map { it.entry.uuid }.toSet()
+                                        }
+                                ) {
+                                    Box(modifier = Modifier.height(44.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            if (selectedUuids.size == filtered.size) "لغو همه" else "انتخاب همه",
+                                            fontFamily = Vazirmatn,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(yellow)
+                                        .iosPressScale(pressedScale = 0.90f) {
+                                            selectMode = false
+                                            selectedUuids = emptySet()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "انجام شد",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            } else {
+                                GlassCircleIconBtn(
+                                    icon = NotesGlyphs.Left,
+                                    contentDescription = "پوشه‌ها",
+                                    onClick = { endSearch(); showFoldersHub = true }
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    GlassCircleIconBtn(
+                                        icon = NotesGlyphs.More,
+                                        contentDescription = "گزینه‌ها",
+                                        onClick = { showMoreMenu = true }
+                                    )
+                                }
+                            }
+                        }
                         }
                     }
                 }
@@ -790,7 +855,7 @@ fun NotesBrowserScreen(
         // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ...
         IosGlassPopoverMenu(
             expanded = showMoreMenu,
-            transformOrigin = TransformOrigin(0.12f, 0f),
+            transformOrigin = TransformOrigin(0.92f, 0f),
             onDismiss = { showMoreMenu = false },
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -813,7 +878,7 @@ fun NotesBrowserScreen(
                 )
                 NotesSortOrder.entries.forEach { so ->
                     BrowserPopoverTextRow(
-                        label = (if (sortOrder == so) "✓ " else "") + so.label,
+                        label = so.label,
                         bold = sortOrder == so
                     ) { showMoreMenu = false; onSortOrderChange(so) }
                 }
@@ -827,7 +892,7 @@ fun NotesBrowserScreen(
                 )
                 NotesViewMode.entries.forEach { vm ->
                     BrowserPopoverTextRow(
-                        label = (if (viewMode == vm) "✓ " else "") + vm.label,
+                        label = vm.label,
                         bold = viewMode == vm
                     ) { showMoreMenu = false; onViewModeChange(vm) }
                 }
@@ -853,20 +918,29 @@ fun NotesBrowserScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .padding(horizontal = 28.dp, vertical = 12.dp)
                     .fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(Modifier.weight(1f)) {
-                    NotesCapsuleSearchBar(query = query, onQueryChange = { query = it }, cursorColor = yellow)
-                }
-                if (selectedSmart != SmartCategory.TRASH) {
-                    GlassCircleIconBtn(
-                        icon = NotesGlyphs.Compose,
-                        contentDescription = "یادداشت جدید",
-                        onClick = { onNewNote(selectedFolderUuid) }
+                    AppleGlassSearchBar(
+                        query = query, onQueryChange = { query = it }, placeholder = "جستجو", cursorColor = yellow,
+                        onFocusChange = { if (it) searching = true }
                     )
+                }
+                AnimatedContent(
+                    targetState = searching,
+                    transitionSpec = {
+                        (fadeIn(tween(170)) + scaleIn(IosMotion.PopoverSpring, initialScale = 0.6f)) togetherWith (fadeOut(tween(110)) + scaleOut(tween(130), targetScale = 0.6f))
+                    },
+                    label = "composeOrClose"
+                ) { inSearch ->
+                    if (inSearch) {
+                        GlassCircleIconBtn(icon = Icons.Rounded.Close, contentDescription = "بستن جستجو", size = 48.dp, onClick = { endSearch() })
+                    } else if (selectedSmart != SmartCategory.TRASH) {
+                        GlassCircleIconBtn(icon = NotesGlyphs.Compose, contentDescription = "یادداشت جدید", size = 48.dp, onClick = { onNewNote(selectedFolderUuid) })
+                    }
                 }
             }
         }
@@ -891,6 +965,8 @@ fun NotesBrowserScreen(
         // منوی Haptic Touch (Peek & Pop) روی لمس طولانی
         NotePeekContextOverlay(
             note = peekNote,
+            anchor = peekAnchor,
+            row = { n -> AppleNoteListRow(n, isTrash = false, selectMode = false, selected = false, onClick = {}, onLongClick = {}, onRestore = {}, onDeleteForever = {}) },
             onDismiss = { peekNote = null },
             onOpen = { target ->
                 peekNote = null
@@ -1121,7 +1197,8 @@ private fun FoldersHubContent(
     onOpenImport: () -> Unit,
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
-    onOpenSettingsTab: () -> Unit
+    onOpenSettingsTab: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
     val yellow = extra.note
@@ -1131,7 +1208,7 @@ private fun FoldersHubContent(
     val folderListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
         state = folderListState,
-        modifier = Modifier.fillMaxSize().background(extra.groupedBg),
+        modifier = modifier.fillMaxSize().background(extra.groupedBg),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1419,7 +1496,7 @@ private fun HubRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .iosPressClickable(onClick = onClick)
+            .iosPressClickable(pressColor = rowPressColor(), onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1451,6 +1528,7 @@ private fun HubDivider() {
 private fun CollapsibleSectionHeader(
     title: String,
     collapsed: Boolean,
+    showChevron: Boolean = true,
     onToggle: () -> Unit
 ) {
     val extra = LocalSarvakColors.current
@@ -1473,27 +1551,13 @@ private fun CollapsibleSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(text = title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp), color = MaterialTheme.colorScheme.onSurface)
-        Icon(
+        if (showChevron || collapsed) Icon(
             imageVector = Icons.Rounded.ExpandMore,
             contentDescription = null,
             tint = extra.mutedText,
             modifier = Modifier.size(21.dp).rotate(rotation)
         )
     }
-}
-
-@Composable
-private fun NotesCapsuleSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    cursorColor: Color
-) {
-    AppleGlassSearchBar(
-        query = query,
-        onQueryChange = onQueryChange,
-        placeholder = "جستجو",
-        cursorColor = cursorColor
-    )
 }
 
 @Composable
@@ -1506,22 +1570,31 @@ private fun LazyGroupedNoteRow(
     selected: Boolean,
     onToggleSelect: (String) -> Unit,
     onOpenNote: (EntryEntity) -> Unit,
-    onLongClickNote: (NoteWithMeta) -> Unit,
+    onLongClickNote: (NoteWithMeta, Rect?) -> Unit,
     onRestoreNote: (EntryEntity) -> Unit,
-    onDeleteForever: (EntryEntity) -> Unit
+    onDeleteForever: (EntryEntity) -> Unit,
+    swipeGroup: SwipeGroup,
+    onTogglePin: (EntryEntity) -> Unit,
+    onDeleteNote: (EntryEntity) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val extra = LocalSarvakColors.current
-    val shape = RoundedCornerShape(
-        topStart = if (isFirst) 26.dp else 0.dp,
-        topEnd = if (isFirst) 26.dp else 0.dp,
-        bottomStart = if (isLast) 26.dp else 0.dp,
-        bottomEnd = if (isLast) 26.dp else 0.dp
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(extra.cardBg)
+    val current by rememberUpdatedState(note)
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val canSwipe = !isTrash && !selectMode
+    SwipeRow(
+        key = note.entry.uuid,
+        group = swipeGroup,
+        modifier = modifier.fillMaxWidth().onGloballyPositioned { place[0] = it },
+        shape = RoundedCornerShape(
+            topStart = if (isFirst) 28.dp else 0.dp,
+            topEnd = if (isFirst) 28.dp else 0.dp,
+            bottomStart = if (isLast) 28.dp else 0.dp,
+            bottomEnd = if (isLast) 28.dp else 0.dp
+        ),
+        cardColor = extra.cardBg,
+        leading = if (canSwipe) SwipeAction(if (note.entry.isPinned) "لغو" else "سنجاق", Icons.Rounded.PushPin, extra.mediaOrange) { onTogglePin(current.entry) } else null,
+        trailing = if (canSwipe) SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteNote(current.entry) } else null
     ) {
         AppleNoteListRow(
             note = note,
@@ -1532,15 +1605,15 @@ private fun LazyGroupedNoteRow(
                 if (selectMode) onToggleSelect(note.entry.uuid)
                 else if (!isTrash) onOpenNote(note.entry)
             },
-            onLongClick = { onLongClickNote(note) },
+            onLongClick = { onLongClickNote(note, place[0]?.takeIf { it.isAttached }?.boundsInRoot()) },
             onRestore = { onRestoreNote(note.entry) },
             onDeleteForever = { onDeleteForever(note.entry) }
         )
         if (!isLast) {
             HorizontalDivider(
-                thickness = 0.5.dp,
+                thickness = 0.75.dp,
                 color = extra.hairline,
-                modifier = Modifier.padding(start = if (selectMode) 64.dp else 30.dp, end = 18.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (selectMode) 62.dp else 28.dp, end = 16.dp)
             )
         }
     }
@@ -1592,46 +1665,37 @@ private fun AppleNoteListRow(
             .fillMaxWidth()
             .iosPressClickable(
                 baseColor = rowBg,
+                pressColor = rowPressColor(),
                 onLongClick = onLongClick,
                 onClick = onClick
             )
-            .padding(start = 30.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 28.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.Start
     ) {
-        if (selectMode) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(extra.note),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, extra.mutedText.copy(alpha = 0.45f), CircleShape)
-                )
+        AnimatedVisibility(
+            visible = selectMode,
+            enter = expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeIn(tween(160)),
+            exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeOut(tween(120))
+        ) {
+            val fill by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pick")
+            Box(
+                Modifier.padding(end = 12.dp).size(23.dp).clip(CircleShape)
+                    .background(extra.note.copy(alpha = fill.coerceIn(0f, 1f)))
+                    .border(1.5.dp, if (selected) extra.note else Color(0xFFC2C2C6), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp).graphicsLayer { scaleX = fill; scaleY = fill; alpha = fill.coerceIn(0f, 1f) })
             }
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
                 Text(
                     text = title,
                     fontFamily = Vazirmatn,
-                    fontSize = 17.sp, lineHeight = 24.sp,
+                    fontSize = 17.sp, lineHeight = 23.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1649,7 +1713,7 @@ private fun AppleNoteListRow(
                     }
                 },
                 fontFamily = Vazirmatn,
-                fontSize = 16.sp,
+                fontSize = 15.5.sp, lineHeight = 21.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
@@ -1659,7 +1723,7 @@ private fun AppleNoteListRow(
                 Text(
                     text = note.folderName.ifBlank { "یادداشت‌ها" },
                     fontFamily = Vazirmatn,
-                    fontSize = 15.sp,
+                    fontSize = 15.sp, lineHeight = 20.sp,
                     color = secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1686,7 +1750,7 @@ private fun AppleNoteListRow(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.padding(start = 12.dp).size(57.dp).clip(RoundedCornerShape(10.dp))
             )
         }
     }
@@ -1826,17 +1890,18 @@ private fun GlassCircleIconBtn(
     icon: ImageVector,
     contentDescription: String,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    size: androidx.compose.ui.unit.Dp = 45.dp,
     onClick: () -> Unit
 ) {
     LiquidGlassSurface(
         shape = CircleShape,
-        elevation = 8.dp,
+        elevation = 5.dp,
         modifier = Modifier
-            .size(48.dp)
-            .iosPressClickable(onClick = onClick)
+            .size(size)
+            .iosPressScale(pressedScale = 0.92f, onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = iconTint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = contentDescription, tint = iconTint, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -1851,27 +1916,25 @@ private fun BrowserPopoverRow(
     Row(
         modifier = Modifier.fillMaxWidth().iosPressClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(label, fontFamily = Vazirmatn, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(label, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 
 @Composable
 private fun BrowserPopoverTextRow(label: String, bold: Boolean, onClick: () -> Unit) {
-    val extra = LocalSarvakColors.current
+    val ink = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier.fillMaxWidth().iosPressClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = label,
-            fontFamily = Vazirmatn,
-            fontSize = 15.sp,
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (bold) extra.noteText else MaterialTheme.colorScheme.onSurface
-        )
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            if (bold) Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(19.dp))
+        }
+        Text(text = label, fontSize = 16.sp, color = ink, maxLines = 1)
     }
 }
 

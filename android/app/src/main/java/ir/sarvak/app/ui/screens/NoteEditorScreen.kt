@@ -281,6 +281,7 @@ fun NoteEditorScreen(
     var amountText by remember(entry.uuid) { mutableStateOf(entry.amount?.toString() ?: "") }
 
     var showStyleBar by remember { mutableStateOf(false) }
+    var showHighlightColors by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showFolderSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -570,7 +571,8 @@ fun NoteEditorScreen(
             .fillMaxSize()
             .background(canvasBg)
     ) {
-        // فضای نوشتاری خالص + تاریخ/ساعت مرکزی مشابه دقیق مرجع Apple Notes / NoteKit
+        // فضای نوشتن کامل راست‌به‌چپ است
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -580,27 +582,15 @@ fun NoteEditorScreen(
                 .padding(top = 64.dp, bottom = 152.dp, start = 22.dp, end = 22.dp)
                 .imePadding()
         ) {
-            // Pull-down extra breathing room
-            val revealHeightDp = with(density) { (pullDownPx.value * 0.6f).toDp() }
-            if (revealHeightDp > 1.dp) {
-                Spacer(Modifier.height(revealHeightDp))
-            }
-
-            // تاریخ و ساعت ویرایش همواره به‌شکل ظریف، وسط‌چین و کم‌رنگ بالای عنوان (دقیقاً مشابه NoteKit / Apple Notes)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = PersianDate.formatDateTime(entry.updatedAt),
-                    fontFamily = Vazirmatn,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = extra.mutedText,
-                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                )
+            // با کشیدن صفحه به پایین، تاریخ ویرایش دیده می‌شود
+            if (pullDownPx.value > 1f) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(with(density) { (pullDownPx.value * 0.7f).toDp() })
+                        .graphicsLayer { alpha = (pullDownPx.value / maxPullPx).coerceIn(0f, 1f) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(PersianDate.formatDateTime(entry.updatedAt), fontSize = 13.sp, color = extra.mutedText)
+                }
             }
 
             // نمایش مبلغ معامله فقط اگر نوع یادداشت «معامله» باشد
@@ -732,7 +722,7 @@ fun NoteEditorScreen(
                             fontSize = (28f * scale).sp,
                             lineHeight = (36f * scale).sp,
                             letterSpacing = 0.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = extra.bodyText,
                             textDirection = paragraphDir,
                             textAlign = paragraphAlign,
                             platformStyle = editorPlatformStyle,
@@ -841,10 +831,10 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = if (block.checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                         contentDescription = "تیک",
-                                        tint = if (block.checked) accentYellow else extra.mutedText.copy(alpha = 0.7f),
+                                        tint = if (block.checked) accentYellow else Color(0xFFC2C2C6),
                                         modifier = Modifier
-                                            .padding(top = 2.dp, end = 10.dp)
-                                            .size(22.dp)
+                                            .padding(top = 1.dp, end = 22.dp)
+                                            .size(25.dp)
                                             .clip(CircleShape)
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
@@ -1051,6 +1041,8 @@ fun NoteEditorScreen(
             )
         }
 
+        }
+
         // نوار بالای شناور — قفل‌شده روی چیدمان دقیق LTR مطابق مرجع 8t5jxl (بدون جابه‌جایی راست‌به‌چپ)
         val monoInk = MaterialTheme.colorScheme.onSurface
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1063,6 +1055,18 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                EditorGlassCircle(onClick = {
+                    val cur = buildCurrentEntry()
+                    onSave(cur)
+                    onBack(cur)
+                }) {
+                    Icon(
+                        imageVector = NotesGlyphs.Left,
+                        contentDescription = "بازگشت",
+                        tint = monoInk,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1093,7 +1097,7 @@ fun NoteEditorScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp)
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1163,30 +1167,18 @@ fun NoteEditorScreen(
                         }
                     }
                 }
-                EditorGlassCircle(onClick = {
-                    val cur = buildCurrentEntry()
-                    onSave(cur)
-                    onBack(cur)
-                }) {
-                    Icon(
-                        imageVector = NotesGlyphs.Right,
-                        contentDescription = "بازگشت",
-                        tint = monoInk,
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
             }
         }
 
         // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ... (تک‌رنگ آرام مطابق روح اپل)
         IosGlassPopoverMenu(
             expanded = showMenu,
-            transformOrigin = TransformOrigin(0.15f, 0f),
+            transformOrigin = TransformOrigin(0.85f, 0f),
             onDismiss = { showMenu = false },
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 60.dp, start = 16.dp)
+                .padding(top = 60.dp, end = 16.dp)
                 .width(236.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -1272,7 +1264,7 @@ fun NoteEditorScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                                modifier = Modifier.fillMaxHeight().padding(horizontal = 6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1307,7 +1299,7 @@ fun NoteEditorScreen(
                                 }
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(NotesGlyphs.Compose, contentDescription = "یادداشت جدید", tint = accentYellow, modifier = Modifier.size(26.dp))
+                                Icon(NotesGlyphs.Compose, contentDescription = "یادداشت جدید", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
                             }
                         }
                     }
@@ -1315,7 +1307,7 @@ fun NoteEditorScreen(
                     // Active Editing Mode: کارت شیشه‌ای یکپارچه قفل‌شده روی LTR (مطابق دقیق مرجع 8t5jxl)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(if (showStyleBar && !isRecordingVoice) 28.dp else 999.dp),
+                            shape = RoundedCornerShape(28.dp),
                             elevation = 12.dp,
                             alphaLight = 0.94f,
                             alphaDark = 0.88f,
@@ -1347,49 +1339,35 @@ fun NoteEditorScreen(
                                         }
                                     }
                                 }
-                            } else if (showStyleBar) {
-                                val bActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.BOLD, activeSel)) || (InlineStyleKind.BOLD in activeTypingStyles)
-                                val iActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.ITALIC, activeSel)) || (InlineStyleKind.ITALIC in activeTypingStyles)
-                                val uActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.UNDERLINE, activeSel)) || (InlineStyleKind.UNDERLINE in activeTypingStyles)
-                                val sActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.STRIKE, activeSel)) || (InlineStyleKind.STRIKE in activeTypingStyles)
-                                val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
-                                IosFormatSheetPanel(
-                                    activeType = focusedBlock?.type ?: RichBlockType.BODY,
-                                    boldActive = bActive,
-                                    italicActive = iActive,
-                                    underlineActive = uActive,
-                                    strikeActive = sActive,
-                                    highlightActive = hActive,
-                                    highlightColorIndex = focusedBlock?.highlightColorIndex ?: 0,
-                                    accent = accentYellow,
-                                    isDark = isDark,
-                                    onSelectBlockType = { setBlockTypeForCurrent(it) },
-                                    onToggleInline = { toggleInlineStyle(it) },
-                                    onSelectHighlightColor = { setBlockHighlightColor(it) },
-                                    onToggleList = { insertOrToggleListBlock(it) },
-                                    onIndentChange = { changeBlockIndent(it) },
-                                    onClose = { showStyleBar = false }
-                                )
-                            } else {
-                                // نوار ابزار تک‌ردیفه جمع‌وجور (دقیقاً ترتیب و اندازه آیکون‌های مرجع 8t5jxl)
+                            } else Column {
+                                AnimatedVisibility(
+                                    visible = showStyleBar,
+                                    enter = expandVertically(spring(dampingRatio = 0.86f, stiffness = 420f), expandFrom = Alignment.Bottom) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = 520f), shrinkTowards = Alignment.Bottom) + fadeOut(tween(110))
+                                ) {
+                                    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AnimatedVisibility(showHighlightColors) {
+                                            HighlightColorRow(focusedBlock?.highlightColorIndex ?: 0) { setBlockHighlightColor(it); showHighlightColors = false }
+                                        }
+                                        SlidingStyleSegmentedBar(focusedBlock?.type ?: RichBlockType.BODY, isDark) { setBlockTypeForCurrent(it) }
+                                    }
+                                }
                                 LazyRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(22.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
                                     item {
                                         ToolbarTextGlyphBtn(
                                             text = "Aa",
-                                            active = false,
+                                            active = showStyleBar,
                                             accent = accentYellow,
                                             isDark = isDark,
                                             fontSizeSp = 16.5f,
                                             fontWeight = FontWeight.Medium,
                                             onClick = {
-                                                showStyleBar = true
+                                                showStyleBar = !showStyleBar
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                         )
@@ -1426,7 +1404,17 @@ fun NoteEditorScreen(
                                         val hActive = (focusedBlock != null && RichDocumentEngine.isStyleActiveAt(focusedBlock, InlineStyleKind.HIGHLIGHT, activeSel)) || (InlineStyleKind.HIGHLIGHT in activeTypingStyles)
                                         ToolbarIconBtn(Icons.Outlined.Highlight, hActive, accentYellow, isDark) { toggleInlineStyle(InlineStyleKind.HIGHLIGHT) }
                                     }
+                                    item {
+                                        Box(
+                                            Modifier.size(40.dp).iosPressScale(pressedScale = 0.90f) { showHighlightColors = !(showStyleBar && showHighlightColors); showStyleBar = true },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(Modifier.size(20.dp).clip(CircleShape).background(HighlightPalette.getOrElse(focusedBlock?.highlightColorIndex ?: 0) { accentYellow }))
+                                        }
+                                    }
                                     item { ToolbarIconBtn(Icons.Rounded.FormatListNumbered, focusedBlock?.type == RichBlockType.NUMBERED, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.NUMBERED) } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatIndentDecrease, false, accentYellow, isDark) { changeBlockIndent(-1) } }
+                                    item { ToolbarIconBtn(Icons.AutoMirrored.Rounded.FormatIndentIncrease, false, accentYellow, isDark) { changeBlockIndent(1) } }
                                     item { ToolbarIconBtn(Icons.Rounded.FormatQuote, focusedBlock?.type == RichBlockType.QUOTE, accentYellow, isDark) { insertOrToggleListBlock(RichBlockType.QUOTE) } }
                                     item { ToolbarIconBtn(Icons.Outlined.Tag, false, accentYellow, isDark) { insertTagAtCursor() } }
                                 }
@@ -1440,13 +1428,14 @@ fun NoteEditorScreen(
         // منوی پیوست شیشه‌ای شناور دقیقاً بالای نوار ابزار (مطابق دقیق تصویر دوم lfwq8o — تک‌رنگ، سایه نرم، گوشه ۲۶dp)
         IosGlassPopoverMenu(
             expanded = showAttachSheet,
-            transformOrigin = TransformOrigin(0.42f, 1f),
+            transformOrigin = TransformOrigin(if (isEditingMode) 0.4f else 0.35f, 1f),
             onDismiss = { showAttachSheet = false },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(if (isEditingMode) Alignment.BottomEnd else Alignment.BottomStart)
+                .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = if (isEditingMode) (if (showStyleBar) 236.dp else 76.dp) else 72.dp)
+                .padding(bottom = if (isEditingMode) (if (showStyleBar) 124.dp else 76.dp) else 72.dp)
                 .width(250.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -1565,343 +1554,17 @@ private val HighlightPalette = listOf(
     Color(0xFFFF9F0A)  // Orange
 )
 
-/**
- * پنل Format شبیه دقیق iOS 26 Apple Notes (مطابق مرجع vengj2.png):
- * - هدر قالب‌بندی + دکمه ضربدر دایره‌ای
- * - ردیف سبک متن: عنوان | تیتر | زیرتیتر | متن (فعال: کپسول زرد اپل با متن سفید)
- * - ردیف استایل‌ها: [ B | I | U | S ] + [ هایلایتر | نقطه رنگ ● ] + انتخابگر ۶ رنگ
- * - ردیف فهرست و تورفتگی: [ نقطه‌ای | چک‌لیست | شماره‌دار ] + [ کاهش/افزایش تورفتگی ] + [ نقل‌قول ]
- */
+/** شش رنگ هایلایت. */
 @Composable
-private fun IosFormatSheetPanel(
-    activeType: RichBlockType,
-    boldActive: Boolean,
-    italicActive: Boolean,
-    underlineActive: Boolean,
-    strikeActive: Boolean,
-    highlightActive: Boolean,
-    highlightColorIndex: Int,
-    accent: Color,
-    isDark: Boolean,
-    onSelectBlockType: (RichBlockType) -> Unit,
-    onToggleInline: (InlineStyleKind) -> Unit,
-    onSelectHighlightColor: (Int) -> Unit,
-    onToggleList: (RichBlockType) -> Unit,
-    onIndentChange: (Int) -> Unit,
-    onClose: () -> Unit
-) {
-    val capsuleBg = if (isDark) Color(0xFF3A3A3C) else Color(0xFFEFEFF4)
-    val ink = if (isDark) Color.White else Color(0xFF1C1C1E)
-    var showColorRow by remember { mutableStateOf(false) }
-    val activeDotColor = HighlightPalette.getOrElse(highlightColorIndex) { accent }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // هدر: عنوان Format و دکمه × دایره‌ای
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "قالب‌بندی",
-                fontFamily = Vazirmatn,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = ink,
-                modifier = Modifier.padding(start = 4.dp)
-            )
+private fun HighlightColorRow(selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        HighlightPalette.forEachIndexed { idx, col ->
             Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(capsuleBg)
-                    .iosPressScale(pressedScale = 0.90f, onClick = onClose),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = ink, modifier = Modifier.size(18.dp))
-            }
-        }
-
-        // ردیف ۱: Title | Heading | Subheading | Body (قابل اسکرول، فعال = کپسول زرد با متن سفید)
-        val styles = remember {
-            listOf(
-                RichBlockType.TITLE to "عنوان",
-                RichBlockType.HEADING to "تیتر",
-                RichBlockType.SUBHEADING to "زیرتیتر",
-                RichBlockType.BODY to "متن"
+                Modifier.size(28.dp).clip(CircleShape).background(col)
+                    .then(if (idx == selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                    .iosPressScale(pressedScale = 0.88f) { onSelect(idx) }
             )
         }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items(styles.size) { idx ->
-                val (type, label) = styles[idx]
-                val selected = activeType == type
-                val fontSp = when (type) {
-                    RichBlockType.TITLE -> 17.5f
-                    RichBlockType.HEADING -> 16f
-                    RichBlockType.SUBHEADING -> 14.5f
-                    else -> 14f
-                }
-                val fw = when (type) {
-                    RichBlockType.TITLE, RichBlockType.HEADING -> FontWeight.Bold
-                    RichBlockType.SUBHEADING -> FontWeight.SemiBold
-                    else -> FontWeight.Medium
-                }
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) accent else Color.Transparent)
-                        .iosPressScale(pressedScale = 0.94f) { onSelectBlockType(type) }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = Vazirmatn,
-                        fontSize = fontSp.sp,
-                        fontWeight = fw,
-                        color = if (selected) Color.White else ink
-                    )
-                }
-            }
-        }
-
-        // ردیف ۲: [ B | I | U | S ] + [ Highlighter | Color Dot ● ]
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // گروه اول: B | I | U | S
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(capsuleBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FormatGlyphCell("B", boldActive, accent, ink, FontWeight.Bold, Modifier.weight(1f)) {
-                    onToggleInline(InlineStyleKind.BOLD)
-                }
-                FormatGlyphCell("I", italicActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), italic = true) {
-                    onToggleInline(InlineStyleKind.ITALIC)
-                }
-                FormatGlyphCell("U", underlineActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), underline = true) {
-                    onToggleInline(InlineStyleKind.UNDERLINE)
-                }
-                FormatGlyphCell("S", strikeActive, accent, ink, FontWeight.Medium, Modifier.weight(1f), strike = true) {
-                    onToggleInline(InlineStyleKind.STRIKE)
-                }
-            }
-
-            // گروه دوم: هایلایتر + دایره رنگ ●
-            Row(
-                modifier = Modifier
-                    .width(104.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(capsuleBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (highlightActive) accent else Color.Transparent)
-                        .iosPressScale(pressedScale = 0.92f) { onToggleInline(InlineStyleKind.HIGHLIGHT) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Highlight,
-                        contentDescription = "هایلایت",
-                        tint = if (highlightActive) Color.White else ink,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .iosPressScale(pressedScale = 0.90f) { showColorRow = !showColorRow },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(activeDotColor)
-                    )
-                }
-            }
-        }
-
-        // پالت ۶ رنگ هایلایتر (بازشونده با لمس دایره رنگ)
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showColorRow,
-            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) + fadeIn(tween(130)),
-            exit = shrinkVertically(tween(110)) + fadeOut(tween(90))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(capsuleBg)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                HighlightPalette.forEachIndexed { idx, col ->
-                    val chosen = idx == highlightColorIndex
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(col)
-                            .then(
-                                if (chosen) Modifier.border(2.dp, ink, CircleShape) else Modifier
-                            )
-                            .iosPressScale(pressedScale = 0.88f) {
-                                onSelectHighlightColor(idx)
-                                showColorRow = false
-                            }
-                    )
-                }
-            }
-        }
-
-        // ردیف ۳: [ Bulleted | Checklist | Numbered ] + [ Outdent | Indent ] + [ Quote ]
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1.45f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(capsuleBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FormatIconCell(Icons.AutoMirrored.Rounded.FormatListBulleted, activeType == RichBlockType.BULLET, accent, ink, "لیست نقطه‌ای", Modifier.weight(1f)) {
-                    onToggleList(RichBlockType.BULLET)
-                }
-                FormatIconCell(NotesGlyphs.CheckList, activeType == RichBlockType.CHECKLIST, accent, ink, "چک‌لیست", Modifier.weight(1f)) {
-                    onToggleList(RichBlockType.CHECKLIST)
-                }
-                FormatIconCell(Icons.Rounded.FormatListNumbered, activeType == RichBlockType.NUMBERED, accent, ink, "لیست شماره‌دار", Modifier.weight(1f)) {
-                    onToggleList(RichBlockType.NUMBERED)
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(0.95f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(capsuleBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FormatIconCell(Icons.AutoMirrored.Rounded.FormatIndentDecrease, false, accent, ink, "کاهش تورفتگی", Modifier.weight(1f)) {
-                    onIndentChange(-1)
-                }
-                FormatIconCell(Icons.AutoMirrored.Rounded.FormatIndentIncrease, false, accent, ink, "افزایش تورفتگی", Modifier.weight(1f)) {
-                    onIndentChange(1)
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(width = 50.dp, height = 44.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (activeType == RichBlockType.QUOTE) accent else capsuleBg)
-                    .iosPressScale(pressedScale = 0.92f) { onToggleList(RichBlockType.QUOTE) },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FormatQuote,
-                    contentDescription = "نقل‌قول",
-                    tint = if (activeType == RichBlockType.QUOTE) Color.White else ink,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FormatGlyphCell(
-    text: String,
-    active: Boolean,
-    accent: Color,
-    ink: Color,
-    weight: FontWeight,
-    modifier: Modifier = Modifier,
-    italic: Boolean = false,
-    underline: Boolean = false,
-    strike: Boolean = false,
-    onClick: () -> Unit
-) {
-    val dec = when {
-        underline -> TextDecoration.Underline
-        strike -> TextDecoration.LineThrough
-        else -> TextDecoration.None
-    }
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (active) accent else Color.Transparent)
-            .iosPressScale(pressedScale = 0.92f, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 18.sp,
-            fontWeight = weight,
-            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-            textDecoration = dec,
-            color = if (active) Color.White else ink
-        )
-    }
-}
-
-@Composable
-private fun FormatIconCell(
-    icon: ImageVector,
-    active: Boolean,
-    accent: Color,
-    ink: Color,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (active) accent else Color.Transparent)
-            .iosPressScale(pressedScale = 0.92f, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) Color.White else ink,
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 
@@ -1913,14 +1576,14 @@ private fun SlidingStyleSegmentedBar(
 ) {
     val styles = remember {
         listOf(
-            Triple(RichBlockType.TITLE, "عنوان", 14.5.sp to FontWeight.Bold),
-            Triple(RichBlockType.HEADING, "تیتر", 13.5.sp to FontWeight.Bold),
-            Triple(RichBlockType.SUBHEADING, "زیرتیتر", 12.5.sp to FontWeight.SemiBold),
-            Triple(RichBlockType.BODY, "متن", 12.5.sp to FontWeight.Normal)
+            Triple(RichBlockType.TITLE, "عنوان", 16.5.sp to FontWeight.Bold),
+            Triple(RichBlockType.HEADING, "تیتر", 15.sp to FontWeight.Bold),
+            Triple(RichBlockType.SUBHEADING, "زیرتیتر", 13.sp to FontWeight.SemiBold),
+            Triple(RichBlockType.BODY, "متن", 14.5.sp to FontWeight.Normal)
         )
     }
     val selectedIndex = styles.indexOfFirst { it.first == activeType }.takeIf { it >= 0 } ?: 3
-    val trackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
+    val trackColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEBEBED)
     val pillColor = if (isDark) Color(0xFF48484A) else Color.White
 
     BoxWithConstraints(
@@ -1942,7 +1605,7 @@ private fun SlidingStyleSegmentedBar(
             modifier = Modifier
                 .offset(x = indicatorOffset)
                 .width(segmentWidth)
-                .height(36.dp)
+                .height(32.dp)
                 .shadow(2.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.08f))
                 .clip(RoundedCornerShape(999.dp))
                 .background(pillColor)
@@ -1953,7 +1616,7 @@ private fun SlidingStyleSegmentedBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp)
+                        .height(32.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -2004,10 +1667,10 @@ private fun PopoverMenuRow(
             .iosPressClickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(label, fontFamily = Vazirmatn, fontSize = 15.sp, color = textColor)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(label, fontSize = 16.sp, color = textColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.rememberSwipeGroup
+import ir.sarvak.app.ui.components.SwipeAction
+import ir.sarvak.app.ui.components.SwipeRow
 import ir.sarvak.app.ui.components.SarvakMenuSurface
 import ir.sarvak.app.ui.components.SarvakDropdownMenu
 import ir.sarvak.app.ui.components.NotesBackButton
@@ -96,11 +99,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -461,6 +461,7 @@ fun TimelineScreen(
                     }
                 }
             } else {
+                val swipeGroup = rememberSwipeGroup(listState)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -485,28 +486,12 @@ fun TimelineScreen(
                             is TimelineRow.EntryItem -> {
                                 val e = row.entry
                                 val currentEntry by rememberUpdatedState(e)
-                                val dismissState = rememberSwipeToDismissBoxState(
-                                    confirmValueChange = { value ->
-                                        when (value) {
-                                            SwipeToDismissBoxValue.StartToEnd -> { if (!currentEntry.isLocked) onSendEntrySms(currentEntry); false }
-                                            SwipeToDismissBoxValue.EndToStart -> { onDeleteEntry(currentEntry); false }
-                                            SwipeToDismissBoxValue.Settled -> false
-                                        }
-                                    }
-                                )
-                                SwipeToDismissBox(
-                                    state = dismissState,
+                                SwipeRow(
+                                    key = e.uuid,
+                                    group = swipeGroup,
                                     modifier = Modifier.animateItem(),
-                                    backgroundContent = {
-                                        val dir = dismissState.dismissDirection
-                                        if (dir != SwipeToDismissBoxValue.Settled) {
-                                            val isSms = dir == SwipeToDismissBoxValue.StartToEnd
-                                            Box(
-                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background((if (isSms) extra.sms else extra.red).copy(alpha = 0.90f)).padding(horizontal = 22.dp),
-                                                contentAlignment = if (isSms) Alignment.CenterStart else Alignment.CenterEnd
-                                            ) { Icon(if (isSms) Icons.Rounded.Sms else Icons.Rounded.Delete, contentDescription = null, tint = Color.White) }
-                                        }
-                                    }
+                                    leading = if (e.isLocked) null else SwipeAction("پیامک", Icons.Rounded.Sms, extra.sms) { onSendEntrySms(currentEntry) },
+                                    trailing = SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteEntry(currentEntry) }
                                 ) {
                                     AppleTimelineCard(
                                         entry = e,

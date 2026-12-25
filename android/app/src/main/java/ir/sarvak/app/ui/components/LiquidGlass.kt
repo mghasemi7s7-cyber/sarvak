@@ -64,9 +64,9 @@ fun LiquidGlassSurface(
         // لبه ظریف و برجسته شبیه شیشه واقعی iOS 26 (کاملاً واضح روی پس‌زمینه سفید خالص)
         Brush.verticalGradient(
             colors = listOf(
-                Color(0x88FFFFFF),
-                Color(0x14000000),
-                Color(0x1C000000)
+                Color(0x1A000000),
+                Color(0x1F000000),
+                Color(0x24000000)
             )
         )
     }

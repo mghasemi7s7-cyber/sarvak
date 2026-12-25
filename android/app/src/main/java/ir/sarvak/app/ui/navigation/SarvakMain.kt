@@ -731,7 +731,7 @@ fun SarvakMain(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = (if (rtlNavigation) 1f else -1f) * 0.24f * size.width * overlayProgress()
+                        translationX = (if (rtlNavigation) 1f else -1f) * 0.30f * size.width * overlayProgress()
                     }
                     .statusBarsPadding()
             ) {
@@ -1333,8 +1333,8 @@ fun SarvakMain(
                         Icon(
                             imageVector = if (currentTab == MainTab.CONTACTS) Icons.Rounded.PersonAdd else NotesGlyphs.Compose,
                             contentDescription = if (currentTab == MainTab.CONTACTS) "مخاطب جدید" else "یادداشت جدید",
-                            tint = extra.note,
-                            modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 26.dp)
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(if (currentTab == MainTab.CONTACTS) 23.dp else 24.dp)
                         )
                     }
                 }
@@ -1347,7 +1347,7 @@ fun SarvakMain(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .drawBehind { drawRect(Color.Black.copy(alpha = 0.08f * overlayProgress())) }
+                        .drawBehind { drawRect(Color.Black.copy(alpha = 0.10f * overlayProgress())) }
                 )
             }
 
@@ -1483,8 +1483,6 @@ fun SarvakMain(
                 onProgressChange = { editorProgress = it }
             ) { requestClose ->
                 val ed = activeNote ?: lastDisplayedNote ?: return@CupertinoParallaxOverlay
-                // صفحه‌ی نوشتن کامل راست‌به‌چپ است؛ بقیه‌ی برنامه چپ‌به‌راست
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
                 NoteEditorScreen(
                     entry = ed,
                     folders = folders,
@@ -1556,7 +1554,6 @@ fun SarvakMain(
                     onStopVoiceAndSave = { stopVoiceSave() },
                     onCancelVoiceRecord = { isRecordingVoice = false; scope.launch(Dispatchers.IO) { voiceRecorder.stopAndDiscard() } }
                 )
-                }
             }
         }
     }

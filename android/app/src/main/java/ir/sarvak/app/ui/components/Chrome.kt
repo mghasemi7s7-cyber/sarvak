@@ -31,7 +31,7 @@ fun NotesBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     LiquidGlassSurface(
         shape = CircleShape,
         elevation = 5.dp,
-        modifier = modifier.size(48.dp).iosPressScale(pressedScale = 0.92f, onClick = onClick)
+        modifier = modifier.size(45.dp).iosPressScale(pressedScale = 0.92f, onClick = onClick)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(NotesGlyphs.Left, contentDescription = "بازگشت", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))

@@ -109,7 +109,7 @@ class Preferences(context: Context) {
         set(value) = prefs.edit().putString("theme_mode", value.key).apply()
 
     var notesViewMode: NotesViewMode
-        get() = NotesViewMode.fromKey(prefs.getString("notes_view_mode", NotesViewMode.LIST.key))
+        get() = NotesViewMode.fromKey(prefs.getString("notes_view_mode", NotesViewMode.GROUPED_DATE.key))
         set(value) = prefs.edit().putString("notes_view_mode", value.key).apply()
 
     var notesSortOrder: NotesSortOrder

@@ -71,6 +71,7 @@ object IosMotion {
 fun Modifier.iosPressClickable(
     enabled: Boolean = true,
     baseColor: Color = Color.Transparent,
+    pressColor: Color = Color.Unspecified,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -79,7 +80,7 @@ fun Modifier.iosPressClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bg by animateColorAsState(
-        targetValue = if (pressed) extra.pressHighlight else baseColor,
+        targetValue = if (!pressed) baseColor else if (pressColor != Color.Unspecified) pressColor else extra.pressHighlight,
         animationSpec = tween(durationMillis = if (pressed) 55 else 210),
         label = "iosPressBg"
     )
@@ -98,6 +99,11 @@ fun Modifier.iosPressClickable(
             onClick = onClick
         )
 }
+
+/** خاکستری ردیف فهرست هنگام لمس، مثل iOS. */
+@Composable
+fun rowPressColor(): Color =
+    if (LocalSarvakColors.current.groupedBg == Color(0xFF000000)) Color(0xFF3A3A3C) else Color(0xFFD1D1D6)
 
 /**
  * مقیاس فنری ظریف هنگام لمس (scale: 0.94) بدون هیچ موج Material Ripple
@@ -159,7 +165,7 @@ fun CupertinoParallaxOverlay(
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val slideProgress = remember { Animatable(if (visible) 0f else 1f) }
     // فنر بدون پرش مثل ناوبری iOS: شروع سریع و توقف نرم
-    val travel = spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.001f)
+    val travel = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.001f)
 
     LaunchedEffect(visible) {
         if (visible) {

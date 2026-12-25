@@ -232,8 +232,12 @@ class SarvakRepository(private val context: Context) {
         updated
     }
 
+    /** سنجاق‌کردن نباید یادداشت دیروز را «امروز» نشان دهد؛ Supabase تغییرات را با همین تاریخ پیدا می‌کند. */
+    private fun pinStamp(e: EntryEntity): Long =
+        if (prefs.cloudProvider == CloudProvider.SUPABASE) System.currentTimeMillis() else e.updatedAt + 1
+
     suspend fun toggleEntryPin(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
-        val updated = entry.copy(isPinned = !entry.isPinned, updatedAt = System.currentTimeMillis(), needsSync = true)
+        val updated = entry.copy(isPinned = !entry.isPinned, updatedAt = pinStamp(entry), needsSync = true)
         db.upsertEntry(updated, markNeedsSync = true)
         updated
     }
@@ -304,10 +308,9 @@ class SarvakRepository(private val context: Context) {
     }
 
     suspend fun setEntriesPinned(uuids: Collection<String>, pinned: Boolean) = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
         for (u in uuids) {
             val e = db.getEntryByUuid(u) ?: continue
-            db.upsertEntry(e.copy(isPinned = pinned, updatedAt = now, needsSync = true), markNeedsSync = true)
+            db.upsertEntry(e.copy(isPinned = pinned, updatedAt = pinStamp(e), needsSync = true), markNeedsSync = true)
         }
     }
 
