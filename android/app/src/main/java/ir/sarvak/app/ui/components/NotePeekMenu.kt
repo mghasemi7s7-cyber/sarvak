@@ -211,7 +211,7 @@ private fun NotePeekContent(e: EntryEntity) {
         }
         return
     }
-    val blocks = remember(e.uuid, e.updatedAt) { RichDocumentEngine.loadDocument(e.title, e.content, e.richJson).blocks.take(16) }
+    val blocks = remember(e.uuid, e.updatedAt) { RichDocumentEngine.loadDocument(e.title, e.content, e.richJson).blocks.filterNot { it.isOverlay }.take(16) }
     val thumb = remember(e.mediaLocalPath) {
         e.mediaLocalPath?.takeIf { e.mediaType == "image" && it.isNotBlank() && File(it).exists() }?.let { MediaUtils.loadBitmapThumbnail(it, 600) }
     }
@@ -224,7 +224,7 @@ private fun NotePeekContent(e: EntryEntity) {
                 val rtl = RichDocumentEngine.detectParagraphIsRtl(b.text, defaultRtl = true)
                 val size = when (b.type) { RichBlockType.TITLE -> 24; RichBlockType.HEADING -> 20; RichBlockType.SUBHEADING -> 18; else -> 17 }
                 when (b.type) {
-                    RichBlockType.DRAWING -> InkView(remember(b.ink) { Ink.decode(b.ink) })
+                    RichBlockType.DRAWING -> InkView(b)
                     RichBlockType.TABLE -> Column(Modifier.fillMaxWidth().border(0.75.dp, extra.hairline)) {
                         b.rows.take(4).forEach { cells ->
                             Row(Modifier.fillMaxWidth()) {

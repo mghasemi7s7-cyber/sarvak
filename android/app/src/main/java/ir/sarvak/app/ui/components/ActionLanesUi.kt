@@ -73,6 +73,8 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.util.ActionLane
 import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.FollowUps
+import ir.sarvak.app.util.Outcomes
+import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.PersianDate
 
 private const val MAX_SHOWN = 4
@@ -130,18 +132,22 @@ private fun ActionChip(item: OverviewEntryItem, now: Long, title: String, onOpen
     val extra = LocalSarvakColors.current
     val due = FollowUps.dueOf(item.entry)
     val late = due != null && due < now
+    val ticked = Landing.ticked == item.entry.uuid
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().landing(item.entry.uuid).clip(RoundedCornerShape(14.dp))
             .iosPressClickable(baseColor = if (late) extra.red.copy(alpha = 0.12f) else extra.groupedBg, onLongClick = { onOutcome(item) }, onClick = { onOpen(item) })
             .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {
         // متن فارسی در ستون باریک باید از راست شروع شود و حرف اولش بریده نشود
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            if (ticked) TickCircleOnce(20.dp, Modifier.padding(bottom = 3.dp))
             Text(title, fontSize = 13.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Clip, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
             if (due != null) Text(
                 PersianDate.formatShortDate(due), fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Clip, textAlign = TextAlign.Start,
                 fontWeight = if (late) FontWeight.SemiBold else FontWeight.Normal, color = if (late) extra.red else extra.mutedText, modifier = Modifier.fillMaxWidth()
             )
+            val sofar = Outcomes.label(item.entry)
+            if (sofar.isNotEmpty() && !item.entry.hidden) Text(sofar, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Clip, textAlign = TextAlign.Start, color = extra.noteText, modifier = Modifier.fillMaxWidth())
             if (item.contactName.isNotBlank()) Text(item.contactName, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Clip, textAlign = TextAlign.Start, color = extra.mutedText, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -204,7 +210,7 @@ fun ActionCard(
             ActionStep.MAIN -> {
                 CardHeader(iconOf(plan.lane), plan.lane.label, "ستون") { go(ActionStep.LANE) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (onDone != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { onDone(result()) }.semantics { contentDescription = "انجام شد" }, contentAlignment = Alignment.Center) {
+                    if (onDone != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { onDone(result()) }.semantics { contentDescription = "ثبت نتیجه" }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(25.dp).border(1.5.dp, Color(0xFFB4B4BA), CircleShape))
                     }
                     CardField(plan.text, "چه کاری؟", "متن اقدام", Modifier.weight(1f), big = true, maxLines = 5, autofocus = fresh, onDone = { onClose(result()) }) { plan = plan.copy(text = it) }

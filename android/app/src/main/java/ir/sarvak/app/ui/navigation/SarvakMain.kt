@@ -151,6 +151,11 @@ import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersonLock
+import ir.sarvak.app.util.Outcome
+import ir.sarvak.app.util.OutcomeKind
+import ir.sarvak.app.ui.components.GlassCards
+import ir.sarvak.app.ui.components.Landing
+import ir.sarvak.app.ui.components.OutcomeCard
 import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.isLocked
 import ir.sarvak.app.ui.components.LockedCover
@@ -201,6 +206,7 @@ fun SarvakMain(
     var peopleSelecting by remember { mutableStateOf(false) }
     var meetingForm by remember { mutableStateOf<MeetingForm?>(null) }
     var actionForm by remember { mutableStateOf<ActionForm?>(null) }
+    var outcomeFor by remember { mutableStateOf<EntryEntity?>(null) }
     var summaries by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var personTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var allNotes by remember { mutableStateOf<List<NoteWithMeta>>(emptyList()) }
@@ -766,22 +772,38 @@ fun SarvakMain(
                 )
             )
             syncReminder(saved)
+            Landing.send(saved.uuid)
             reloadAll()
             if (draft.sendSms && who != null) openSms(who, saved.uuid, Meeting.smsText(draft.at, draft.topic))
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
         }
     }
 
-    fun recordOutcome(entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) {
-        if (remindAt != null) ensureNotificationPermission()
+    fun recordOutcome(entry: EntryEntity, out: Outcome) {
+        if (out.at != null) ensureNotificationPermission()
         scope.launch {
-            val updated = repository.recordOutcome(entry, done, remindAt, result)
+            val (updated, next) = repository.recordOutcome(entry, out)
             syncReminder(updated)
+            next?.let { syncReminder(it) }
+            if (out.kind == OutcomeKind.DONE) {
+                // اول تیک دیده شود، بعد کار از فهرست برود
+                delay(130)
+                Landing.ticked = entry.uuid
+                delay(600)
+            } else if (out.kind != OutcomeKind.NO_RESULT) Landing.send(next?.uuid ?: updated.uuid)
             reloadAll()
-            undo = (if (done) "انجام شد" else "یادآوری تنظیم شد") to suspend {
-                val back = updated.copy(isDone = entry.isDone, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
+            Landing.ticked = null
+            val said = when (out.kind) {
+                OutcomeKind.DONE -> "انجام شد"
+                OutcomeKind.AGAIN -> "دوباره یادآوری می‌شود"
+                OutcomeKind.OTHER_WAY -> "کار تازه ثبت شد"
+                OutcomeKind.NO_RESULT -> "بی‌نتیجه بسته شد"
+            }
+            undo = said to suspend {
+                val back = updated.copy(isDone = entry.isDone, tagsCsv = entry.tagsCsv, dueAt = entry.dueAt, reminderAt = entry.reminderAt, updatedAt = System.currentTimeMillis(), needsSync = true)
                 repository.saveFullEntry(back)
                 syncReminder(back)
+                next?.let { ReminderScheduler.cancel(context, it.uuid); repository.deleteEntries(listOf(it.uuid)) }
                 reloadAll()
             }
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
@@ -811,6 +833,7 @@ fun SarvakMain(
                 if (who == null) planned else planned.copy(sentViaSms = true, smsStatus = SmsStatus.OPENED, smsSentAt = System.currentTimeMillis(), smsPhone = who.phone)
             )
             syncReminder(saved)
+            Landing.send(saved.uuid)
             reloadAll()
             if (who != null) openSms(who, saved.uuid, saved.content)
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
@@ -1153,7 +1176,7 @@ fun SarvakMain(
                                 if (item?.entry?.hidden != true) actionForm = form
                                 else requireUnlockOrRun("گفتگو با ${item.contactName}") { actionForm = form.copy(item = item.copy(entry = item.entry.copy(veiled = false))) }
                             },
-                            onOutcome = { entry, done, remindAt, result -> recordOutcome(entry, done, remindAt, result) },
+                            onOutcome = { entry, out -> recordOutcome(entry, out) },
                             onReopen = { entry ->
                                 scope.launch {
                                     syncReminder(repository.toggleEntryDone(entry))
@@ -1588,6 +1611,8 @@ fun SarvakMain(
                             if (reminderAt != null && reminderAt > now) {
                                 syncReminder(saved)
                             }
+                            // نوشته‌ی کوتاه از جعبه‌ی پایین می‌پرد؛ بقیه از کارت خودشان می‌آیند
+                            Landing.send(saved.uuid, card = GlassCards.leftWithSend())
                             reloadAll()
                             if (sendSms) {
                                 openSms(currentContact, saved.uuid, content)
@@ -1613,6 +1638,7 @@ fun SarvakMain(
                                 existingUuid = entry.uuid, existingCreatedAt = entry.createdAt
                             )
                             syncReminder(updated)
+                            Landing.send(updated.uuid)
                             reloadAll()
                         }
                     },
@@ -1624,7 +1650,8 @@ fun SarvakMain(
                         }
                     },
                     onToggleDone = { entry ->
-                        scope.launch {
+                        if (entry.type == EntryType.ACTION && !entry.isDone) outcomeFor = entry
+                        else scope.launch {
                             val updated = repository.toggleEntryDone(entry)
                             syncReminder(updated)
                             reloadAll()
@@ -1861,10 +1888,17 @@ fun SarvakMain(
                 people = summaries.map { it.contact },
                 onClose = { plan -> actionForm = null; if (plan != null) saveAction(e, plan) },
                 onOpenPerson = e?.takeIf { form.item.contactName.isNotBlank() }?.let { old -> { plan -> actionForm = null; if (plan != null) saveAction(old, plan); openFollowItem(old) } },
-                onDone = e?.takeIf { !it.isDone }?.let { old -> { plan -> actionForm = null; recordOutcome(plan?.let { applyPlan(old, it) } ?: old, true, null, "") } },
+                onDone = e?.takeIf { !it.isDone }?.let { old -> { plan -> actionForm = null; if (plan != null) saveAction(old, plan); outcomeFor = plan?.let { applyPlan(old, it) } ?: old } },
                 onDelete = e?.let { { actionForm = null; deleteEntriesWithUndo(listOf(it.uuid)) } }
             )
         }
+    }
+
+    outcomeFor?.let { e ->
+        OutcomeCard(
+            entry = e, title = if (Meeting.isMeeting(e)) Meeting.topic(e).ifBlank { Meeting.TITLE } else e.content.lineSequence().firstOrNull { it.isNotBlank() } ?: e.type.label,
+            onDismiss = { outcomeFor = null }, onOutcome = { out -> outcomeFor = null; recordOutcome(e, out) }
+        )
     }
 
     MoneyHost { message, back -> undo = message to back }

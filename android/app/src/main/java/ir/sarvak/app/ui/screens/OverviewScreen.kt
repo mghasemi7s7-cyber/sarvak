@@ -111,6 +111,12 @@ import ir.sarvak.app.util.FollowFilter
 import ir.sarvak.app.util.FollowSection
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
+import ir.sarvak.app.util.Outcome
+import ir.sarvak.app.util.OutcomeKind
+import ir.sarvak.app.util.Outcomes
+import ir.sarvak.app.ui.components.Landing
+import ir.sarvak.app.ui.components.TickCircle
+import ir.sarvak.app.ui.components.landing
 import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.PersianDate
 
@@ -123,7 +129,7 @@ private const val DONE_PAGE = "DONE"
 fun OverviewScreen(
     items: List<OverviewEntryItem>,
     onOpen: (EntryEntity) -> Unit,
-    onOutcome: (entry: EntryEntity, done: Boolean, remindAt: Long?, result: String) -> Unit,
+    onOutcome: (entry: EntryEntity, outcome: Outcome) -> Unit,
     onReopen: (EntryEntity) -> Unit,
     onAddMeeting: (dayStart: Long?) -> Unit = {},
     onEditAction: (ActionForm) -> Unit = {},
@@ -146,7 +152,7 @@ fun OverviewScreen(
             onBack = { page = null },
             onOpen = onOpen,
             onCircle = { if (it.entry.isDone) onReopen(it.entry) else target = it },
-            onDone = { onOutcome(it.entry, true, null, "") },
+            onDone = { onOutcome(it.entry, Outcome(OutcomeKind.DONE)) },
             onAddMeeting = onAddMeeting,
             onEditAction = onEditAction
         )
@@ -154,9 +160,9 @@ fun OverviewScreen(
 
     target?.let { item ->
         OutcomeCard(
-            title = followTitle(item.entry), isDeal = item.entry.type == EntryType.DEAL,
+            entry = item.entry, title = followTitle(item.entry),
             onDismiss = { target = null },
-            onOutcome = { done, at, result -> target = null; onOutcome(item.entry, done, at, result) }
+            onOutcome = { out -> target = null; onOutcome(item.entry, out) }
         )
     }
 }
@@ -362,7 +368,7 @@ private fun FollowRow(
     SwipeRow(
         key = e.uuid,
         group = swipeGroup,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().landing(e.uuid),
         shape = RoundedCornerShape(
             topStart = if (isFirst) 28.dp else 0.dp, topEnd = if (isFirst) 28.dp else 0.dp,
             bottomStart = if (isLast) 28.dp else 0.dp, bottomEnd = if (isLast) 28.dp else 0.dp
@@ -379,12 +385,7 @@ private fun FollowRow(
                     .semantics { contentDescription = if (e.isDone) "برگرداندن" else "ثبت نتیجه" },
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape)
-                        .background(if (e.isDone) extra.note else Color.Transparent)
-                        .border(1.5.dp, if (e.isDone) extra.note else Color(0xFFC2C2C6), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) { if (e.isDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                TickCircle(e.isDone || Landing.ticked == e.uuid, 24.dp, closed = Outcomes.isUnfinished(e))
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -396,6 +397,8 @@ private fun FollowRow(
                     color = if (e.isDone) extra.mutedText else MaterialTheme.colorScheme.onSurface
                 )
                 val due = FollowUps.dueOf(e)
+                val sofar = Outcomes.label(e)
+                if (sofar.isNotEmpty() && !e.hidden) Text(sofar, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, color = extra.noteText)
                 if (due != null) Text(
                     if (Meeting.isMeeting(e)) Meeting.whenLabel(due) else "${PersianDate.formatShortDate(due)} · ${PersianDate.formatTime(due)}",
                     fontSize = 15.5.sp, lineHeight = 21.sp, maxLines = 1,

@@ -114,7 +114,7 @@ fun MoneyHost(onUndo: (String, suspend () -> Unit) -> Unit) {
         MoneyCard(
             form, ledger,
             onDismiss = { MoneyUi.form = null },
-            onSave = { ledger.save(it); BankNotice.cancel(context, it.uuid); MoneyUi.form = null },
+            onSave = { ledger.save(it); Landing.send(it.uuid); BankNotice.cancel(context, it.uuid); MoneyUi.form = null },
             onDelete = {
                 val gone = form.tx
                 ledger.delete(gone.uuid); BankNotice.cancel(context, gone.uuid); MoneyUi.form = null
@@ -217,7 +217,7 @@ private fun MoneyRow(tx: MoneyTx, account: String?, onClick: () -> Unit) {
     val extra = LocalSarvakColors.current
     val income = tx.isIn && !tx.transfer
     Row(
-        Modifier.fillMaxWidth().iosPressClickable(pressColor = rowPressColor(), onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().landing(tx.uuid).iosPressClickable(pressColor = rowPressColor(), onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -343,10 +343,14 @@ internal fun AmountField(value: TextFieldValue, focus: FocusRequester = remember
 }
 
 /** تنظیمات حسابداری: پیامک بانک، حساب‌ها، انواع هزینه و انواع درآمد. */
+private fun waitLabel(seconds: Int) = if (seconds == 60) "۱ دقیقه" else "${PersianDate.toPersianDigits(seconds.toString())} ثانیه"
+
 @Composable
 private fun AccountingCard(ledger: Ledger, onDismiss: () -> Unit) {
     val setup = ledger.setup
     var page by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val prefs = remember { (context.applicationContext as SarvakApp).repository.prefs }
     fun count(n: Int) = if (n == 0) null else PersianDate.toPersianDigits(n.toString())
     GlassCard(onLeave = { if (page == 0) onDismiss() else page = 0 }) {
         // هر فهرست جداست تا نوشته‌ی نیمه‌کاره‌ی یکی به دیگری نرود
@@ -355,6 +359,7 @@ private fun AccountingCard(ledger: Ledger, onDismiss: () -> Unit) {
                 0 -> {
                     BankSmsSwitch()
                     Column {
+                        CardLink("زمان اعلان", waitLabel(prefs.bankWait)) { page = 5 }
                         CardLink("سرشماره‌های بانک", count(setup.senders.size)) { page = 1 }
                         CardLink("حساب‌ها", count(setup.accounts.size)) { page = 2 }
                         CardLink("انواع هزینه", count(setup.expenses.size)) { page = 3 }
@@ -379,6 +384,10 @@ private fun AccountingCard(ledger: Ledger, onDismiss: () -> Unit) {
                     onAdd = { ledger.update(ledger.setup.copy(expenses = (ledger.setup.expenses + it).distinct())) },
                     onRename = { old, new -> ledger.renameKind(false, old, new) },
                     onDelete = { ledger.update(ledger.setup.copy(expenses = ledger.setup.expenses - it)) })
+                5 -> {
+                    CardQuestion("چند ثانیه بعد از پیامک بانک بپرسد؟")
+                    CardPills(BankNotice.WAITS.map(::waitLabel), BankNotice.WAITS.indexOf(prefs.bankWait)) { prefs.bankWait = BankNotice.WAITS[it]; page = 0 }
+                }
                 else -> EditableList("انواع درآمد", "درآمد تازه", setup.incomes, { it },
                     onAdd = { ledger.update(ledger.setup.copy(incomes = (ledger.setup.incomes + it).distinct())) },
                     onRename = { old, new -> ledger.renameKind(true, old, new) },

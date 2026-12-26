@@ -27,27 +27,36 @@ class InkStroke(val color: Int, val marker: Boolean, val width: Int, val points:
 object Ink {
     const val WIDTH = 1000
     const val EVEN = 5
-    private const val MARGIN = 30
+    const val MARGIN = 30
 
     /** یک ردیف دیتابیس اندروید بیش از ۲ مگابایت خوانده نمی‌شود؛ خیلی پایین‌تر از آن می‌ایستیم. */
     const val MAX_CHARS = 450_000
 
+    /** کشیدن هر خط تازه نباید خط‌های قبلی را دوباره بخواند. */
+    private val cache = object : LinkedHashMap<String, List<InkStroke>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<InkStroke>>) = size > 24
+    }
+
+    /** جای خط‌ها همان‌طور که هست می‌ماند، حتی بالاتر از صفر. */
     fun encode(strokes: List<InkStroke>): String {
-        val top = strokes.minOfOrNull { s -> (0 until s.count).minOf { s.y(it) } - s.width / 2 } ?: return ""
-        return strokes.joinToString(";") { s ->
+        val text = strokes.joinToString(";") { s ->
             buildString {
                 append(s.color).append(' ').append(if (s.marker) 1 else 0).append(' ').append(s.width)
                 var x = 0
-                var y = top - MARGIN
+                var y = 0
                 for (i in 0 until s.count) {
                     append(' ').append(s.x(i) - x).append(' ').append(s.y(i) - y).append(' ').append(s.p(i))
                     x = s.x(i); y = s.y(i)
                 }
             }
         }
+        synchronized(cache) { cache[text] = strokes }
+        return text
     }
 
-    fun decode(text: String): List<InkStroke> = text.split(';').mapNotNull { part ->
+    fun decode(text: String): List<InkStroke> = synchronized(cache) { cache[text] } ?: read(text).also { synchronized(cache) { cache[text] = it } }
+
+    private fun read(text: String): List<InkStroke> = text.split(';').mapNotNull { part ->
         val n = part.trim().split(' ').mapNotNull { it.toIntOrNull() }
         val size = (n.size - 3) / 3
         if (size < 1) return@mapNotNull null
@@ -61,12 +70,19 @@ object Ink {
         InkStroke(n[0], n[1] == 1, n[2].coerceIn(1, 80), pts)
     }
 
-    fun height(strokes: List<InkStroke>): Int =
-        (strokes.maxOfOrNull { s -> (0 until s.count).maxOf { s.y(it) } + s.width / 2 } ?: 0) + MARGIN
+    fun top(strokes: List<InkStroke>): Int = strokes.minOfOrNull { s -> (0 until s.count).minOf { s.y(it) } - s.width / 2 } ?: 0
+    fun bottom(strokes: List<InkStroke>): Int = strokes.maxOfOrNull { s -> (0 until s.count).maxOf { s.y(it) } + s.width / 2 } ?: 0
+    fun height(strokes: List<InkStroke>): Int = bottom(strokes) + MARGIN
+
+    fun moved(s: InkStroke, dy: Int): InkStroke = if (dy == 0) s else InkStroke(s.color, s.marker, s.width, IntArray(s.points.size) { if (it % 3 == 1) s.points[it] + dy else s.points[it] })
+
+    /** جایی که این بلوک در صفحه می‌گیرد. */
+    fun space(b: RichBlock): Int = if (b.inkHeight >= 0) b.inkHeight else height(decode(b.ink)).coerceIn(80, 12_000)
 
     /** اولین دست‌نوشته‌ی یک یادداشت، برای تصویر کوچک فهرست‌ها. */
     fun firstOf(richJson: String?): List<InkStroke> {
         if (richJson == null || !richJson.contains("\"ink\"")) return emptyList()
-        return RichDocumentEngine.loadDocument("", "", richJson).blocks.firstOrNull { it.type == RichBlockType.DRAWING }?.let { decode(it.ink) }.orEmpty()
+        return RichDocumentEngine.loadDocument("", "", richJson).blocks.filter { it.type == RichBlockType.DRAWING }
+            .let { all -> all.firstOrNull { !it.isOverlay } ?: all.firstOrNull() }?.let { decode(it.ink) }.orEmpty()
     }
 }

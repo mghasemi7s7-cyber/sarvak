@@ -31,7 +31,7 @@ object BankNotice {
     private const val OLD_CHANNEL = "sarvak_money"
     private val VIBRATION = longArrayOf(0, 180, 120, 180)
     /** اعلان خود پیامک اول دیده شود، بعد سروک بپرسد. */
-    const val WAIT_MS = 25_000L
+    val WAITS = listOf(5, 10, 20, 30, 60)
     const val ACTION_ASK = "ir.sarvak.app.MONEY_ASK"
     const val ACTION_REMIND = "ir.sarvak.app.MONEY_REMIND"
     const val EXTRA_IN = "money_in"
@@ -62,7 +62,7 @@ object BankNotice {
     private fun later(app: SarvakApp, intent: Intent, id: Int) {
         val alarms = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pi = PendingIntent.getBroadcast(app, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val at = SystemClock.elapsedRealtime() + WAIT_MS
+        val at = SystemClock.elapsedRealtime() + app.repository.prefs.bankWait * 1_000L
         runCatching {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
             else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)

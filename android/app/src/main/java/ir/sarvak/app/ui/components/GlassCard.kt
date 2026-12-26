@@ -1,5 +1,17 @@
 package ir.sarvak.app.ui.components
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,9 +93,28 @@ import ir.sarvak.app.ui.theme.LocalSarvakColors
 private class GlassEntry(leave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var leave by mutableStateOf(leave)
     var content by mutableStateOf(content)
+    /** با تیک ثبت بسته شده، پس باید تا جای خودش پرواز کند. */
+    var sent = false
+    /** آخرین نشستنِ پیش از این کارت؛ تا به جای کارت قبلی پرواز نکند. */
+    var stampBefore = 0L
+    var leaving by mutableStateOf(false)
+}
+
+private val LocalGlassCard = compositionLocalOf<GlassEntry?> { null }
+
+/** برای گزینه‌هایی که خودشان کارت را ثبت می‌کنند. */
+@Composable
+fun rememberCardSend(): () -> Unit {
+    val card = LocalGlassCard.current
+    return { card?.let { it.stampBefore = Landing.stamp; it.sent = true } }
 }
 
 private val openCards = mutableStateListOf<GlassEntry>()
+
+object GlassCards {
+    /** همین حالا کارتی با تیک ثبت بسته شده و در راه جای خودش است. */
+    fun leftWithSend(): Boolean = openCards.any { it.sent }
+}
 
 /**
  * کارت شیشه‌ای کوچک وسط صفحه؛ جای همه‌ی فرم‌های تمام‌صفحه.
@@ -94,11 +125,12 @@ private val openCards = mutableStateListOf<GlassEntry>()
 fun GlassCard(onLeave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val card = remember { GlassEntry(onLeave, content) }
     SideEffect { card.leave = onLeave; card.content = content }
-    DisposableEffect(card) { openCards.add(card); onDispose { openCards.remove(card) } }
+    DisposableEffect(card) { openCards.add(card); onDispose { card.leaving = true } }
 }
 
 @Composable
 fun GlassHost() {
+    remember { openCards.removeAll { it.leaving } }
     openCards.forEach { card -> key(card) { GlassFrame(card) } }
 }
 
@@ -106,20 +138,52 @@ fun GlassHost() {
 private fun GlassFrame(card: GlassEntry) {
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f)) }
-    BackHandler { card.leave() }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }) {
+    val focus = LocalFocusManager.current
+    val gone = remember { Animatable(0f) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    LaunchedEffect(card.leaving) {
+        if (!card.leaving) return@LaunchedEffect
+        focus.clearFocus()
+        if (card.sent) {
+            // تا جای تازه‌اش در فهرست پیدا شود، کارت کمی جمع می‌شود
+            Landing.flight = 0f
+            withTimeoutOrNull(300) { snapshotFlow { Landing.rect.takeIf { Landing.stamp != card.stampBefore } }.first { it != null && it.height > 0f } }
+            gone.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 120f)) { Landing.flight = value }
+            Landing.flight = -1f
+        } else gone.animateTo(1f, tween(150))
+        openCards.remove(card)
+    }
+    BackHandler(enabled = !card.leaving) { card.leave() }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * if (card.sent && card.leaving) 1f else 1f - gone.value }.then(if (card.leaving) Modifier.clearAndSetSemantics { } else Modifier)) {
         // پرده کنار کارت است نه دور آن، تا صفحه‌خوان کارت را یک دکمه‌ی بزرگ نبیند
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "بستن") { card.leave() })
+        if (card.leaving) { if (card.sent) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - (gone.value * 1.6f).coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.28f))) }
+        else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "بستن") { card.leave() })
         Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             LiquidGlassSurface(
                 shape = RoundedCornerShape(30.dp), elevation = 18.dp, alphaLight = 1f, alphaDark = 1f,
-                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { val s = 0.9f + 0.1f * enter.value; scaleX = s; scaleY = s }
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth().onGloballyPositioned { bounds = it.boundsInRoot() }.graphicsLayer {
+                    val s = 0.9f + 0.1f * enter.value
+                    scaleX = s; scaleY = s
+                    if (card.leaving && card.sent) {
+                        val p = gone.value
+                        val to = Landing.rect?.takeIf { it.height > 0f && Landing.stamp != card.stampBefore }
+                        if (to != null && bounds.width > 0f) {
+                            translationX = (to.center.x - bounds.center.x) * p
+                            translationY = (to.center.y - bounds.center.y) * p
+                            scaleX = 1f + (to.width / bounds.width - 1f) * p
+                            scaleY = 1f + (to.height / bounds.height - 1f) * p
+                            alpha = ((1f - p) / 0.28f).coerceIn(0f, 1f)
+                        } else { scaleX = 1f - 0.3f * p; scaleY = scaleX; alpha = 1f - p }
+                    }
+                }
                     .pointerInput(Unit) { detectTapGestures { } }
             ) {
                 Column(
-                    Modifier.fillMaxWidth().animateContentSize(tween(180)).verticalScroll(rememberScrollState()).padding(16.dp),
+                    Modifier.fillMaxWidth().graphicsLayer { if (card.leaving && card.sent) alpha = (1f - gone.value * 2.4f).coerceIn(0f, 1f) }.animateContentSize(tween(180)).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { card.content(this) } }
+                ) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, LocalGlassCard provides card) { card.content(this) } }
+                // کارتِ در راه دیگر لمس نمی‌شود تا چیزی دو بار ثبت نشود
+                if (card.leaving) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } })
             }
         }
     }
@@ -230,11 +294,13 @@ fun TimeStep(at: Long, onChange: (Long) -> Unit) {
 @Composable
 fun CardTools(enabled: Boolean, onDone: () -> Unit, label: String? = null, tools: @Composable RowScope.() -> Unit) {
     val extra = LocalSarvakColors.current
+    val haptics = LocalHapticFeedback.current
+    val send = rememberCardSend()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = tools)
         Box(
             (if (label == null) Modifier.size(46.dp) else Modifier.height(46.dp)).clip(RoundedCornerShape(999.dp)).background(if (enabled) extra.note else extra.mutedText.copy(alpha = 0.18f))
-                .clickable(enabled = enabled, onClick = onDone).then(if (label == null) Modifier.semantics { contentDescription = "ثبت" } else Modifier.padding(horizontal = 20.dp)),
+                .clickable(enabled = enabled) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); send(); onDone() }.then(if (label == null) Modifier.semantics { contentDescription = "ثبت" } else Modifier.padding(horizontal = 20.dp)),
             contentAlignment = Alignment.Center
         ) { if (label != null) Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = onAccent()) else Icon(Icons.Rounded.Check, contentDescription = null, tint = if (enabled) onAccent() else extra.mutedText, modifier = Modifier.size(25.dp)) }
     }

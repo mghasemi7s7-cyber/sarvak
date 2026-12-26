@@ -67,8 +67,13 @@ data class RichBlock(
     val rows: List<List<String>> = emptyList(),
     val indent: Int = 0,
     val highlightColorIndex: Int = 0,
-    val ink: String = ""
-)
+    val ink: String = "",
+    /** جایی که دست‌نوشته در صفحه می‌گیرد (در کاغذ ۱۰۰۰تایی)؛ صفر یعنی روی نوشته‌ها کشیده شده و منفی یعنی به اندازه‌ی خودش. */
+    val inkHeight: Int = -1
+) {
+    /** خطی که روی متن کشیده شده و خودش جایی نمی‌گیرد. */
+    val isOverlay: Boolean get() = type == RichBlockType.DRAWING && inkHeight == 0
+}
 
 data class RichDocument(
     val blocks: List<RichBlock>
@@ -453,6 +458,7 @@ object RichDocumentEngine {
                 obj.put("rows", rArr)
             } else if (b.type == RichBlockType.DRAWING) {
                 obj.put("ink", b.ink)
+                if (b.inkHeight >= 0) obj.put("h", b.inkHeight)
             } else {
                 obj.put("text", b.text)
                 if (b.type == RichBlockType.CHECKLIST && b.checked) {
@@ -510,7 +516,7 @@ object RichDocumentEngine {
                 val type = RichBlockType.fromKey(o.optString("type", "body"))
                 val id = o.optString("id", "").ifBlank { UUID.randomUUID().toString() }
                 if (type == RichBlockType.DRAWING) {
-                    blocks.add(RichBlock(id = id, type = type, ink = o.optString("ink", "")))
+                    blocks.add(RichBlock(id = id, type = type, ink = o.optString("ink", ""), inkHeight = o.optInt("h", -1)))
                 } else if (type == RichBlockType.TABLE) {
                     val rArr = o.optJSONArray("rows") ?: JSONArray()
                     val rows = mutableListOf<List<String>>()
@@ -679,7 +685,9 @@ object RichDocumentEngine {
      * استخراج عنوان تمیز و متن ساده قابل استفاده در جستجو، پیش‌نمایش لیست، پیامک و پنل PHP
      */
     fun extractTitleAndPlainContent(doc: RichDocument): Pair<String, String> {
-        val blocks = doc.blocks
+        // خط کشیدن روی متن، خود متن را در پیام و جست‌وجو عوض نمی‌کند
+        val written = doc.blocks.any { !it.isOverlay && (it.type.isObject || it.text.isNotBlank()) }
+        val blocks = if (written) doc.blocks.filterNot { it.isOverlay } else doc.blocks
         val firstNonEmptyIdx = blocks.indexOfFirst {
             (!it.type.isObject && it.text.isNotBlank()) || (it.type == RichBlockType.DRAWING && it.ink.isNotBlank()) ||
                 (it.type == RichBlockType.TABLE && it.rows.any { r -> r.any { c -> c.isNotBlank() } })

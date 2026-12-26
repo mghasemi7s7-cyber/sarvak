@@ -1,5 +1,7 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.key
 import ir.sarvak.app.data.model.OverviewEntryItem
 import ir.sarvak.app.util.ActionLanes
@@ -154,6 +156,9 @@ import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
 import ir.sarvak.app.ui.components.InkThumb
 import ir.sarvak.app.util.Ink
+import ir.sarvak.app.util.Outcomes
+import ir.sarvak.app.ui.components.TickCircle
+import ir.sarvak.app.ui.components.landing
 import ir.sarvak.app.util.isLocked
 import androidx.compose.runtime.derivedStateOf
 import ir.sarvak.app.util.MediaUtils
@@ -555,7 +560,7 @@ fun TimelineScreen(
                                 SwipeRow(
                                     key = e.uuid,
                                     group = swipeGroup,
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier.animateItem().landing(e.uuid),
                                     leading = if (e.isLocked) null else SwipeAction("پیامک", Icons.Rounded.Sms, extra.sms) { onSendEntrySms(currentEntry) },
                                     trailing = SwipeAction("حذف", Icons.Rounded.Delete, extra.red) { onDeleteEntry(currentEntry) }
                                 ) {
@@ -625,34 +630,32 @@ fun TimelineScreen(
                     onRecord = { attachOpen = false; onStartVoiceRecord() }
                 ) else if (isRecordingVoice) {
                     VoiceRecordingBar(seconds = recordingSeconds, onCancel = onCancelVoiceRecord, onStopAndSave = onStopVoiceAndSave)
-                } else Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                } else Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ink = MaterialTheme.colorScheme.onSurface
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(extra.note).iosPressScale { keyboard?.hide(); createMenuOpen = true }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = onAccent(), modifier = Modifier.size(26.dp))
-                    }
-                    // با شروع نوشتن، گیره و میکروفون جمع می‌شوند تا همه‌ی جا برای متن باشد
-                    AnimatedVisibility(
-                        visible = compText.isEmpty(),
-                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.Start) + scaleIn(spring(0.75f, 420f), initialScale = 0.5f) + fadeIn(tween(160)),
-                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 480f), shrinkTowards = Alignment.Start) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
-                    ) {
-                        Row(Modifier.padding(start = 4.dp)) {
-                            DockButton(NotesGlyphs.Clip, "پیوست", ink) { keyboard?.hide(); attachOpen = true }
-                            DockButton(Icons.Outlined.Mic, "ضبط صدا", ink) { onStartVoiceRecord() }
-                        }
-                    }
-                    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                        if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontSize = 16.sp, lineHeight = 26.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    DockButton(Icons.Rounded.Add, "افزودن", ink) { keyboard?.hide(); createMenuOpen = true }
+                    Box(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.CenterStart) {
+                        if (compText.isEmpty()) Text(if (directSmsMode) "متن پیامک..." else "اینجا بنویسید…", fontSize = 17.sp, lineHeight = 27.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BasicTextField(
                             value = compText, onValueChange = { compText = it }, maxLines = 5,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp, color = ink),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 27.sp, color = ink),
                             cursorBrush = SolidColor(extra.note),
                             modifier = Modifier.fillMaxWidth().focusRequester(noteFocus)
                         )
                     }
+                    // با شروع نوشتن، گیره و میکروفون جمع می‌شوند و دکمه‌ی فرستادن جایشان می‌آید
+                    AnimatedVisibility(
+                        visible = compText.isEmpty() && !directSmsMode,
+                        enter = expandHorizontally(spring(dampingRatio = 0.80f, stiffness = 420f), expandFrom = Alignment.End) + scaleIn(spring(0.75f, 420f), initialScale = 0.5f) + fadeIn(tween(160)),
+                        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 480f), shrinkTowards = Alignment.End) + scaleOut(tween(150), targetScale = 0.5f) + fadeOut(tween(110))
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DockButton(NotesGlyphs.Clip, "پیوست", ink) { keyboard?.hide(); attachOpen = true }
+                            DockButton(Icons.Outlined.Mic, "ضبط صدا", ink) { onStartVoiceRecord() }
+                        }
+                    }
                     if (directSmsMode) DockButton(Icons.Rounded.Sms, "لغو پیامک", extra.sms) { directSmsMode = false }
                     AnimatedVisibility(visible = compText.isNotBlank(), enter = scaleIn(spring(0.7f, 420f), initialScale = 0.4f) + fadeIn(tween(140)), exit = scaleOut(tween(120)) + fadeOut(tween(100))) {
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(if (directSmsMode) extra.sms else extra.note).iosPressScale { submitQuickNote() }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(start = if (directSmsMode) 8.dp else 0.dp).size(42.dp).clip(CircleShape).background(if (directSmsMode) extra.sms else extra.note).iosPressScale { submitQuickNote() }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.ArrowUpward, contentDescription = if (directSmsMode) "ثبت و پیامک" else "ثبت نکته", tint = if (directSmsMode) Color.White else onAccent(), modifier = Modifier.size(22.dp))
                         }
                     }
@@ -862,7 +865,7 @@ private fun CapsuleIcon(icon: ImageVector, label: String, tint: Color, onLongCli
 
 @Composable
 private fun DockButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp).iosPressScale(pressedScale = 1.16f, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(42.dp).clip(CircleShape).background(LocalSarvakColors.current.mutedText.copy(alpha = 0.10f)).iosPressScale(pressedScale = 1.1f, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
@@ -954,7 +957,6 @@ private fun AppleTimelineCard(
     val okrData = remember(entry.subtasksJson, entry.type) { if (isOkr) OkrCodec.decode(entry.subtasksJson) else null }
     val doneSubtasks = subtasks.count { it.done }
 
-    val checkScale by animateFloatAsState(if (entry.isDone) 1.08f else 1f, IosPopSpring, label = "chk")
     val isPaid = entry.content.startsWith("پرداخت") || entry.content.startsWith("فروش")
     val isReceived = entry.content.startsWith("دریافت") || entry.content.startsWith("خرید")
 
@@ -1045,6 +1047,8 @@ private fun AppleTimelineCard(
                         val pr = ActionPriority.fromLevel(entry.priority)
                         Text("· ${pr.label}", fontFamily = Vazirmatn, fontSize = 12.sp, color = if (entry.priority >= 2) extra.red else extra.mutedText)
                     }
+                    val sofar = Outcomes.label(entry)
+                    if (sofar.isNotEmpty()) Text("· $sofar", fontSize = 12.sp, color = extra.noteText)
                     if (isAction && entry.repeatRule.isNotEmpty()) {
                         Text("· ${ActionRepeat.fromKey(entry.repeatRule).label}", fontFamily = Vazirmatn, fontSize = 12.sp, color = extra.mutedText)
                     }
@@ -1071,13 +1075,12 @@ private fun AppleTimelineCard(
 
             Row(verticalAlignment = Alignment.Top) {
                 if (isAction) {
-                    Box(
-                        modifier = Modifier.padding(top = 2.dp, end = 12.dp).size(24.dp).scale(checkScale).clip(CircleShape)
-                            .background(if (entry.isDone) extra.note else Color.Transparent)
-                            .border(1.8.dp, if (entry.isDone) extra.note else Color(0xFFC7C7CC), CircleShape)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggleDone),
-                        contentAlignment = Alignment.Center
-                    ) { if (entry.isDone) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                    TickCircle(
+                        entry.isDone, 24.dp, closed = Outcomes.isUnfinished(entry),
+                        modifier = Modifier.padding(top = 2.dp, end = 12.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggleDone)
+                            .semantics { contentDescription = if (entry.isDone) "برگرداندن" else "ثبت نتیجه" }
+                    )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

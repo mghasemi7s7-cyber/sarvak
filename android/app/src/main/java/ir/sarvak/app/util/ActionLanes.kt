@@ -14,7 +14,10 @@ enum class ActionLane(val label: String, val hint: String, val tag: String) {
 object ActionLanes {
     private const val PREFIX = "lane:"
 
-    fun isLaneTag(tag: String): Boolean = tag.trim().startsWith(PREFIX)
+    private fun isLaneTag(tag: String): Boolean = tag.trim().startsWith(PREFIX)
+
+    /** نشانه‌های خود برنامه که نباید میان برچسب‌های کاربر دیده شوند. */
+    fun isOwnTag(tag: String): Boolean = isLaneTag(tag) || Outcomes.isTag(tag)
     private fun tags(csv: String) = csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
     /** اقدام‌های قدیمی ستون ندارند و در «کار خودم» می‌نشینند. */
@@ -23,7 +26,7 @@ object ActionLanes {
     fun put(csv: String, lane: ActionLane): String = (tags(csv).filterNot(::isLaneTag) + lane.tag).filter { it.isNotEmpty() }.joinToString(",")
 
     /** برچسب‌های تازه‌ی متن، با ستونی که پیش‌تر انتخاب شده بود. */
-    fun keep(old: String?, new: String): String = (tags(new) + tags(old.orEmpty()).filter(::isLaneTag)).distinct().joinToString(",")
+    fun keep(old: String?, new: String): String = (tags(new) + tags(old.orEmpty()).filter(::isOwnTag)).distinct().joinToString(",")
 
     /** عقب‌افتاده‌ها بالا، بعد به ترتیب موعد. */
     fun columns(items: List<OverviewEntryItem>, now: Long): Map<ActionLane, List<OverviewEntryItem>> {

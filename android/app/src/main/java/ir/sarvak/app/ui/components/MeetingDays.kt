@@ -106,13 +106,14 @@ private fun MeetingChip(item: OverviewEntryItem, now: Long, onOpen: (EntryEntity
     val past = e.isDone || at < now
     val ink = MaterialTheme.colorScheme.onSurface
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().landing(e.uuid).clip(RoundedCornerShape(14.dp))
             .iosPressClickable(baseColor = if (past) extra.groupedBg else extra.noteSoft, onLongClick = { onOutcome(item) }, onClick = { onOpen(e) })
             .padding(horizontal = 9.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(PersianDate.formatTime(at), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = if (past) extra.mutedText else ink)
-            if (e.isDone) Icon(Icons.Rounded.Check, contentDescription = "انجام‌شده", tint = extra.mutedText, modifier = Modifier.size(15.dp))
+            if (Landing.ticked == e.uuid) TickCircleOnce(16.dp)
+            else if (e.isDone) Icon(Icons.Rounded.Check, contentDescription = "انجام‌شده", tint = extra.mutedText, modifier = Modifier.size(15.dp))
         }
         val topic = if (e.hidden) "" else Meeting.topic(e)
         // جلسه‌ی بدون مخاطب با موضوعش شناخته می‌شود

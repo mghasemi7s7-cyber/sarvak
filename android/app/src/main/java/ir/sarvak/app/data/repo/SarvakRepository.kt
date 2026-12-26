@@ -29,6 +29,9 @@ import ir.sarvak.app.util.ParsedAppleNote
 import ir.sarvak.app.util.ParsedImportedNote
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.ActionLanes
+import ir.sarvak.app.util.Outcome
+import ir.sarvak.app.util.OutcomeKind
+import ir.sarvak.app.util.Outcomes
 import ir.sarvak.app.util.RichNoteUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -205,33 +208,37 @@ class SarvakRepository(private val context: Context) {
     }
 
     suspend fun toggleEntryDone(entry: EntryEntity): EntryEntity = withContext(Dispatchers.IO) {
-        val updated = entry.copy(isDone = !entry.isDone, updatedAt = System.currentTimeMillis(), needsSync = true)
+        val updated = entry.copy(isDone = !entry.isDone, tagsCsv = Outcomes.reopen(entry.tagsCsv), updatedAt = System.currentTimeMillis(), needsSync = true)
         db.upsertEntry(updated, markNeedsSync = true)
         updated
     }
 
-    /** نتیجه‌ی پیگیری: انجام شد یا یادآوری دوباره؛ متن نتیجه به‌صورت یادداشت جدا ثبت می‌شود. */
-    suspend fun recordOutcome(entry: EntryEntity, done: Boolean, remindAt: Long?, result: String): EntryEntity = withContext(Dispatchers.IO) {
+    /** نتیجه‌ی یک پیگیری. خروجی دوم کار تازه‌ای است که از راه دیگر ادامه می‌دهد؛ متن نتیجه یادداشت جدا می‌شود. */
+    suspend fun recordOutcome(entry: EntryEntity, out: Outcome): Pair<EntryEntity, EntryEntity?> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        val again = out.kind == OutcomeKind.AGAIN
         val updated = entry.copy(
-            isDone = done,
-            dueAt = remindAt ?: entry.dueAt,
-            reminderAt = remindAt ?: entry.reminderAt,
-            updatedAt = now,
-            needsSync = true
+            isDone = !again,
+            tagsCsv = if (again) Outcomes.nextRound(entry) else Outcomes.close(entry, out.kind),
+            dueAt = if (again) out.at ?: entry.dueAt else entry.dueAt,
+            reminderAt = if (again) out.at ?: entry.reminderAt else entry.reminderAt,
+            updatedAt = now, needsSync = true
         )
         db.upsertEntry(updated, markNeedsSync = true)
-        if (result.isNotBlank()) {
-            db.upsertEntry(
-                EntryEntity(
-                    contactUuid = entry.contactUuid, type = EntryType.NOTE, folderUuid = entry.folderUuid,
-                    isLocked = entry.isLocked, content = "نتیجه‌ی پیگیری: ${result.trim()}",
-                    createdAt = now, updatedAt = now
-                ),
-                markNeedsSync = true
-            )
-        }
-        updated
+        if (out.result.isNotBlank()) db.upsertEntry(
+            EntryEntity(
+                contactUuid = entry.contactUuid, type = EntryType.NOTE, folderUuid = entry.folderUuid,
+                isLocked = entry.isLocked, content = "نتیجه‌ی پیگیری: ${out.result.trim()}",
+                createdAt = now, updatedAt = now
+            ),
+            markNeedsSync = true
+        )
+        val next = if (out.kind != OutcomeKind.OTHER_WAY) null else EntryEntity(
+            contactUuid = entry.contactUuid, type = EntryType.ACTION, content = out.next.trim(), folderUuid = entry.folderUuid, isLocked = entry.isLocked,
+            tagsCsv = Outcomes.nextRound(entry), dueAt = out.at, reminderAt = out.at, priority = entry.priority,
+            createdAt = now + 1, updatedAt = now
+        ).also { db.upsertEntry(it, markNeedsSync = true) }
+        updated to next
     }
 
     /** سنجاق‌کردن نباید یادداشت دیروز را «امروز» نشان دهد؛ Supabase تغییرات را با همین تاریخ پیدا می‌کند. */

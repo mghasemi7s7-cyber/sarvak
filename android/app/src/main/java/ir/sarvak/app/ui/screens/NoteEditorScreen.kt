@@ -183,6 +183,14 @@ import ir.sarvak.app.util.InlineStyleKind
 import ir.sarvak.app.util.MathEvaluator
 import ir.sarvak.app.ui.components.InkPad
 import ir.sarvak.app.ui.components.InkView
+import ir.sarvak.app.ui.components.InkPage
+import ir.sarvak.app.util.InkLayer
+import ir.sarvak.app.util.InkStroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import ir.sarvak.app.util.Ink
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -285,7 +293,10 @@ fun NoteEditorScreen(
     var showFolderSheet by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var showColorSheet by remember { mutableStateOf(false) }
-    var inkId by remember(entry.uuid) { mutableStateOf<String?>(null) }
+    var inking by remember(entry.uuid) { mutableStateOf(false) }
+    val spots = remember(entry.uuid) { HashMap<String, Pair<Float, Float>>() }
+    val sheet = remember(entry.uuid) { arrayOfNulls<LayoutCoordinates>(1) }
+    fun Modifier.spot(id: String) = onGloballyPositioned { val y = it.positionInParent().y; spots[id] = y to y + it.size.height }
     var showTypeSheet by remember { mutableStateOf(false) }
     var lightboxPath by remember { mutableStateOf<String?>(null) }
     var saveTick by remember { mutableIntStateOf(0) }
@@ -476,27 +487,36 @@ fun NoteEditorScreen(
         saveTick++
     }
 
-    /** کاغذ خالی چیزی به یادداشت اضافه نمی‌کند؛ با اولین خط ساخته و با پاک شدن آخرین خط برداشته می‌شود. */
-    fun putInk(id: String, ink: String) {
-        val at = blocks.indexOfFirst { it.id == id }
-        blocks = when {
-            at >= 0 && ink.isEmpty() -> blocks.filterIndexed { i, _ -> i != at }.ifEmpty { listOf(RichBlock()) }
-            at >= 0 -> blocks.toMutableList().also { it[at] = it[at].copy(ink = ink) }
-            ink.isEmpty() -> blocks
-            else -> blocks.toMutableList().also {
-                val spot = (focusedBlockIndex() + 1).coerceIn(0, it.size)
-                it.add(spot, RichBlock(id = id, type = RichBlockType.DRAWING, ink = ink))
-                if (spot == it.lastIndex) it.add(RichBlock())
-            }
-        }
-        saveTick++
-    }
-
-    fun openInk(id: String = java.util.UUID.randomUUID().toString()) {
-        pushUndoSnapshot(blocks)
+    fun openInk() {
         focusManager.clearFocus()
         keyboardController?.hide()
-        inkId = id
+        showStyleBar = false
+        showAttachSheet = false
+        inking = true
+    }
+
+    val inkPage = remember(entry.uuid) {
+        object : InkPage {
+            private var before: List<RichBlock>? = null
+            private fun unit() = Ink.WIDTH / (sheet[0]?.size?.width ?: 1).coerceAtLeast(1).toFloat()
+            private fun span(b: RichBlock): IntRange? = spots[b.id]?.let { (top, bottom) -> (top * unit()).roundToInt()..(bottom * unit()).roundToInt() }
+            override fun frame(pad: LayoutCoordinates): Pair<Offset, Float>? = sheet[0]?.takeIf { it.isAttached && pad.isAttached }?.let { pad.localPositionOf(it, Offset.Zero) to it.size.width.toFloat() }
+            override fun isFull() = blocks.sumOf { it.ink.length } > Ink.MAX_CHARS
+            override fun scroll(by: Float) { scrollState.dispatchRawDelta(by) }
+            override fun draw(stroke: InkStroke) {
+                pushUndoSnapshot(blocks)
+                blocks = InkLayer.draw(blocks, stroke, ::span)
+                saveTick++
+            }
+            override fun eraseStart() { before = blocks }
+            override fun erase(x: Int, y: Int) { blocks = InkLayer.erase(blocks, x, y, ::span) }
+            override fun eraseEnd(keep: Boolean) {
+                val old = before ?: return
+                before = null
+                if (old === blocks) return
+                if (keep) { pushUndoSnapshot(old); saveTick++ } else blocks = old
+            }
+        }
     }
 
     fun toggleInlineStyle(kind: InlineStyleKind) {
@@ -630,7 +650,8 @@ fun NoteEditorScreen(
                 .nestedScroll(nestedScrollConnection)
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
-                .padding(top = 62.dp, bottom = 152.dp, start = 24.dp, end = 24.dp)
+                .padding(top = 62.dp, bottom = if (inking) 640.dp else 152.dp, start = 24.dp, end = 24.dp)
+                .onGloballyPositioned { sheet[0] = it }
         ) {
         // خود جعبه‌های متن قاعده‌ی معمولی را دارند، وگرنه با اسکرول صفحه دعوا می‌کنند
         CompositionLocalProvider(LocalBringIntoViewSpec provides fieldSpec) {
@@ -720,15 +741,15 @@ fun NoteEditorScreen(
             // رندر بلاک‌های واقعی WYSIWYG با تشخیص مستقل جهت (BiDi RTL/LTR) برای هر پاراگراف
             var numberedCounter = 0
             blocks.forEachIndexed { idx, block ->
-                if (block.type == RichBlockType.NUMBERED) numberedCounter++ else numberedCounter = 0
+                if (block.type == RichBlockType.NUMBERED) numberedCounter++ else if (!block.isOverlay) numberedCounter = 0
                 val displayNumber = numberedCounter
 
                 if (block.type == RichBlockType.DRAWING) {
                     InkView(
-                        remember(block.ink) { Ink.decode(block.ink) },
-                        Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "دست‌نوشته" }.iosPressClickable { openInk(block.id) }
+                        block,
+                        Modifier.zIndex(1f).spot(block.id).semantics { contentDescription = "دست‌نوشته" }.clickable(remember { MutableInteractionSource() }, indication = null, enabled = !block.isOverlay) { openInk() }
                     )
-                } else if (block.type == RichBlockType.TABLE) {
+                } else if (block.type == RichBlockType.TABLE) Column(Modifier.spot(block.id)) {
                     RichTableEditorBlock(
                         block = block,
                         isDark = isDark,
@@ -877,6 +898,7 @@ fun NoteEditorScreen(
                     CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     Column(
                         modifier = Modifier
+                            .spot(block.id)
                             .fillMaxWidth()
                             .padding(start = (block.indent.coerceIn(0, 4) * 20).dp, top = topPad, bottom = bottomPad)
                     ) {
@@ -957,7 +979,7 @@ fun NoteEditorScreen(
                                                 val updatedCur = RichDocumentEngine.applyTextEdit(block, beforeNew, activeTypingStyles)
                                                 val tmp = blocks.toMutableList().apply { set(idx, updatedCur) }
                                                 val (splitList, target) = RichDocumentEngine.splitBlockOnEnter(tmp, idx, nlIdx)
-                                                blocks = splitList
+                                                blocks = InkLayer.afterSplit(splitList, target.first)
                                                 val targetBlock = splitList.getOrNull(target.first)
                                                 if (targetBlock != null) {
                                                     pendingFocusId = targetBlock.id
@@ -1025,7 +1047,7 @@ fun NoteEditorScreen(
                                                 ))
                                             ) {
                                                 pushUndoSnapshot(blocks)
-                                                val (mergedList, target) = RichDocumentEngine.mergeWithPreviousOnBackspace(blocks, idx)
+                                                val (mergedList, target) = InkLayer.beforeMerge(blocks, idx).let { (list, at) -> RichDocumentEngine.mergeWithPreviousOnBackspace(list, at) }
                                                 blocks = mergedList
                                                 val targetBlock = mergedList.getOrNull(target.first)
                                                 if (targetBlock != null) {
@@ -1102,8 +1124,10 @@ fun NoteEditorScreen(
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to canvasBg.copy(alpha = 0.96f), 0.45f to canvasBg.copy(alpha = 0.80f), 1f to canvasBg.copy(alpha = 0f))).statusBarsPadding().height(64.dp))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(canvasBg.copy(alpha = 0f), canvasBg.copy(alpha = 0.92f)))).navigationBarsPadding().imePadding().height(84.dp))
 
-        // نوار بالای شناور — قفل‌شده روی چیدمان دقیق LTR مطابق مرجع 8t5jxl (بدون جابه‌جایی راست‌به‌چپ)
         val monoInk = MaterialTheme.colorScheme.onSurface
+        // هنگام کشیدن، نوار قلم جای دکمه‌های بالا و پایین را می‌گیرد
+        if (!inking) {
+        // نوار بالای شناور — قفل‌شده روی چیدمان دقیق LTR مطابق مرجع 8t5jxl (بدون جابه‌جایی راست‌به‌چپ)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
@@ -1230,6 +1254,8 @@ fun NoteEditorScreen(
             }
         }
 
+        }
+
         // منوی Popover شیشه‌ای مورف‌شده از گوشه دکمه ... (تک‌رنگ آرام مطابق روح اپل)
         IosGlassPopoverMenu(
             expanded = showMenu,
@@ -1290,7 +1316,7 @@ fun NoteEditorScreen(
         if (showAttachSheet) {
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { showAttachSheet = false })
         }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (!inking) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1453,17 +1479,11 @@ fun NoteEditorScreen(
         CardPills(EntryType.entries.map { it.label }, EntryType.entries.indexOf(type)) { type = EntryType.entries[it]; showTypeSheet = false; onSave(buildCurrentEntry()) }
     }
 
-    inkId?.let { id ->
-        androidx.compose.runtime.key(id) {
-            InkPad(
-                initial = remember { blocks.firstOrNull { it.id == id }?.ink.orEmpty() },
-                paper = canvasBg,
-                onChange = { putInk(id, it) },
-                onFull = { android.widget.Toast.makeText(context, "این کاغذ پر شد؛ ادامه را در یک دست‌نوشته‌ی تازه بنویسید.", android.widget.Toast.LENGTH_LONG).show() },
-                onClose = { inkId = null }
-            )
-        }
-    }
+    if (inking) InkPad(
+        page = inkPage, canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), onUndo = ::performUndo, onRedo = ::performRedo,
+        onFull = { android.widget.Toast.makeText(context, "این یادداشت از دست‌نوشته پر شد؛ ادامه را در یادداشت تازه بنویسید.", android.widget.Toast.LENGTH_LONG).show() },
+        onClose = { onSave(buildCurrentEntry()); inking = false; explicitEditing = false }
+    )
 
     lightboxPath?.let { p -> ImageLightboxDialog(imagePath = p, onDismiss = { lightboxPath = null }) }
 }

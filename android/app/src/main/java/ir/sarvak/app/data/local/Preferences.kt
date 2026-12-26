@@ -125,6 +125,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("bank_sms", false)
         set(value) = prefs.edit().putBoolean("bank_sms", value).apply()
 
+    /** چند ثانیه بعد از پیامک بانک پرسیده شود. */
+    var bankWait: Int
+        get() = prefs.getInt("bank_wait", 10)
+        set(value) = prefs.edit().putInt("bank_wait", value).apply()
+
     /** حساب‌ها و انواع هزینه و درآمد. */
     var moneySetup: String
         get() = prefs.getString("money_setup", null).orEmpty()
