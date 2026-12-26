@@ -24,6 +24,6 @@ object SendSound {
     fun play(context: Context) {
         if (!(context.applicationContext as SarvakApp).repository.prefs.sendSound) return
         prepare(context)
-        runCatching { pool?.play(id, 0.7f, 0.7f, 1, 0, 1f) }
+        runCatching { pool?.play(id, 1f, 1f, 1, 0, 1f) }
     }
 }
