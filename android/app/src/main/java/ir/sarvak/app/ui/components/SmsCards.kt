@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.components
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -8,6 +9,7 @@ import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -42,6 +44,8 @@ object SmsUi {
 fun SmsHost(onSend: (SmsUi.Draft, String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { (context.applicationContext as SarvakApp).repository.prefs }
+    // با بستن برنامه، کارت باز نمی‌ماند تا بار بعد جلوی صفحه بیاید؛ چرخاندن گوشی آن را نمی‌بندد
+    DisposableEffect(Unit) { onDispose { if ((context as? Activity)?.isFinishing == true) { SmsUi.draft = null; SmsUi.texts = false } } }
     SmsUi.draft?.let { d -> key(d) { SmsDraftCard(d, prefs, onDismiss = { SmsUi.draft = null }) { text -> SmsUi.draft = null; onSend(d, text) } } }
     if (SmsUi.texts) SmsTextsCard(prefs) { SmsUi.texts = false }
 }
