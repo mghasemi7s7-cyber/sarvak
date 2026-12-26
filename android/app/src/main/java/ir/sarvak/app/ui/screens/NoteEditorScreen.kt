@@ -184,7 +184,9 @@ import ir.sarvak.app.util.MathEvaluator
 import ir.sarvak.app.ui.components.InkPad
 import ir.sarvak.app.ui.components.InkView
 import ir.sarvak.app.ui.components.InkPage
+import ir.sarvak.app.util.InkKey
 import ir.sarvak.app.util.InkLayer
+import ir.sarvak.app.util.InkSelect
 import ir.sarvak.app.util.InkStroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -495,6 +497,7 @@ fun NoteEditorScreen(
         inking = true
     }
 
+    var liftedInk by remember(entry.uuid) { mutableStateOf<Set<InkKey>>(emptySet()) }
     val inkPage = remember(entry.uuid) {
         object : InkPage {
             private var before: List<RichBlock>? = null
@@ -515,6 +518,13 @@ fun NoteEditorScreen(
                 before = null
                 if (old === blocks) return
                 if (keep) { pushUndoSnapshot(old); saveTick++ } else blocks = old
+            }
+            override fun strokes() = InkSelect.all(blocks, ::span)
+            override fun hide(keys: Set<InkKey>) { liftedInk = keys }
+            override fun place(changes: Map<InkKey, InkStroke?>) {
+                pushUndoSnapshot(blocks)
+                blocks = InkSelect.place(blocks, changes, ::span)
+                saveTick++
             }
         }
     }
@@ -747,7 +757,8 @@ fun NoteEditorScreen(
                 if (block.type == RichBlockType.DRAWING) {
                     InkView(
                         block,
-                        Modifier.zIndex(1f).spot(block.id).semantics { contentDescription = "دست‌نوشته" }.clickable(remember { MutableInteractionSource() }, indication = null, enabled = !block.isOverlay) { openInk() }
+                        Modifier.zIndex(1f).spot(block.id).semantics { contentDescription = "دست‌نوشته" }.clickable(remember { MutableInteractionSource() }, indication = null, enabled = !block.isOverlay) { openInk() },
+                        hidden = liftedInk
                     )
                 } else if (block.type == RichBlockType.TABLE) Column(Modifier.spot(block.id)) {
                     RichTableEditorBlock(
