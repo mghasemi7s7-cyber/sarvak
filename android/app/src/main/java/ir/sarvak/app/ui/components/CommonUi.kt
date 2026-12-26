@@ -332,7 +332,7 @@ fun VoiceNoteBubble(
                             .width(3.dp)
                             .height((22f * baseH * animScale).dp.coerceAtLeast(4.dp))
                             .clip(RoundedCornerShape(99.dp))
-                            .background(if (active) extra.note else extra.mutedText.copy(alpha = 0.4f))
+                            .background(if (active) extra.note else (if (ink == Color.Unspecified) extra.mutedText else ink).copy(alpha = 0.4f))
                     )
                 }
             }
