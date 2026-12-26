@@ -120,6 +120,16 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("auto_sync", true)
         set(value) = prefs.edit().putBoolean("auto_sync", value).apply()
 
+    /** پرسیدن دلیل واریز و برداشت با رسیدن پیامک بانک. */
+    var bankSms: Boolean
+        get() = prefs.getBoolean("bank_sms", false)
+        set(value) = prefs.edit().putBoolean("bank_sms", value).apply()
+
+    /** حساب‌ها و انواع هزینه و درآمد. */
+    var moneySetup: String
+        get() = prefs.getString("money_setup", null).orEmpty()
+        set(value) = prefs.edit().putString("money_setup", value).apply()
+
     /** اعلان باز کردن صفحه‌ی فرد بعد از تماس. */
     var callNotice: Boolean
         get() = prefs.getBoolean("call_notice", false)

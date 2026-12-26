@@ -1,5 +1,12 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.PickCard
+import ir.sarvak.app.ui.components.NameCard
+import ir.sarvak.app.ui.components.CardTools
+import ir.sarvak.app.ui.components.CardPills
+import ir.sarvak.app.ui.components.CardField
+import ir.sarvak.app.ui.components.CardQuestion
+import ir.sarvak.app.ui.components.GlassCard
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.PermMedia
@@ -39,7 +46,6 @@ import androidx.compose.ui.draw.clipToBounds
 import ir.sarvak.app.ui.components.NotesGlyphs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -53,7 +59,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +84,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import ir.sarvak.app.ui.components.SelectMark
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -90,7 +96,6 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -168,6 +173,9 @@ import ir.sarvak.app.ui.theme.AvatarPalette
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.Ink
+import ir.sarvak.app.util.hidden
+import ir.sarvak.app.ui.components.InkThumb
 import ir.sarvak.app.util.PersianDate
 import ir.sarvak.app.util.PhoneUtils
 import ir.sarvak.app.util.RichNoteUtils
@@ -199,7 +207,6 @@ fun NotesBrowserScreen(
     navigationEnabled: Boolean = true,
     onSelectionModeChange: (Boolean) -> Unit = {},
     onDeleteFolder: (uuid: String) -> Unit = {},
-    onOpenImport: () -> Unit,
     onOpenCloudSheet: () -> Unit,
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
@@ -275,7 +282,7 @@ fun NotesBrowserScreen(
     val allTags = remember(notes) {
         notes.flatMap { it.entry.tagsCsv.split(",") }
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !ir.sarvak.app.util.ActionLanes.isLaneTag(it) }
             .groupingBy { it }
             .eachCount()
             .entries
@@ -305,7 +312,7 @@ fun NotesBrowserScreen(
                 return@filter false
             }
             if (q.isEmpty()) return@filter true
-            if (e.isLocked) {
+            if (e.hidden) {
                 return@filter n.folderName.lowercase().contains(q)
             }
             listOf(e.title, e.content, e.tagsCsv, n.contactName, n.folderName).any {
@@ -406,7 +413,6 @@ fun NotesBrowserScreen(
                         },
                         onNewFolder = { showNewFolderDialog = true },
                         onOpenCloudSheet = onOpenCloudSheet,
-                        onOpenImport = onOpenImport,
                         onOpenContactsTab = onOpenContactsTab,
                         onOpenOverviewTab = onOpenOverviewTab,
                         onOpenSettingsTab = onOpenSettingsTab,
@@ -913,9 +919,6 @@ fun NotesBrowserScreen(
                 BrowserPopoverRow("همگام‌سازی ابری", Icons.Rounded.Cloud) {
                     showMoreMenu = false; onOpenCloudSheet()
                 }
-                BrowserPopoverRow("ایمپورت اپل / گوگل کیپ", Icons.Rounded.CloudDownload) {
-                    showMoreMenu = false; onOpenImport()
-                }
                 BrowserPopoverRow("تنظیمات", Icons.Rounded.Settings) {
                     showMoreMenu = false; onOpenSettingsTab()
                 }
@@ -986,7 +989,7 @@ fun NotesBrowserScreen(
                 peekNote = null
                 val txt = listOf(target.entry.title, target.entry.content).filter { it.isNotBlank() }.joinToString("\n")
                 if (txt.isNotBlank()) {
-                    if (target.entry.isLocked) onUnlockThen { PhoneUtils.shareText(context, txt) }
+                    if (target.entry.hidden) onUnlockThen { PhoneUtils.shareText(context, txt) }
                     else PhoneUtils.shareText(context, txt)
                 }
             },
@@ -1008,7 +1011,7 @@ fun NotesBrowserScreen(
             },
             onDuplicate = { target ->
                 peekNote = null
-                if (target.entry.isLocked) onUnlockThen { onDuplicateNote(target.entry) }
+                if (target.entry.hidden) onUnlockThen { onDuplicateNote(target.entry) }
                 else onDuplicateNote(target.entry)
             }
         )
@@ -1040,141 +1043,35 @@ fun NotesBrowserScreen(
         )
     }
 
-    // شیت انتقال به پوشه (برای Peek و Batch Select)
     moveTargetUuids?.let { uuids ->
-        ModalBottomSheet(onDismissRequest = { moveTargetUuids = null }) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("انتقال به پوشه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
-                folders.forEach { f ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .iosPressClickable {
-                                onMoveNotesToFolder(uuids, f.uuid)
-                                moveTargetUuids = null
-                                selectMode = false
-                                selectedUuids = emptySet()
-                            }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(NotesGlyphs.Folder, contentDescription = null, tint = yellow)
-                        Text(f.name, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
+        PickCard("به کدام پوشه برود؟", folders.map { it.name }, -1, onDismiss = { moveTargetUuids = null }) {
+            onMoveNotesToFolder(uuids, folders[it].uuid)
+            moveTargetUuids = null
+            selectMode = false
+            selectedUuids = emptySet()
         }
     }
 
-    if (showNewFolderDialog) {
-        var name by remember { mutableStateOf("") }
-        var colorIdx by remember { mutableStateOf(0) }
-        AlertDialog(
-            onDismissRequest = { showNewFolderDialog = false },
-            title = { Text("پوشه جدید") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام پوشه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AvatarPalette.take(6).forEachIndexed { idx, col ->
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(col.copy(alpha = if (colorIdx == idx) 1f else 0.35f))
-                                    .clickable { colorIdx = idx }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { if (name.isNotBlank()) { onCreateFolder(name.trim(), colorIdx); showNewFolderDialog = false } }) { Text("ایجاد") }
-            },
-            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("انصراف") } }
-        )
+    val folderColors = listOf(yellow) + AvatarPalette.drop(1).take(5)
+    if (showNewFolderDialog) NameCard("پوشه‌ی جدید", "نام پوشه", colors = folderColors, onDismiss = { showNewFolderDialog = false }) { name, color ->
+        onCreateFolder(name, color); showNewFolderDialog = false
     }
-
     renamingFolder?.let { f ->
-        var newName by remember(f.uuid) { mutableStateOf(f.name) }
-        var newColor by remember(f.uuid) { mutableStateOf(f.colorIndex) }
-        AlertDialog(
-            onDismissRequest = { renamingFolder = null },
-            title = { Text("ویرایش پوشه") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("نام پوشه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("رنگ پوشه", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AvatarPalette.take(6).forEachIndexed { index, color ->
-                            Box(Modifier.size(30.dp).clip(CircleShape)
-                                .background(if (index == 0) yellow else color)
-                                .iosPressScale { newColor = index }, contentAlignment = Alignment.Center) {
-                                if (index == newColor) Icon(Icons.Rounded.Check, "رنگ انتخاب‌شده", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { if (newName.isNotBlank()) { onEditFolder(f.uuid, newName.trim(), newColor); renamingFolder = null } }) { Text("ذخیره") }
-            },
-            dismissButton = { TextButton(onClick = { renamingFolder = null }) { Text("انصراف") } }
-        )
+        NameCard("ویرایش پوشه", "نام پوشه", f.name, folderColors, f.colorIndex, onDismiss = { renamingFolder = null }) { name, color ->
+            onEditFolder(f.uuid, name, color); renamingFolder = null
+        }
     }
 
     if (showBatchTagDialog) {
         var newTag by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showBatchTagDialog = false },
-            title = { Text("افزودن برچسب (#)", fontFamily = Vazirmatn, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newTag,
-                        onValueChange = { newTag = it },
-                        label = { Text("نام برچسب (مثلاً مهم، پروژه)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (allTags.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(allTags.take(10)) { t ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(extra.searchBg)
-                                        .iosPressClickable { newTag = t }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text("#$t", fontFamily = Vazirmatn, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = newTag.trim().removePrefix("#").isNotBlank(),
-                    onClick = {
-                        val clean = newTag.trim().removePrefix("#").trim()
-                        if (clean.isNotEmpty()) {
-                            onBatchTag(selectedUuids, clean)
-                            showBatchTagDialog = false
-                            selectMode = false
-                            selectedUuids = emptySet()
-                        }
-                    }
-                ) { Text("افزودن", fontFamily = Vazirmatn) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBatchTagDialog = false }) { Text("انصراف", fontFamily = Vazirmatn) }
-            }
-        )
+        val clean = newTag.trim().removePrefix("#").trim()
+        fun add(tag: String) { onBatchTag(selectedUuids, tag); showBatchTagDialog = false; selectMode = false; selectedUuids = emptySet() }
+        GlassCard(onLeave = { showBatchTagDialog = false }) {
+            CardQuestion("کدام برچسب؟")
+            CardField(newTag, "نام برچسب", "نام برچسب", big = true, autofocus = true, onDone = { if (clean.isNotEmpty()) add(clean) }) { newTag = it }
+            if (allTags.isNotEmpty()) CardPills(allTags.take(10).map { "#$it" }, -1) { add(allTags[it]) }
+            CardTools(enabled = clean.isNotEmpty(), onDone = { add(clean) }) { }
+        }
     }
 }
 
@@ -1197,7 +1094,6 @@ private fun FoldersHubContent(
     onSelectTag: (String) -> Unit,
     onNewFolder: () -> Unit,
     onOpenCloudSheet: () -> Unit,
-    onOpenImport: () -> Unit,
     onOpenContactsTab: () -> Unit,
     onOpenOverviewTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
@@ -1388,13 +1284,6 @@ private fun FoldersHubContent(
             }
         }
 
-        // ابزار انتقال یادداشت‌ها
-        item {
-            if (allTags.isNotEmpty()) Spacer(Modifier.height(18.dp))
-            HubCard {
-                HubRow(Icons.Rounded.CloudDownload, "ایمپورت اپل و گوگل کیپ", null, onClick = onOpenImport)
-            }
-        }
     }
 }
 
@@ -1437,11 +1326,11 @@ private fun LazyGroupedNoteRow(
     ) {
         if (recent) {
             val e = note.entry
-            val title = remember(e) { if (e.isLocked) "یادداشت قفل‌شده" else RichNoteUtils.extractTitleAndPreview(e).first }
+            val title = remember(e) { if (e.hidden) "یادداشت قفل‌شده" else RichNoteUtils.extractTitleAndPreview(e).first }
             HubRecentRow(
                 title, PersianDate.formatShortDate(e.updatedAt),
                 onLongClick = { onLongClickNote(note, place[0]?.takeIf { it.isAttached }?.boundsInRoot()) }, onClick = { onOpenNote(e) }
-            ) { Icon(if (e.isLocked) NotesGlyphs.Lock else NotesGlyphs.Note, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(19.dp)) }
+            ) { Icon(if (e.hidden) NotesGlyphs.Lock else NotesGlyphs.Note, contentDescription = null, tint = extra.mutedText, modifier = Modifier.size(19.dp)) }
             if (!isLast) HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.align(Alignment.BottomCenter).padding(start = 52.dp))
             return@SwipeRow
         }
@@ -1482,8 +1371,8 @@ private fun AppleNoteListRow(
     val extra = LocalSarvakColors.current
     val e = note.entry
     val secondary = listSecondary()
-    val (title, preview) = remember(e.title, e.content, e.mediaType, e.amount, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
+    val (title, preview) = remember(e.title, e.content, e.mediaType, e.amount, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val singleLinePreview = remember(preview) {
@@ -1496,12 +1385,13 @@ private fun AppleNoteListRow(
         if (short == "امروز") PersianDate.formatTime(e.updatedAt) else short
     }
     val localPath = e.mediaLocalPath
-    val bitmap = remember(localPath, e.mediaType, e.isLocked) {
-        if (!e.isLocked && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
+    val bitmap = remember(localPath, e.mediaType, e.hidden) {
+        if (!e.hidden && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
             MediaUtils.loadBitmapThumbnail(localPath, 160)
         } else null
     }
 
+    val ink = remember(e.uuid, e.updatedAt, e.hidden) { if (e.hidden) emptyList() else Ink.firstOf(e.richJson) }
     val isDark = extra.groupedBg == Color(0xFF000000)
     val rowBg = when {
         selectMode && selected -> if (isDark) Color(0xFF2C2C30) else Color(0xFFDCDCE2)
@@ -1527,20 +1417,12 @@ private fun AppleNoteListRow(
             enter = expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeIn(tween(160)),
             exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 420f)) + fadeOut(tween(120))
         ) {
-            val fill by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pick")
-            Box(
-                Modifier.padding(end = 12.dp).size(23.dp).clip(CircleShape)
-                    .background(extra.note.copy(alpha = fill.coerceIn(0f, 1f)))
-                    .border(1.5.dp, if (selected) extra.note else Color(0xFFC2C2C6), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp).graphicsLayer { scaleX = fill; scaleY = fill; alpha = fill.coerceIn(0f, 1f) })
-            }
+            SelectMark(selected, Modifier.padding(end = 12.dp))
         }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+                if (e.hidden) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
                 Text(
                     text = title,
                     fontFamily = Vazirmatn,
@@ -1565,7 +1447,7 @@ private fun AppleNoteListRow(
                 fontSize = 15.5.sp, lineHeight = 21.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
+                modifier = if (e.hidden) Modifier.blur(4.dp) else Modifier
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = secondary, modifier = Modifier.size(17.dp))
@@ -1577,7 +1459,7 @@ private fun AppleNoteListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (e.mediaType == "audio" && !e.isLocked) {
+                if (e.mediaType == "audio" && !e.hidden) {
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.Mic, contentDescription = null, tint = extra.mediaOrange, modifier = Modifier.size(13.dp))
                 }
@@ -1594,6 +1476,8 @@ private fun AppleNoteListRow(
                 Spacer(Modifier.width(12.dp))
                 Icon(Icons.Rounded.DeleteForever, contentDescription = "حذف دائم", tint = extra.red, modifier = Modifier.size(22.dp).clickable(onClick = onDeleteForever))
             }
+        } else if (ink.isNotEmpty()) {
+            InkThumb(ink, Modifier.padding(start = 12.dp).size(57.dp))
         } else if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -1618,8 +1502,8 @@ private fun CompactNoteItemRow(
 ) {
     val extra = LocalSarvakColors.current
     val e = note.entry
-    val (title, _) = remember(e.title, e.content, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to ""
+    val (title, _) = remember(e.title, e.content, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to ""
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     Row(
@@ -1638,7 +1522,7 @@ private fun CompactNoteItemRow(
                 modifier = Modifier.size(20.dp)
             )
         }
-        if (e.isLocked) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
+        if (e.hidden) Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(14.dp))
         Text(
             text = title,
             fontFamily = Vazirmatn,
@@ -1670,16 +1554,17 @@ private fun GalleryNoteTile(
 ) {
     val extra = LocalSarvakColors.current
     val e = note.entry
-    val (title, preview) = remember(e.title, e.content, e.mediaType, e.isLocked) {
-        if (e.isLocked) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
+    val (title, preview) = remember(e.title, e.content, e.mediaType, e.hidden) {
+        if (e.hidden) "یادداشت قفل‌شده" to "محتوا محافظت شده است"
         else RichNoteUtils.extractTitleAndPreview(e)
     }
     val localPath = e.mediaLocalPath
-    val bitmap = remember(localPath, e.mediaType, e.isLocked) {
-        if (!e.isLocked && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
+    val bitmap = remember(localPath, e.mediaType, e.hidden) {
+        if (!e.hidden && e.mediaType == "image" && !localPath.isNullOrBlank() && File(localPath).exists()) {
             MediaUtils.loadBitmapThumbnail(localPath, 300)
         } else null
     }
+    val ink = remember(e.uuid, e.updatedAt, e.hidden) { if (e.hidden) emptyList() else Ink.firstOf(e.richJson) }
     Surface(
         color = if (e.bgColor == 0) extra.cardBg else noteTintColor(e.bgColor),
         shape = RoundedCornerShape(20.dp),
@@ -1690,7 +1575,9 @@ private fun GalleryNoteTile(
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (bitmap != null) {
+                if (ink.isNotEmpty()) {
+                    InkThumb(ink, Modifier.fillMaxWidth().height(64.dp))
+                } else if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = null,
@@ -1714,9 +1601,9 @@ private fun GalleryNoteTile(
                     fontFamily = Vazirmatn,
                     fontSize = 12.sp,
                     color = extra.mutedText,
-                    maxLines = if (bitmap != null) 2 else 4,
+                    maxLines = if (bitmap != null || ink.isNotEmpty()) 2 else 4,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (e.isLocked) Modifier.blur(4.dp) else Modifier
+                    modifier = if (e.hidden) Modifier.blur(4.dp) else Modifier
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1726,7 +1613,7 @@ private fun GalleryNoteTile(
                         Icon(Icons.Rounded.Restore, contentDescription = null, tint = extra.feedback, modifier = Modifier.size(16.dp).clickable(onClick = onRestore))
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = extra.red, modifier = Modifier.size(16.dp).clickable(onClick = onDeleteForever))
                     }
-                } else if (e.isLocked) {
+                } else if (e.hidden) {
                     Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(13.dp))
                 }
             }

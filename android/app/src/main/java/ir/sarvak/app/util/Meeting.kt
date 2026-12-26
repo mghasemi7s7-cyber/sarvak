@@ -54,7 +54,10 @@ object Meeting {
             ?: return "جلسه‌ای پیش رو نیست"
         val at = next.entry.dueAt!!
         val day = NEAR_DAYS.indices.firstOrNull { at < FollowUps.startOfDay(now, it + 1) }?.let { NEAR_DAYS[it] } ?: dayLabel(at)
-        return "بعدی: $day ساعت ${PersianDate.formatTime(at)}" + if (next.contactName.isBlank()) "" else " با ${next.contactName}"
+        return "بعدی: $day ساعت ${PersianDate.formatTime(at)}".let {
+            val topic = if (next.entry.hidden) "" else topic(next.entry)
+            if (next.contactName.isNotBlank()) "$it با ${next.contactName}" else if (topic.isNotEmpty()) "$it · $topic" else it
+        }
     }
 
     fun whenLabel(at: Long): String = "${dayLabel(at)} · ${PersianDate.formatTime(at)}"
@@ -68,6 +71,13 @@ object Meeting {
 
     /** یک ساعت قبل؛ اگر کمتر از یک ساعت مانده، سر وقت جلسه. */
     fun reminderFor(at: Long, now: Long): Long = (at - REMIND_BEFORE).let { if (it > now) it else at }
+
+    /** ساعت پیشنهادی برای روزی که کاربر زده؛ برای امروز هرگز به فردا نمی‌رود. */
+    fun timeOn(dayStart: Long, now: Long): Long {
+        if (dayStart > now) return Calendar.getInstance().apply { timeInMillis = dayStart; set(Calendar.HOUR_OF_DAY, 10) }.timeInMillis
+        val end = FollowUps.startOfDay(now, 1)
+        return defaultTime(now).takeIf { it < end } ?: (end - 5 * 60_000L)
+    }
 
     /** نزدیک‌ترین ساعت کامل که دست‌کم یک ساعت فاصله دارد. */
     fun defaultTime(now: Long): Long = Calendar.getInstance().apply {

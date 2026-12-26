@@ -1,0 +1,278 @@
+package ir.sarvak.app.ui.components
+
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.gestures.detectTapGestures
+import java.util.Calendar
+import ir.sarvak.app.util.PersianDate
+import ir.sarvak.app.util.FollowUps
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.sarvak.app.ui.theme.LocalSarvakColors
+
+private class GlassEntry(leave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    var leave by mutableStateOf(leave)
+    var content by mutableStateOf(content)
+}
+
+private val openCards = mutableStateListOf<GlassEntry>()
+
+/**
+ * کارت شیشه‌ای کوچک وسط صفحه؛ جای همه‌ی فرم‌های تمام‌صفحه.
+ * از هر جای برنامه که خوانده شود، [GlassHost] آن را روی همه‌چیز نشان می‌دهد.
+ * لمس بیرون کارت و دکمه‌ی بازگشت هر دو [onLeave] هستند.
+ */
+@Composable
+fun GlassCard(onLeave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val card = remember { GlassEntry(onLeave, content) }
+    SideEffect { card.leave = onLeave; card.content = content }
+    DisposableEffect(card) { openCards.add(card); onDispose { openCards.remove(card) } }
+}
+
+@Composable
+fun GlassHost() {
+    openCards.forEach { card -> key(card) { GlassFrame(card) } }
+}
+
+@Composable
+private fun GlassFrame(card: GlassEntry) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f)) }
+    BackHandler { card.leave() }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }) {
+        // پرده کنار کارت است نه دور آن، تا صفحه‌خوان کارت را یک دکمه‌ی بزرگ نبیند
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "بستن") { card.leave() })
+        Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(30.dp), elevation = 18.dp, alphaLight = 1f, alphaDark = 1f,
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { val s = 0.9f + 0.1f * enter.value; scaleX = s; scaleY = s }
+                    .pointerInput(Unit) { detectTapGestures { } }
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().animateContentSize(tween(180)).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { card.content(this) } }
+            }
+        }
+    }
+}
+
+/** نام کوچک بالای کارت؛ اگر [onClick] داشته باشد با لمس عوض می‌شود. */
+@Composable
+fun CardHeader(icon: ImageVector, label: String, desc: String = label, onClick: (() -> Unit)? = null) {
+    val extra = LocalSarvakColors.current
+    Row(
+        Modifier.clip(RoundedCornerShape(999.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick).semantics { contentDescription = desc } else Modifier).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = extra.note, modifier = Modifier.size(19.dp))
+        Text(label, fontSize = 15.sp, lineHeight = 22.sp, color = extra.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** نوشتن بی‌قاب روی خود کارت. [big] برای جمله‌ی اصلی است. */
+@Composable
+fun CardField(
+    value: String, hint: String, desc: String, modifier: Modifier = Modifier, big: Boolean = false, maxLines: Int = 1, autofocus: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null, onChange: (String) -> Unit
+) {
+    val extra = LocalSarvakColors.current
+    val controller = LocalSoftwareKeyboardController.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autofocus) { withFrameNanos { }; runCatching { focus.requestFocus() }; controller?.show() } }
+    val size = if (big) 20.sp else 17.sp
+    Box(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        if (value.isEmpty()) Text(hint, fontSize = size, lineHeight = size * 1.5f, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.mutedText)
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = maxLines == 1, maxLines = maxLines,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = size * 1.5f, color = MaterialTheme.colorScheme.onSurface),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = desc }
+        )
+    }
+}
+
+@Composable
+fun CardSegments(labels: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+    val extra = LocalSarvakColors.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(extra.mutedText.copy(alpha = 0.10f)).padding(3.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == chosen
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(999.dp)).background(if (on) extra.noteSoft else Color.Transparent).semantics { selected = on }.clickable { if (!on) onPick(i) },
+                contentAlignment = Alignment.Center
+            ) { Text(label, fontSize = 15.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) extra.noteText else MaterialTheme.colorScheme.onSurface) }
+        }
+    }
+}
+
+/** ردیفی که قدم بعدی را باز می‌کند یا کاری انجام می‌دهد. */
+@Composable
+fun CardLink(label: String, value: String? = null, color: Color = MaterialTheme.colorScheme.onSurface, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = LocalSarvakColors.current.note, modifier = Modifier.padding(end = 14.dp).size(22.dp))
+        Text(label, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, fontSize = 15.sp, maxLines = 1, color = LocalSarvakColors.current.mutedText)
+    }
+}
+
+private const val HOUR = 3_600_000L
+
+fun shortDay(at: Long, now: Long): String =
+    if (at >= FollowUps.startOfDay(now, 1) && at < FollowUps.startOfDay(now, 2)) "فردا" else PersianDate.formatShortDate(at)
+
+/** انتخاب موعد: با یک لمس تمام است؛ روز و ساعت دلخواه فقط اگر لازم شد. */
+@Composable
+fun ColumnScope.DueStep(due: Long?, question: String, onPick: (at: Long?) -> Unit) {
+    val now = remember { System.currentTimeMillis() }
+    var mode by remember { mutableStateOf(0) }
+    var at by remember { mutableStateOf(due ?: now) }
+    val evening = maxOf(FollowUps.startOfDay(now, 0) + 18 * HOUR, now + HOUR).coerceAtMost(FollowUps.startOfDay(now, 1) - 60_000L)
+    val options = listOf("امروز" to evening, "فردا" to FollowUps.startOfDay(now, 1) + 9 * HOUR, "هفته‌ی بعد" to FollowUps.startOfDay(now, 7) + 9 * HOUR)
+    when (mode) {
+        1 -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            JalaliMonth(selected = maxOf(at, now), today = now) { day -> onPick(maxOf(FollowUps.startOfDay(day, 0) + 9 * HOUR, now + HOUR)) }
+        }
+        2 -> { TimeStep(at) { at = it }; CardTools(enabled = at > now, onDone = { onPick(at) }) { } }
+        else -> {
+            CardQuestion(question)
+            val labels = options.map { it.first } + "روز دیگر" + if (due == null) emptyList<String>() else listOf("ساعت ${PersianDate.formatTime(due)}", "بدون موعد")
+            CardPills(labels, options.indexOfFirst { it.second == due }) { i ->
+                when (i) { in options.indices -> onPick(options[i].second); 3 -> mode = 1; 4 -> mode = 2; else -> onPick(null) }
+            }
+        }
+    }
+}
+
+/** ساعت با دو چرخ. */
+@Composable
+fun TimeStep(at: Long, onChange: (Long) -> Unit) {
+    val time = Calendar.getInstance().apply { timeInMillis = at }
+    val current by rememberUpdatedState(at)
+    fun turn(field: Int, value: Int) = onChange(Calendar.getInstance().apply { timeInMillis = current; set(field, value); set(Calendar.SECOND, 0) }.timeInMillis)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        TimeWheel("ساعت", 24, 1, time.get(Calendar.HOUR_OF_DAY)) { turn(Calendar.HOUR_OF_DAY, it) }
+        Text(":", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        TimeWheel("دقیقه", 12, 5, time.get(Calendar.MINUTE)) { turn(Calendar.MINUTE, it) }
+    }
+}
+
+/** ردیف نمادهای پایین کارت، با تیک طلایی ثبت در انتها. */
+@Composable
+fun CardTools(enabled: Boolean, onDone: () -> Unit, label: String? = null, tools: @Composable RowScope.() -> Unit) {
+    val extra = LocalSarvakColors.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = tools)
+        Box(
+            (if (label == null) Modifier.size(46.dp) else Modifier.height(46.dp)).clip(RoundedCornerShape(999.dp)).background(if (enabled) extra.note else extra.mutedText.copy(alpha = 0.18f))
+                .clickable(enabled = enabled, onClick = onDone).then(if (label == null) Modifier.semantics { contentDescription = "ثبت" } else Modifier.padding(horizontal = 20.dp)),
+            contentAlignment = Alignment.Center
+        ) { if (label != null) Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = onAccent()) else Icon(Icons.Rounded.Check, contentDescription = null, tint = if (enabled) onAccent() else extra.mutedText, modifier = Modifier.size(25.dp)) }
+    }
+}
+
+/** تا چیزی انتخاب نشده فقط یک نماد است؛ بعد از انتخاب، [value] کنارش نوشته می‌شود. */
+@Composable
+fun RowScope.CardTool(icon: ImageVector, label: String, value: String? = null, on: Boolean = value != null, onClick: () -> Unit) {
+    val extra = LocalSarvakColors.current
+    Row(
+        (if (value == null) Modifier.size(44.dp) else Modifier.weight(1f, fill = false).height(44.dp)).clip(RoundedCornerShape(999.dp))
+            .background(if (!on) extra.mutedText.copy(alpha = 0.10f) else extra.noteSoft)
+            .clickable(onClick = onClick).semantics { contentDescription = label; selected = on }.padding(horizontal = if (value == null) 0.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (!on) extra.mutedText else extra.noteText, modifier = Modifier.size(21.dp))
+        if (value != null) Text(value, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.noteText)
+    }
+}
+
+/** قدم دوم کارت: چند گزینه؛ انتخاب یکی کافی است و کارت برمی‌گردد. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CardPills(labels: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+    val extra = LocalSarvakColors.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == chosen
+            Box(
+                Modifier.height(44.dp).clip(RoundedCornerShape(999.dp)).background(if (on) extra.noteSoft else extra.mutedText.copy(alpha = 0.10f))
+                    .semantics { selected = on }.clickable { onPick(i) }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) { Text(label, fontSize = 15.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) extra.noteText else MaterialTheme.colorScheme.onSurface) }
+        }
+    }
+}
+
+@Composable
+fun CardQuestion(text: String) {
+    Text(text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = LocalSarvakColors.current.mutedText, modifier = Modifier.padding(horizontal = 4.dp))
+}

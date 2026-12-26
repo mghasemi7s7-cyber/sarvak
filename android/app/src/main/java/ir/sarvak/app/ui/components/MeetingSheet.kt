@@ -1,5 +1,12 @@
 package ir.sarvak.app.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.CalendarMonth
+import ir.sarvak.app.util.FollowUps
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.text.style.TextOverflow
+import ir.sarvak.app.data.model.ContactEntity
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -62,109 +73,90 @@ import ir.sarvak.app.util.PersianDate
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
-data class MeetingDraft(val topic: String, val at: Long, val remind: Boolean, val sendSms: Boolean)
+data class MeetingDraft(val topic: String, val at: Long, val remind: Boolean, val sendSms: Boolean, val contact: ContactEntity? = null)
 
-/** انتخاب روز و ساعت جلسه. [initialAt] خالی یعنی جلسه‌ی تازه. */
+private enum class MeetingStep { MAIN, DAY, TIME, PERSON, MORE }
+
+/**
+ * موضوع جلسه، با روز و ساعت جلوی چشم. [initialAt] خالی یعنی جلسه‌ی تازه.
+ * [people] فقط وقتی داده می‌شود که از صفحه‌ی جلسه‌ها آمده باشیم؛ آن‌جا مخاطب اختیاری است.
+ */
 @Composable
-fun MeetingSheet(
+fun MeetingCard(
+    isNew: Boolean,
     initialAt: Long?,
     initialTopic: String,
     initialRemind: Boolean,
     canSms: Boolean,
+    people: List<ContactEntity>? = null,
+    initialContact: ContactEntity? = null,
+    onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (MeetingDraft) -> Unit
 ) {
     val extra = LocalSarvakColors.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val now = remember { System.currentTimeMillis() }
-    var at by remember { mutableLongStateOf(initialAt ?: Meeting.defaultTime(now)) }
-    var topic by remember { mutableStateOf(initialTopic) }
-    var remind by remember { mutableStateOf(initialRemind) }
-    var sendSms by remember { mutableStateOf(false) }
-    val isPast = at <= now
-    val scroll = rememberScrollState()
-    // متن پیامک پایین برگه باز می‌شود؛ آن را به دید بیاور
-    LaunchedEffect(sendSms) { if (sendSms) { withFrameNanos { }; withFrameNanos { }; scroll.animateScrollTo(scroll.maxValue) } }
+    val start = remember { MeetingDraft(initialTopic, initialAt ?: Meeting.defaultTime(now), initialRemind, false, initialContact) }
+    var draft by remember { mutableStateOf(start) }
+    var step by remember { mutableStateOf(MeetingStep.MAIN) }
+    var clock by remember { mutableLongStateOf(start.at) }
+    var fresh by remember { mutableStateOf(isNew) }
+    val smsReady = if (people == null) canSms else !draft.contact?.phone.isNullOrBlank()
+    fun go(next: MeetingStep) { keyboard?.hide(); fresh = false; clock = draft.at; step = next }
+    fun save(send: Boolean) = onConfirm(draft.copy(topic = draft.topic.trim(), sendSms = send && smsReady))
 
-    fun setTime(field: Int, value: Int) {
-        at = Calendar.getInstance().apply { timeInMillis = at; set(field, value) }.timeInMillis
-    }
-
-    SheetFrame(
-        title = "جلسه", action = "ثبت", enabled = !isPast, scroll = scroll, onDismiss = onDismiss,
-        onAction = { onConfirm(MeetingDraft(topic.trim(), at, remind, sendSms)) }
-    ) {
-        HubCard {
+    // با لمس بیرون: ویرایش و جلسه‌ای که موضوع یا مخاطب گرفته می‌ماند؛ جلسه‌ی خالی ساخته نمی‌شود
+    GlassCard(onLeave = {
+        val touched = draft.copy(sendSms = false) != start && (!isNew || draft.topic != start.topic || draft.contact != start.contact)
+        if (step != MeetingStep.MAIN) step = MeetingStep.MAIN else if (touched) save(false) else onDismiss()
+    }) {
+        when (step) {
+            MeetingStep.MAIN -> {
+                CardHeader(Icons.Outlined.CalendarMonth, "جلسه")
+                CardField(draft.topic, "موضوع (اختیاری)", "موضوع جلسه", big = true, maxLines = 3, autofocus = fresh && people != null) { draft = draft.copy(topic = it.replace('\n', ' ')) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardTool(Icons.Outlined.CalendarMonth, "روز جلسه", if (draft.at >= FollowUps.startOfDay(now, 0) && draft.at < FollowUps.startOfDay(now, 2)) shortDay(draft.at, now) else Meeting.dayLabel(draft.at)) { go(MeetingStep.DAY) }
+                    CardTool(Icons.Outlined.Schedule, "ساعت جلسه", PersianDate.formatTime(draft.at)) { go(MeetingStep.TIME) }
+                }
+                if (draft.sendSms && smsReady) Text(Meeting.smsText(draft.at, draft.topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText, modifier = Modifier.padding(horizontal = 4.dp))
+                CardTools(enabled = true, onDone = { save(draft.sendSms) }) {
+                    if (people != null) CardTool(NotesGlyphs.People, "مخاطب", draft.contact?.name) { go(MeetingStep.PERSON) }
+                    CardTool(Icons.Outlined.NotificationsNone, "یادآوری", on = draft.remind) { go(MeetingStep.MORE) }
+                    if (smsReady) CardTool(Icons.Outlined.Sms, "خبر دادن با پیامک", on = draft.sendSms) { draft = draft.copy(sendSms = !draft.sendSms) }
+                    if (onDelete != null) CardTool(NotesGlyphs.Trash, "حذف جلسه", onClick = onDelete)
+                }
+            }
             // تقویم شمسی مثل تقویم کاغذی از راست خوانده می‌شود
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                JalaliMonth(selected = at, today = now) { day ->
-                    val time = Calendar.getInstance().apply { timeInMillis = at }
-                    at = Calendar.getInstance().apply {
+            MeetingStep.DAY -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                JalaliMonth(selected = draft.at, today = now) { day ->
+                    val time = Calendar.getInstance().apply { timeInMillis = draft.at }
+                    val at = Calendar.getInstance().apply {
                         timeInMillis = day
-                        set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY))
-                        set(Calendar.MINUTE, time.get(Calendar.MINUTE))
+                        set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY)); set(Calendar.MINUTE, time.get(Calendar.MINUTE))
                     }.timeInMillis
+                    // امروز با ساعتی که گذشته، می‌شود نزدیک‌ترین ساعت ممکن
+                    draft = draft.copy(at = if (at > now) at else Meeting.timeOn(FollowUps.startOfDay(now, 0), now))
+                    step = MeetingStep.MAIN
                 }
             }
-        }
-        HubCard {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("ساعت", fontSize = 17.sp, lineHeight = 24.sp)
-                    Text(
-                        if (isPast) "این زمان گذشته است" else Meeting.dayLabel(at),
-                        fontSize = 14.sp, color = if (isPast) extra.red else extra.mutedText
-                    )
-                }
-                val cal = Calendar.getInstance().apply { timeInMillis = at }
-                // دقیقه فقط مضرب ۵ است، پس دقیقه‌ی ذخیره‌شده‌ی دیگر تا وقتی چرخ نچرخد دست نمی‌خورد
-                TimeWheel("ساعت جلسه", 24, 1, cal.get(Calendar.HOUR_OF_DAY)) { setTime(Calendar.HOUR_OF_DAY, it) }
-                Text(":", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                TimeWheel("دقیقه‌ی جلسه", 12, 5, cal.get(Calendar.MINUTE)) { setTime(Calendar.MINUTE, it) }
+            MeetingStep.TIME -> {
+                CardQuestion(if (clock <= now) "این زمان گذشته است" else "چه ساعتی؟")
+                TimeStep(clock) { clock = it }
+                CardTools(enabled = clock > now, onDone = { draft = draft.copy(at = clock); step = MeetingStep.MAIN }) { }
+            }
+            MeetingStep.PERSON -> PersonStep(people.orEmpty(), draft.contact, "با چه کسی؟") { draft = draft.copy(contact = it); step = MeetingStep.MAIN }
+            MeetingStep.MORE -> {
+                CardQuestion("یک ساعت قبل خبر بدهد و سر وقت زنگ بزند؟")
+                CardPills(listOf("بله", "نه"), if (draft.remind) 0 else 1) { draft = draft.copy(remind = it == 0); step = MeetingStep.MAIN }
             }
         }
-        HubCard {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                if (topic.isEmpty()) Text("موضوع (اختیاری)", fontSize = 17.sp, lineHeight = 24.sp, color = extra.mutedText)
-                BasicTextField(
-                    value = topic, onValueChange = { topic = it.replace('\n', ' ') }, maxLines = 2,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(extra.note), modifier = Modifier.fillMaxWidth()
-                )
-            }
-            InsetLine()
-            SwitchLine("یادآوری", remind) { remind = it }
-            if (remind) Text(
-                "یک ساعت قبل خبر می‌دهد و سر وقت زنگ می‌زند.", fontSize = 14.sp, lineHeight = 21.sp, color = extra.mutedText,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
-            )
-            if (canSms) {
-                InsetLine()
-                SwitchLine("خبر دادن با پیامک", sendSms) { sendSms = it }
-                if (sendSms) Text(
-                    Meeting.smsText(at, topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InsetLine() {
-    androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = LocalSarvakColors.current.hairline, modifier = Modifier.padding(start = 16.dp))
-}
-
-@Composable
-private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 17.sp, modifier = Modifier.weight(1f))
-        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = LocalSarvakColors.current.feedback), modifier = Modifier.semantics { contentDescription = label })
     }
 }
 
 /** ماه شمسی با هفته‌ای که از شنبه شروع می‌شود. */
 @Composable
-private fun JalaliMonth(selected: Long, today: Long, onPick: (Long) -> Unit) {
+internal fun JalaliMonth(selected: Long, today: Long, onPick: (Long) -> Unit) {
     val extra = LocalSarvakColors.current
     var first by remember { mutableLongStateOf(PersianDate.monthStart(selected)) }
     val days = remember(first) { PersianDate.monthDays(first) }
@@ -236,7 +228,7 @@ private const val LOOPS = 200
 /** چرخ عدد مثل انتخابگر ساعت iOS؛ با ضربه روی عدد کناری هم جابه‌جا می‌شود. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TimeWheel(label: String, count: Int, step: Int, value: Int, onChange: (Int) -> Unit) {
+internal fun TimeWheel(label: String, count: Int, step: Int, value: Int, onChange: (Int) -> Unit) {
     val extra = LocalSarvakColors.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()

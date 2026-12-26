@@ -1,5 +1,22 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.runtime.key
+import ir.sarvak.app.data.model.OverviewEntryItem
+import ir.sarvak.app.util.ActionLanes
+import ir.sarvak.app.util.ActionLane
+import ir.sarvak.app.ui.components.CardQuestion
+import ir.sarvak.app.ui.components.CardLink
+import ir.sarvak.app.ui.components.GlassCard
+import ir.sarvak.app.ui.components.EntryEditCard
+import ir.sarvak.app.ui.components.GoalCard
+import ir.sarvak.app.ui.components.NoteCard
+import ir.sarvak.app.ui.components.FeedbackCard
+import ir.sarvak.app.ui.components.DealCard
+import ir.sarvak.app.ui.components.BalanceCard
+import ir.sarvak.app.ui.components.MeetingCard
+import ir.sarvak.app.ui.components.ActionPlan
+import ir.sarvak.app.ui.components.ActionForm
+import ir.sarvak.app.ui.components.ActionCard
 import ir.sarvak.app.ui.components.rememberSwipeGroup
 import ir.sarvak.app.ui.components.SwipeAction
 import ir.sarvak.app.ui.components.SwipeRow
@@ -121,16 +138,10 @@ import ir.sarvak.app.data.model.ContactEntity
 import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.data.model.SmsStatus
-import ir.sarvak.app.ui.components.ActionEditorSheet
 import ir.sarvak.app.ui.components.MeetingDraft
-import ir.sarvak.app.ui.components.MeetingSheet
-import ir.sarvak.app.ui.components.BalanceSummaryDialog
 import ir.sarvak.app.ui.components.ContactAvatar
-import ir.sarvak.app.ui.components.DealQuickDialog
-import ir.sarvak.app.ui.components.FeedbackQuickDialog
 import ir.sarvak.app.ui.components.ImageLightboxDialog
 import ir.sarvak.app.ui.components.LiquidGlassSurface
-import ir.sarvak.app.ui.components.NoteQuickDialog
 import ir.sarvak.app.ui.components.VoiceNoteBubble
 import ir.sarvak.app.ui.components.iosPressClickable
 import ir.sarvak.app.ui.components.iosPressScale
@@ -141,6 +152,10 @@ import ir.sarvak.app.ui.theme.Vazirmatn
 import ir.sarvak.app.ui.theme.colorFor
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.util.BalanceCalculator
+import ir.sarvak.app.ui.components.InkThumb
+import ir.sarvak.app.util.Ink
+import ir.sarvak.app.util.isLocked
+import androidx.compose.runtime.derivedStateOf
 import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.OkrCodec
 import ir.sarvak.app.util.ChatChannel
@@ -155,7 +170,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.rememberModalBottomSheetState
-import ir.sarvak.app.ui.components.GoalSheet
 import ir.sarvak.app.ui.components.HubCard
 import ir.sarvak.app.ui.components.HubActionRow
 import ir.sarvak.app.ui.components.HubDivider
@@ -192,7 +206,7 @@ private enum class TimelineFilter(val label: String) {
 }
 
 private sealed class TimelineRow {
-    data class DateHeader(val label: String) : TimelineRow()
+    data class DateHeader(val day: Long) : TimelineRow()
     data class EntryItem(val entry: EntryEntity) : TimelineRow()
 }
 
@@ -207,8 +221,10 @@ fun TimelineScreen(
     recordingSeconds: Int,
     onBack: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleLock: () -> Unit,
     onEditContact: () -> Unit,
     onOpenNoteEditor: (EntryEntity) -> Unit = {},
+    onSaveAction: (existing: EntryEntity?, plan: ActionPlan) -> Unit,
     onAddEntry: (
         type: EntryType,
         content: String,
@@ -342,24 +358,22 @@ fun TimelineScreen(
     }
 
     val rows = remember(filteredEntries) {
+        // مثل گفتگوی واتس‌اپ: قدیمی بالا، تازه پایین. فهرست از پایین چیده می‌شود، پس تازه‌ترین اول می‌آید و تاریخ بعد از نوشته‌های همان روز
         val out = mutableListOf<TimelineRow>()
-        var lastDateLabel = ""
-        // تازه‌ترین بالای صفحه
-        for (e in filteredEntries.sortedByDescending { it.createdAt }) {
-            val lbl = PersianDate.formatShortDate(e.createdAt)
-            if (lbl != lastDateLabel) {
-                out.add(TimelineRow.DateHeader(lbl))
-                lastDateLabel = lbl
-            }
+        val sorted = filteredEntries.sortedByDescending { it.createdAt }
+        sorted.forEachIndexed { i, e ->
             out.add(TimelineRow.EntryItem(e))
+            val older = sorted.getOrNull(i + 1)
+            if (older == null || PersianDate.fromMillis(older.createdAt) != PersianDate.fromMillis(e.createdAt)) out.add(TimelineRow.DateHeader(e.createdAt))
         }
         out
     }
 
     val needsNextStep = filter == TimelineFilter.ALL && entries.none { !it.isDone && (it.type == EntryType.ACTION || it.type == EntryType.OKR) }
-    val listState = rememberLazyListState()
-    val newest = (rows.getOrNull(1) as? TimelineRow.EntryItem)?.entry?.uuid
-    LaunchedEffect(newest, filter) { if (rows.isNotEmpty()) listState.animateScrollToItem(0) }
+    // هر فرد و هر دسته از پایین، یعنی از تازه‌ترین، باز می‌شود
+    val listState = key(contact.uuid, filter) { rememberLazyListState() }
+    val newest = (rows.firstOrNull() as? TimelineRow.EntryItem)?.entry?.uuid
+    LaunchedEffect(newest, needsNextStep) { if (rows.isNotEmpty()) listState.animateScrollToItem(0) }
 
     Box(modifier = Modifier.fillMaxSize().background(extra.groupedBg)) {
         Column(
@@ -407,7 +421,7 @@ fun TimelineScreen(
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-
+                                if (contact.isLocked) Icon(NotesGlyphs.Lock, contentDescription = "قفل‌شده", tint = extra.note, modifier = Modifier.size(14.dp))
                             }
                             if (contact.company.isNotBlank()) {
                                 Text(
@@ -435,6 +449,7 @@ fun TimelineScreen(
                     ContactActions(hasPhone = contact.phone.isNotBlank(), chosen = chatChoice, onReach = onReach) { changeApp, dismiss ->
                         DropdownMenuItem(text = { Text("ویرایش مشخصات") }, onClick = { dismiss(); onEditContact() })
                         DropdownMenuItem(text = { Text(if (contact.isPinned) "برداشتن سنجاق" else "سنجاق") }, onClick = { dismiss(); onTogglePin() })
+                        DropdownMenuItem(text = { Text(if (contact.isLocked) "برداشتن قفل" else "قفل کردن گفتگو") }, onClick = { dismiss(); onToggleLock() })
                         DropdownMenuItem(text = { Text("حساب مالی") }, onClick = { dismiss(); showBalanceDialog = true })
                         if (changeApp != null) DropdownMenuItem(text = { Text("تغییر پیام‌رسان") }, onClick = changeApp)
                     }
@@ -508,11 +523,13 @@ fun TimelineScreen(
                 }
             } else {
                 val swipeGroup = rememberSwipeGroup(listState)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.Bottom)
                 ) {
                     if (needsNextStep) item(key = "next_step") {
                         HubCard { HubActionRow(Icons.Rounded.Checklist, "قدم بعدی چیست؟", "کار باز یا جلسه‌ای با ${contact.name} ندارید") { showActionDialog = true } }
@@ -521,7 +538,7 @@ fun TimelineScreen(
                         count = rows.size,
                         key = { idx ->
                             when (val r = rows[idx]) {
-                                is TimelineRow.DateHeader -> "hdr_${idx}_${r.label}"
+                                is TimelineRow.DateHeader -> "day_${PersianDate.formatDate(r.day)}"
                                 is TimelineRow.EntryItem -> "ent_${r.entry.uuid}"
                             }
                         }
@@ -529,7 +546,7 @@ fun TimelineScreen(
                         when (val row = rows[idx]) {
                             is TimelineRow.DateHeader -> {
                                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(row.label, fontFamily = Vazirmatn, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = extra.mutedText)
+                                    DayChip(row.day)
                                 }
                             }
                             is TimelineRow.EntryItem -> {
@@ -572,6 +589,26 @@ fun TimelineScreen(
                                 }
                             }
                         }
+                    }
+                }
+                    // هنگام ورق زدن، تاریخ همان جایی که می‌بینیم بالای صفحه می‌ماند
+                    val topDay by remember(rows, needsNextStep, listState) {
+                        derivedStateOf {
+                            val top = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.minus(if (needsNextStep) 1 else 0) ?: return@derivedStateOf null
+                            when (val r = rows.getOrNull(top)) {
+                                is TimelineRow.EntryItem -> r.entry.createdAt
+                                else -> null
+                            }
+                        }
+                    }
+                    var shownDay by remember { mutableStateOf<Long?>(null) }
+                    LaunchedEffect(topDay, listState.isScrollInProgress) {
+                        if (listState.isScrollInProgress) shownDay = topDay else { delay(900); shownDay = null }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(shownDay != null, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(120)), exit = fadeOut(tween(260))) {
+                        var last by remember { mutableStateOf(shownDay ?: 0L) }
+                        shownDay?.let { last = it }
+                        DayChip(last, Modifier.padding(top = 8.dp), floating = true)
                     }
                 }
             }
@@ -670,193 +707,85 @@ fun TimelineScreen(
         }
     }
 
-    if (createMenuOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { createMenuOpen = false }, containerColor = extra.groupedBg,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-                Text("چه چیزی اضافه کنیم؟", fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp))
-                @Composable fun option(icon: ImageVector, label: String, hint: String, open: () -> Unit) = HubActionRow(icon, label, hint) { createMenuOpen = false; open() }
-                HubCard {
-                    option(NotesGlyphs.Compose, "نکته", "چیزی که باید درباره‌اش یادتان بماند") { showNoteDialog = true }
-                    HubDivider()
-                    option(Icons.Rounded.Checklist, "اقدام", "کاری که باید انجام شود") { showActionDialog = true }
-                    HubDivider()
-                    option(Icons.Rounded.CalendarMonth, "جلسه", "روز و ساعت، با یادآوری") { showMeeting = true }
-                    HubDivider()
-                    option(Icons.Rounded.Paid, "معامله", "پولی که گرفتید یا دادید") { showDealDialog = true }
-                }
-                Spacer(Modifier.height(14.dp))
-                HubCard {
-                    option(Icons.Rounded.TrackChanges, "OKR", "هدف سه‌ماهه و نشانه‌های رسیدن به آن") { showOkrDialog = true }
-                    HubDivider()
-                    option(Icons.Rounded.RateReview, "بازخورد", "نظر شما درباره‌ی کار این فرد") { showFeedbackDialog = true }
-                    HubDivider()
-                    option(Icons.Rounded.Sms, if (directSmsMode) "لغو حالت پیامک" else "پیامک", "متن را بفرستید و همین‌جا نگه دارید") { directSmsMode = !directSmsMode; if (directSmsMode) writeHere() }
-                }
-            }
+    // ======== کارت‌های کوچک وسط صفحه ========
+    if (createMenuOpen) GlassCard(onLeave = { createMenuOpen = false }) {
+        @Composable fun option(icon: ImageVector, label: String, open: () -> Unit) = CardLink(label, icon = icon) { createMenuOpen = false; open() }
+        CardQuestion("چه چیزی اضافه کنیم؟")
+        Column {
+            option(NotesGlyphs.Compose, "نکته") { showNoteDialog = true }
+            option(Icons.Rounded.Checklist, "اقدام") { showActionDialog = true }
+            option(Icons.Rounded.CalendarMonth, "جلسه") { showMeeting = true }
+            option(Icons.Rounded.Paid, "معامله") { showDealDialog = true }
+            option(Icons.Rounded.TrackChanges, "هدف (OKR)") { showOkrDialog = true }
+            option(Icons.Rounded.RateReview, "بازخورد") { showFeedbackDialog = true }
+            option(Icons.Rounded.Sms, if (directSmsMode) "لغو حالت پیامک" else "پیامک") { directSmsMode = !directSmsMode; if (directSmsMode) writeHere() }
         }
     }
-
-    // ======== پنجره‌های جمع‌وجور شناور ========
-    if (showNoteDialog) {
-        NoteQuickDialog(
-            initialContent = compText,
-            onDismiss = { showNoteDialog = false },
-            onConfirm = { txt, remAt, pinned, sendSms ->
-                showNoteDialog = false
-                onAddEntry(EntryType.NOTE, txt, null, null, remAt, 0, "", null, sendSms)
-                compText = ""
-                directSmsMode = false
-            }
-        )
+    fun used() { compText = ""; directSmsMode = false }
+    if (showNoteDialog) NoteCard(compText, onDismiss = { showNoteDialog = false }) { text, remind, pinned, sms ->
+        showNoteDialog = false
+        onAddEntry(EntryType.NOTE, text, null, null, remind, 0, "", null, sms)
+        used()
     }
-    if (showActionDialog) {
-        ActionEditorSheet(
-            title = "اقدام جدید",
-            initialContent = compText,
-            initialDueAt = null,
-            initialReminderAt = null,
-            initialPriority = 0,
-            initialRepeatRule = "",
-            initialSubtasks = emptyList(),
-            showSmsToggle = true,
-            onDismiss = { showActionDialog = false },
-            onConfirm = { draft ->
-                showActionDialog = false
-                onAddEntry(EntryType.ACTION, draft.content, null, draft.dueAt, draft.reminderAt, draft.priority, draft.repeatRule, ActionSubtaskCodec.encode(draft.subtasks), draft.sendSms)
-                compText = ""
-                directSmsMode = false
-            }
-        )
+    if (showActionDialog || editingActionEntry != null) {
+        val existing = editingActionEntry
+        key(existing) {
+            ActionCard(
+                form = remember { ActionForm(existing?.let { OverviewEntryItem(it, contact.name, contact.phone) }, existing?.let { ActionLanes.of(it) } ?: ActionLane.MINE, compText.trim()) },
+                people = emptyList(), owner = contact,
+                onClose = { plan ->
+                    showActionDialog = false; editingActionEntry = null
+                    if (plan != null) { onSaveAction(existing, plan); if (existing == null) used() }
+                },
+                onDelete = existing?.let { { editingActionEntry = null; onDeleteEntry(it) } }
+            )
+        }
     }
     if (showMeeting || editingMeeting != null) {
         val existing = editingMeeting
         fun close() { showMeeting = false; editingMeeting = null }
-        MeetingSheet(
+        MeetingCard(
+            isNew = existing == null,
             initialAt = existing?.dueAt,
             initialTopic = existing?.let { Meeting.topic(it) } ?: compText.replace('\n', ' ').trim(),
             initialRemind = existing == null || existing.reminderAt != null,
             canSms = contact.phone.isNotBlank(),
+            onDelete = existing?.let { { close(); onDeleteEntry(it) } },
             onDismiss = { close() },
-            onConfirm = { draft ->
-                close()
-                if (existing == null) { compText = ""; directSmsMode = false }
-                onSaveMeeting(existing, draft)
-            }
+            onConfirm = { draft -> close(); if (existing == null) used(); onSaveMeeting(existing, draft) }
         )
     }
-    if (showDealDialog) {
-        DealQuickDialog(
-            currentBalance = balance,
-            initialText = compText,
-            onDismiss = { showDealDialog = false },
-            onConfirm = { kind, desc, amount, sendSms ->
-                showDealDialog = false
-                val content = if (desc.isBlank()) "$kind — ${PersianDate.formatMoney(amount)}" else "$kind\n$desc"
-                onAddEntry(EntryType.DEAL, content, amount, null, null, 0, "", null, sendSms)
-                compText = ""
-                directSmsMode = false
-            }
-        )
+    if (showDealDialog) DealCard(balance, compText, onDismiss = { showDealDialog = false }) { kind, desc, amount, sms ->
+        showDealDialog = false
+        val content = if (desc.isBlank()) "$kind — ${PersianDate.formatMoney(amount)}" else "$kind\n$desc"
+        onAddEntry(EntryType.DEAL, content, amount, null, null, 0, "", null, sms)
+        used()
     }
-    if (showFeedbackDialog) {
-        FeedbackQuickDialog(
-            initialContent = compText,
-            onDismiss = { showFeedbackDialog = false },
-            onConfirm = { content, sendSms ->
-                showFeedbackDialog = false
-                onAddEntry(EntryType.FEEDBACK, content, null, null, null, 0, "", null, sendSms)
-                compText = ""
-                directSmsMode = false
-            }
-        )
+    if (showFeedbackDialog) FeedbackCard(compText, onDismiss = { showFeedbackDialog = false }) { content, sms ->
+        showFeedbackDialog = false
+        onAddEntry(EntryType.FEEDBACK, content, null, null, null, 0, "", null, sms)
+        used()
     }
-    if (showOkrDialog) {
-        GoalSheet(
-            title = "هدف ${contact.name}",
-            isNew = true,
-            initialObjective = compText,
-            onDismiss = { showOkrDialog = false },
-            onConfirm = { obj, okrData, remAt ->
-                showOkrDialog = false
-                onAddEntry(EntryType.OKR, obj, null, remAt, remAt, 0, "", OkrCodec.encode(okrData), false)
-                compText = ""
-                directSmsMode = false
-            }
-        )
+    if (showOkrDialog) GoalCard("هدف ${contact.name}", isNew = true, initialObjective = compText, onDismiss = { showOkrDialog = false }) { goal, data, remind ->
+        showOkrDialog = false
+        onAddEntry(EntryType.OKR, goal, null, remind, remind, 0, "", OkrCodec.encode(data), false)
+        used()
     }
-    if (showBalanceDialog) {
-        BalanceSummaryDialog(contactName = contact.name, balance = balance, onDismiss = { showBalanceDialog = false }, onAddDeal = { showDealDialog = true })
-    }
-
-    editingActionEntry?.let { target ->
-        ActionEditorSheet(
-            title = "تنظیمات اقدام",
-            initialContent = target.content,
-            initialDueAt = target.dueAt,
-            initialReminderAt = target.reminderAt,
-            initialPriority = target.priority,
-            initialRepeatRule = target.repeatRule,
-            initialSubtasks = ActionSubtaskCodec.decode(target.subtasksJson),
-            showSmsToggle = false,
-            onDismiss = { editingActionEntry = null },
-            onConfirm = { draft ->
-                editingActionEntry = null
-                onUpdateEntry(target, draft.content, target.amount, draft.dueAt, draft.reminderAt, draft.priority, draft.repeatRule, ActionSubtaskCodec.encode(draft.subtasks))
-            }
-        )
-    }
-
     editingOkrEntry?.let { target ->
-        GoalSheet(
-            title = "ویرایش هدف",
-            isNew = false,
-            initialObjective = target.content,
-            initialData = OkrCodec.decode(target.subtasksJson),
-            initialReminderAt = target.reminderAt,
-            onDismiss = { editingOkrEntry = null },
-            onConfirm = { obj, okrData, remAt ->
-                editingOkrEntry = null
-                onUpdateEntry(target, obj, target.amount, remAt, remAt, 0, "", OkrCodec.encode(okrData))
-            }
-        )
+        GoalCard("هدف ${contact.name}", isNew = false, target.content, OkrCodec.decode(target.subtasksJson), target.reminderAt, onDismiss = { editingOkrEntry = null }) { goal, data, remind ->
+            editingOkrEntry = null
+            onUpdateEntry(target, goal, target.amount, remind, remind, 0, "", OkrCodec.encode(data))
+        }
     }
+    if (showBalanceDialog) BalanceCard(contact.name, balance, onDismiss = { showBalanceDialog = false }) { showDealDialog = true }
 
     lightboxPath?.let { path -> ImageLightboxDialog(imagePath = path, onDismiss = { lightboxPath = null }) }
 
     editingEntry?.let { target ->
-        var editText by remember(target.uuid) { mutableStateOf(target.content) }
-        var editAmount by remember(target.uuid) { mutableStateOf(target.amount?.toString() ?: "") }
-        AlertDialog(
-            onDismissRequest = { editingEntry = null },
-            title = { Text("ویرایش ${target.type.label}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = editText, onValueChange = { editText = it }, label = { Text("متن") }, maxLines = 6, modifier = Modifier.fillMaxWidth())
-                    if (target.type == EntryType.DEAL) {
-                        OutlinedTextField(
-                            value = editAmount,
-                            onValueChange = { v -> editAmount = v.filter { it.isDigit() || it in '۰'..'۹' } },
-                            label = { Text("مبلغ (تومان)") }, singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateEntry(target, editText.trim(), PersianDate.toLatinDigits(editAmount).toLongOrNull(), target.dueAt, target.reminderAt, target.priority, target.repeatRule, target.subtasksJson)
-                        editingEntry = null
-                    },
-                    enabled = editText.isNotBlank()
-                ) { Text("ذخیره") }
-            },
-            dismissButton = { TextButton(onClick = { editingEntry = null }) { Text("انصراف") } }
-        )
+        EntryEditCard(target, onDismiss = { editingEntry = null }) { text, amount ->
+            editingEntry = null
+            onUpdateEntry(target, text, amount, target.dueAt, target.reminderAt, target.priority, target.repeatRule, target.subtasksJson)
+        }
     }
 }
 
@@ -980,6 +909,15 @@ private fun VoiceRecordingBar(seconds: Int, onCancel: () -> Unit, onStopAndSave:
             Spacer(Modifier.width(4.dp))
             Text("توقف و ثبت")
         }
+    }
+}
+
+/** «پنجشنبه ۴ دی ۱۴۰۵» وسط صفحه، مثل جداکننده‌ی روزها در پیام‌رسان. */
+@Composable
+private fun DayChip(day: Long, modifier: Modifier = Modifier, floating: Boolean = false) {
+    val extra = LocalSarvakColors.current
+    Surface(modifier, shape = CircleShape, color = extra.cardBg, shadowElevation = if (floating) 4.dp else 0.dp) {
+        Text(PersianDate.formatFullDay(day), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = extra.mutedText, modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp))
     }
 }
 
@@ -1154,6 +1092,9 @@ private fun AppleTimelineCard(
                     }
                 }
             }
+
+            val ink = remember(entry.richJson) { Ink.firstOf(entry.richJson) }
+            if (ink.isNotEmpty()) InkThumb(ink, Modifier.padding(top = 10.dp).fillMaxWidth().height(130.dp))
 
             if (isAction && subtasks.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))

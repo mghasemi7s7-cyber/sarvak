@@ -38,7 +38,7 @@ fun LiquidGlassSurface(
     val fillBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF323236).copy(alpha = (alphaDark + 0.04f).coerceAtMost(0.95f)),
+                Color(0xFF323236).copy(alpha = if (alphaDark >= 1f) 1f else (alphaDark + 0.04f).coerceAtMost(0.95f)),
                 Color(0xFF29292E).copy(alpha = alphaDark),
                 Color(0xFF1E1E22).copy(alpha = if (alphaDark >= 1f) 1f else alphaDark * 0.97f)
             )

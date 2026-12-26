@@ -69,7 +69,9 @@ import ir.sarvak.app.data.model.EntryEntity
 import ir.sarvak.app.data.model.NoteWithMeta
 import ir.sarvak.app.ui.theme.LocalSarvakColors
 import ir.sarvak.app.ui.theme.Vazirmatn
+import ir.sarvak.app.util.Ink
 import ir.sarvak.app.util.MediaUtils
+import ir.sarvak.app.util.hidden
 import ir.sarvak.app.util.RichBlockType
 import ir.sarvak.app.util.RichDocumentEngine
 import java.io.File
@@ -202,7 +204,7 @@ fun NotePeekContextOverlay(
 @Composable
 private fun NotePeekContent(e: EntryEntity) {
     val extra = LocalSarvakColors.current
-    if (e.isLocked) {
+    if (e.hidden) {
         Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(NotesGlyphs.Lock, contentDescription = null, tint = extra.note, modifier = Modifier.size(34.dp))
             Text("یادداشت قفل‌شده", style = MaterialTheme.typography.titleMedium)
@@ -222,6 +224,7 @@ private fun NotePeekContent(e: EntryEntity) {
                 val rtl = RichDocumentEngine.detectParagraphIsRtl(b.text, defaultRtl = true)
                 val size = when (b.type) { RichBlockType.TITLE -> 24; RichBlockType.HEADING -> 20; RichBlockType.SUBHEADING -> 18; else -> 17 }
                 when (b.type) {
+                    RichBlockType.DRAWING -> InkView(remember(b.ink) { Ink.decode(b.ink) })
                     RichBlockType.TABLE -> Column(Modifier.fillMaxWidth().border(0.75.dp, extra.hairline)) {
                         b.rows.take(4).forEach { cells ->
                             Row(Modifier.fillMaxWidth()) {

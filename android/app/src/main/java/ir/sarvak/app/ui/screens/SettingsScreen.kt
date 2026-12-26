@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import ir.sarvak.app.ui.components.PickCard
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.SwitchDefaults
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import ir.sarvak.app.util.UpdateStep
 import ir.sarvak.app.util.Updater
 import ir.sarvak.app.util.CallNotice
@@ -534,6 +536,12 @@ fun SettingsScreen(
         ReminderCard()
 
         Spacer(Modifier.height(18.dp))
+        IosSettingsCard {
+            IosSettingsRow(icon = Icons.Rounded.AccountBalanceWallet, badgeColor = Color(0xFF14A08A), label = "حسابداری") { ir.sarvak.app.ui.components.MoneyUi.accounting = true }
+        }
+        IosSettingsFootnote("پیامک بانک، حساب‌ها، انواع هزینه و انواع درآمد.")
+
+        Spacer(Modifier.height(18.dp))
         CallCard()
 
         Spacer(Modifier.height(18.dp))
@@ -542,48 +550,7 @@ fun SettingsScreen(
     }
 
     pickerTitle?.let { title ->
-        Dialog(onDismissRequest = { pickerTitle = null }) {
-            SarvakMenuSurface(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                    Text(
-                        text = title,
-                        fontFamily = Vazirmatn,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                    )
-                    HorizontalDivider(thickness = 0.5.dp, color = extra.hairline)
-                    pickerOptions.forEachIndexed { idx, (label, selected) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .iosPressClickable {
-                                    pickerAction(idx)
-                                    pickerTitle = null
-                                }
-                                .padding(horizontal = 18.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = label,
-                                fontFamily = Vazirmatn,
-                                fontSize = 15.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = extra.note, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                        if (idx < pickerOptions.lastIndex) {
-                            HorizontalDivider(thickness = 0.5.dp, color = extra.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                        }
-                    }
-                }
-            }
-        }
+        PickCard(title, pickerOptions.map { it.first }, pickerOptions.indexOfFirst { it.second }, onDismiss = { pickerTitle = null }) { pickerTitle = null; pickerAction(it) }
     }
 }
 

@@ -28,6 +28,7 @@ import ir.sarvak.app.util.MediaUtils
 import ir.sarvak.app.util.ParsedAppleNote
 import ir.sarvak.app.util.ParsedImportedNote
 import ir.sarvak.app.util.PhoneUtils
+import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.RichNoteUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,7 +171,8 @@ class SarvakRepository(private val context: Context) {
             title = title.trim(),
             content = content.trim(),
             folderUuid = folderUuid,
-            tagsCsv = tags,
+            // ویرایش از صفحه‌ی فرد نباید ستون اقدام را عوض کند
+            tagsCsv = ActionLanes.keep(existingUuid?.let { db.getEntryByUuid(it)?.tagsCsv }, tags),
             isPinned = isPinned,
             isLocked = isLocked,
             bgColor = bgColor,
@@ -841,6 +843,7 @@ class SarvakRepository(private val context: Context) {
         root.put("folders", fArr)
         root.put("contacts", cArr)
         root.put("entries", eArr)
+        root.put("money", ir.sarvak.app.data.Ledger(db, prefs).exportJson())
         root.toString(2)
     }
 

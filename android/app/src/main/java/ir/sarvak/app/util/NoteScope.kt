@@ -9,11 +9,14 @@ object NoteScope {
 
     fun isOwn(contactUuid: String): Boolean = contactUuid in OWN
 
+    /** «یادداشت‌های اپل» و «گوگل کیپ» آدم نیستند؛ یادداشت‌هایشان در بخش یادداشت‌هاست. */
+    fun isPerson(contactUuid: String): Boolean = contactUuid !in OWN
+
     /** نوشته‌ای که فردش دیگر وجود ندارد هم اینجا می‌ماند تا گم نشود. */
     fun isOwn(note: NoteWithMeta): Boolean = isOwn(note.entry.contactUuid) || note.contactName.isBlank()
 
     /** متن‌های باز هر فرد، تا جست‌وجوی «آدم‌ها» داخلشان هم بگردد. */
     fun searchTexts(notes: List<NoteWithMeta>): Map<String, String> =
-        notes.filter { !isOwn(it) && !it.entry.isLocked }.groupBy({ it.entry.contactUuid }, { "${it.entry.title}\n${it.entry.content}" })
+        notes.filter { !isOwn(it) && !it.entry.hidden }.groupBy({ it.entry.contactUuid }, { "${it.entry.title}\n${it.entry.content}" })
             .mapValues { it.value.joinToString("\n").lowercase() }
 }
