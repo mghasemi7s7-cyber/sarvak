@@ -130,6 +130,18 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("send_sound", true)
         set(value) = prefs.edit().putBoolean("send_sound", value).apply()
 
+    /** متن همیشگی پیامک‌ها، فقط آن‌هایی که کاربر عوض کرده است. */
+    var smsTexts: String
+        get() = prefs.getString("sms_texts", null) ?: "{}"
+        set(value) = prefs.edit().putString("sms_texts", value).apply()
+
+    /** با این فرد صمیمی نوشته می‌شود یا رسمی. */
+    fun isFriendly(contactUuid: String): Boolean = contactUuid in prefs.getStringSet("sms_friendly", emptySet()).orEmpty()
+    fun setFriendly(contactUuid: String, on: Boolean) {
+        val all = prefs.getStringSet("sms_friendly", emptySet()).orEmpty()
+        prefs.edit().putStringSet("sms_friendly", if (on) all + contactUuid else all - contactUuid).apply()
+    }
+
     /** چند ثانیه بعد از پیامک بانک پرسیده شود. */
     var bankWait: Int
         get() = prefs.getInt("bank_wait", 10)

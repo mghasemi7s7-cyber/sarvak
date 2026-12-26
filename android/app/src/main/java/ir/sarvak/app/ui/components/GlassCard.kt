@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.components
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -106,7 +109,14 @@ private val LocalGlassCard = compositionLocalOf<GlassEntry?> { null }
 @Composable
 fun rememberCardSend(): () -> Unit {
     val card = LocalGlassCard.current
-    return { card?.let { it.stampBefore = Landing.stamp; it.sent = true } }
+    val scope = rememberCoroutineScope()
+    return {
+        card?.let {
+            it.stampBefore = Landing.stamp; it.sent = true
+            // تیکی که فقط یک گام داخل کارت را تمام کرده، بستن و پرواز نیست
+            scope.launch { delay(300); if (!it.leaving) it.sent = false }
+        }
+    }
 }
 
 private val openCards = mutableStateListOf<GlassEntry>()

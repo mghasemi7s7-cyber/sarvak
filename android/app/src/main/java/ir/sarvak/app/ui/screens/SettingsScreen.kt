@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.automirrored.rounded.Send
 import ir.sarvak.app.ui.components.PickCard
 import kotlinx.coroutines.delay
@@ -541,6 +542,12 @@ fun SettingsScreen(
             IosSettingsRow(icon = Icons.Rounded.AccountBalanceWallet, badgeColor = Color(0xFF14A08A), label = "حسابداری") { ir.sarvak.app.ui.components.MoneyUi.accounting = true }
         }
         IosSettingsFootnote("پیامک بانک، حساب‌ها، انواع هزینه و انواع درآمد.")
+
+        Spacer(Modifier.height(18.dp))
+        IosSettingsCard {
+            IosSettingsRow(icon = Icons.Rounded.Sms, badgeColor = Color(0xFF007AFF), label = "متن پیامک‌ها") { ir.sarvak.app.ui.components.SmsUi.texts = true }
+        }
+        IosSettingsFootnote("متن آماده‌ی اقدام، جلسه، معامله، هدف و بازخورد برای فرستادن به افراد.")
 
         Spacer(Modifier.height(18.dp))
         CallCard()

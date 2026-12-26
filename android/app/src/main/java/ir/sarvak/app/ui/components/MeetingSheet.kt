@@ -119,7 +119,6 @@ fun MeetingCard(
                     CardTool(Icons.Outlined.CalendarMonth, "روز جلسه", if (draft.at >= FollowUps.startOfDay(now, 0) && draft.at < FollowUps.startOfDay(now, 2)) shortDay(draft.at, now) else Meeting.dayLabel(draft.at)) { go(MeetingStep.DAY) }
                     CardTool(Icons.Outlined.Schedule, "ساعت جلسه", PersianDate.formatTime(draft.at)) { go(MeetingStep.TIME) }
                 }
-                if (draft.sendSms && smsReady) Text(Meeting.smsText(draft.at, draft.topic), fontSize = 15.sp, lineHeight = 24.sp, color = extra.mutedText, modifier = Modifier.padding(horizontal = 4.dp))
                 CardTools(enabled = true, onDone = { save(draft.sendSms) }) {
                     if (people != null) CardTool(NotesGlyphs.People, "مخاطب", draft.contact?.name) { go(MeetingStep.PERSON) }
                     CardTool(Icons.Outlined.NotificationsNone, "یادآوری", on = draft.remind) { go(MeetingStep.MORE) }

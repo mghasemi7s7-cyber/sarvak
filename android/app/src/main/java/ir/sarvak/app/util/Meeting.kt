@@ -62,13 +62,6 @@ object Meeting {
 
     fun whenLabel(at: Long): String = "${dayLabel(at)} · ${PersianDate.formatTime(at)}"
 
-    fun smsText(at: Long, topic: String): String = buildString {
-        append("سلام، وقت‌تان بخیر.\n")
-        append("برای ${dayLabel(at)} ساعت ${PersianDate.formatTime(at)} با هم جلسه گذاشتیم")
-        if (topic.isNotBlank()) append(" (موضوع: ${topic.trim()})")
-        append(".\nلطفاً یادتان بماند.")
-    }
-
     /** یک ساعت قبل؛ اگر کمتر از یک ساعت مانده، سر وقت جلسه. */
     fun reminderFor(at: Long, now: Long): Long = (at - REMIND_BEFORE).let { if (it > now) it else at }
 

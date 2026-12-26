@@ -1,5 +1,8 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.util.SmsText
+import ir.sarvak.app.ui.components.SmsUi
+import ir.sarvak.app.ui.components.SmsHost
 import ir.sarvak.app.util.ActionLane
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.ui.components.GlassHost
@@ -186,6 +189,9 @@ private data class MeetingForm(val entry: EntryEntity?, val dayStart: Long?)
 /** بعد از این مدت دور بودن از برنامه، گفتگوی قفل دوباره رمز می‌خواهد. */
 internal var relockAfterMs = 60_000L
 
+/** کارت ثبت اول سر جایش می‌نشیند، بعد کارت پیامک باز می‌شود. */
+private const val SETTLE_MS = 650L
+
 @Composable
 fun SarvakMain(
     repository: SarvakRepository,
@@ -368,6 +374,20 @@ fun SarvakMain(
             pendingSmsEntryUuid = entryUuid
             awaitSmsReturn = true
             showSmsConfirmBanner = false
+        }
+    }
+
+    /**
+     * نکته همان‌طور که هست به پیامک می‌رود؛ بقیه اول با متن مناسب گیرنده نشان داده می‌شوند.
+     * تا کاربر به پیامک نرفته، چیزی «پیامک‌شده» حساب نمی‌شود.
+     */
+    fun askSms(contact: ContactEntity, entry: EntryEntity) {
+        val kind = SmsText.kindOf(entry)
+        if (kind != null) { SmsUi.draft = SmsUi.Draft(entry, contact, kind); return }
+        scope.launch {
+            repository.updateSmsStatus(entry, SmsStatus.OPENED, contact.phone)
+            reloadAll()
+            openSms(contact, entry.uuid, entry.content)
         }
     }
 
@@ -770,19 +790,15 @@ fun SarvakMain(
                 base.copy(
                     contactUuid = who?.uuid ?: NoteScope.STANDALONE,
                     title = Meeting.TITLE, content = Meeting.content(draft.topic), dueAt = draft.at,
-                    reminderAt = if (draft.remind) Meeting.reminderFor(draft.at, now) else null,
-                    sentViaSms = base.sentViaSms || draft.sendSms,
-                    smsStatus = if (draft.sendSms) SmsStatus.OPENED else base.smsStatus,
-                    smsSentAt = if (draft.sendSms) now else base.smsSentAt,
-                    smsPhone = if (draft.sendSms) who?.phone else base.smsPhone
+                    reminderAt = if (draft.remind) Meeting.reminderFor(draft.at, now) else null
                 )
             )
             syncReminder(saved)
             Landing.send(saved.uuid)
             if (existing == null) SendSound.play(context)
             reloadAll()
-            if (draft.sendSms && who != null) openSms(who, saved.uuid, Meeting.smsText(draft.at, draft.topic))
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+            if (draft.sendSms && who != null) { delay(SETTLE_MS); askSms(who, saved) }
         }
     }
 
@@ -838,16 +854,13 @@ fun SarvakMain(
         if (plan.due != null) ensureNotificationPermission()
         scope.launch {
             val who = plan.contact?.takeIf { plan.sms }
-            val planned = applyPlan(existing, plan)
-            val saved = repository.saveFullEntry(
-                if (who == null) planned else planned.copy(sentViaSms = true, smsStatus = SmsStatus.OPENED, smsSentAt = System.currentTimeMillis(), smsPhone = who.phone)
-            )
+            val saved = repository.saveFullEntry(applyPlan(existing, plan))
             syncReminder(saved)
             Landing.send(saved.uuid)
             if (existing == null) SendSound.play(context)
             reloadAll()
-            if (who != null) openSms(who, saved.uuid, saved.content)
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+            if (who != null) { delay(SETTLE_MS); askSms(who, saved) }
         }
     }
 
@@ -1610,14 +1623,16 @@ fun SarvakMain(
                         if (reminderAt != null) ensureNotificationPermission()
                         scope.launch {
                             val now = System.currentTimeMillis()
+                            // فقط پیام کوتاه بی‌واسطه می‌رود؛ بقیه بعد از دیدن متنشان
+                            val direct = sendSms && type == EntryType.NOTE
                             val saved = repository.addOrUpdateEntry(
                                 contactUuid = currentContact.uuid, type = type, content = content,
                                 amount = amount, dueAt = dueAt, reminderAt = reminderAt,
                                 priority = priority, repeatRule = repeatRule, subtasksJson = subtasksJson,
-                                sentViaSms = sendSms,
-                                smsStatus = if (sendSms) SmsStatus.OPENED else SmsStatus.NONE,
-                                smsSentAt = if (sendSms) now else null,
-                                smsPhone = if (sendSms) currentContact.phone.ifBlank { null } else null
+                                sentViaSms = direct,
+                                smsStatus = if (direct) SmsStatus.OPENED else SmsStatus.NONE,
+                                smsSentAt = if (direct) now else null,
+                                smsPhone = if (direct) currentContact.phone.ifBlank { null } else null
                             )
                             if (reminderAt != null && reminderAt > now) {
                                 syncReminder(saved)
@@ -1626,10 +1641,9 @@ fun SarvakMain(
                             Landing.send(saved.uuid, card = GlassCards.leftWithSend())
                             SendSound.play(context)
                             reloadAll()
-                            if (sendSms) {
-                                openSms(currentContact, saved.uuid, content)
-                            }
+                            if (direct) openSms(currentContact, saved.uuid, content)
                             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
+                            if (sendSms && !direct) { delay(SETTLE_MS); askSms(currentContact, saved) }
                         }
                     },
                     onUpdateEntry = { entry, newContent, newAmount, newDueAt, newReminderAt, newPriority, newRepeatRule, newSubtasksJson ->
@@ -1679,13 +1693,7 @@ fun SarvakMain(
                         touchContact(currentContact.uuid)
                     },
                     onSaveMeeting = { existing, draft -> saveMeeting(existing, draft.copy(contact = currentContact)) },
-                    onSendEntrySms = { entry ->
-                        scope.launch {
-                            repository.updateSmsStatus(entry, SmsStatus.OPENED, currentContact.phone)
-                            reloadAll()
-                            openSms(currentContact, entry.uuid, if (Meeting.isMeeting(entry)) Meeting.smsText(entry.dueAt!!, Meeting.topic(entry)) else entry.content)
-                        }
-                    },
+                    onSendEntrySms = { entry -> askSms(currentContact, entry) },
                     onConfirmSmsStatus = { entry, status ->
                         scope.launch {
                             repository.updateSmsStatus(entry, status, currentContact.phone)
@@ -1914,6 +1922,15 @@ fun SarvakMain(
     }
 
     MoneyHost { message, back -> undo = message to back }
+
+    SmsHost { d, text ->
+        scope.launch {
+            val current = timelineEntries.firstOrNull { it.uuid == d.entry.uuid } ?: d.entry
+            repository.updateSmsStatus(current, SmsStatus.OPENED, d.contact.phone)
+            reloadAll()
+            openSms(d.contact, d.entry.uuid, text)
+        }
+    }
 
     meetingForm?.let { form ->
         val now = remember(form) { System.currentTimeMillis() }
