@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.navigation
 
+import ir.sarvak.app.util.ActionLane
 import ir.sarvak.app.util.ActionSubtaskCodec
 import ir.sarvak.app.ui.components.GlassHost
 import androidx.compose.runtime.key
@@ -1655,9 +1656,9 @@ fun SarvakMain(
                     },
                     onConvertEntryType = { entry, newType ->
                         scope.launch {
-                            repository.saveFullEntry(entry.copy(type = newType))
+                            // در گفتگوی یک فرد، اقدام تازه به همان فرد سپرده است
+                            repository.saveFullEntry(entry.copy(type = newType, tagsCsv = if (newType == EntryType.ACTION) ActionLanes.put(entry.tagsCsv, ActionLane.GIVEN) else entry.tagsCsv))
                             reloadAll()
-                            Toast.makeText(context, "به ${newType.label} تبدیل شد.", Toast.LENGTH_SHORT).show()
                         }
                     },
                     onToggleDone = { entry ->

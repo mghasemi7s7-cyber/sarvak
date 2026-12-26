@@ -98,6 +98,7 @@ import ir.sarvak.app.data.model.EntryType
 import ir.sarvak.app.util.OkrCodec
 import ir.sarvak.app.data.model.SmsStatus
 import ir.sarvak.app.ui.theme.LocalSarvakColors
+import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.Ink
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.Outcomes
@@ -234,7 +235,7 @@ fun ChatRow(
         if (kind != null) Row(edge.then(fade).padding(top = 8.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(kind.first, contentDescription = null, tint = kindColor(entry), modifier = Modifier.size(17.dp))
             Text(kind.second, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
-            val more = detailsOf(entry)
+            val more = detailsOf(entry, contact.name)
             if (more.isNotEmpty()) Text(more, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.mutedText)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (sent) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
@@ -261,8 +262,9 @@ private fun TimeBeside(at: Long, modifier: Modifier) {
     )
 }
 
-private fun detailsOf(e: EntryEntity): String = buildList {
+private fun detailsOf(e: EntryEntity, who: String): String = buildList {
     if (e.type == EntryType.ACTION && !Meeting.isMeeting(e)) {
+        add(ActionLanes.title(ActionLanes.of(e), who))
         if (e.priority > 0) add(ActionPriority.fromLevel(e.priority).label)
         if (e.repeatRule.isNotEmpty()) add(ActionRepeat.fromKey(e.repeatRule).label)
     }

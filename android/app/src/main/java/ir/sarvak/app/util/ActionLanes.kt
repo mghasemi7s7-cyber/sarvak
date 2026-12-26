@@ -25,6 +25,9 @@ object ActionLanes {
 
     fun put(csv: String, lane: ActionLane): String = (tags(csv).filterNot(::isLaneTag) + lane.tag).filter { it.isNotEmpty() }.joinToString(",")
 
+    /** «سپرده به …» وقتی فردش معلوم است. */
+    fun title(lane: ActionLane, who: String?): String = if (lane == ActionLane.GIVEN && !who.isNullOrBlank()) "سپرده به $who" else lane.label
+
     /** برچسب‌های تازه‌ی متن، با ستونی که پیش‌تر انتخاب شده بود. */
     fun keep(old: String?, new: String): String = (tags(new) + tags(old.orEmpty()).filter(::isOwnTag)).distinct().joinToString(",")
 

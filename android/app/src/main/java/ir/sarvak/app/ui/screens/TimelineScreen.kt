@@ -740,7 +740,7 @@ fun TimelineScreen(
         val existing = editingActionEntry
         key(existing) {
             ActionCard(
-                form = remember { ActionForm(existing?.let { OverviewEntryItem(it, contact.name, contact.phone) }, existing?.let { ActionLanes.of(it) } ?: ActionLane.MINE, compText.trim()) },
+                form = remember { ActionForm(existing?.let { OverviewEntryItem(it, contact.name, contact.phone) }, existing?.let { ActionLanes.of(it) } ?: ActionLane.GIVEN, compText.trim()) },
                 people = emptyList(), owner = contact,
                 onClose = { plan ->
                     showActionDialog = false; editingActionEntry = null

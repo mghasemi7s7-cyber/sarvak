@@ -208,7 +208,7 @@ fun ActionCard(
     }) {
         when (step) {
             ActionStep.MAIN -> {
-                CardHeader(iconOf(plan.lane), plan.lane.label, "ستون") { go(ActionStep.LANE) }
+                CardHeader(iconOf(plan.lane), ActionLanes.title(plan.lane, plan.contact?.name), "ستون") { go(ActionStep.LANE) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (onDone != null) Box(Modifier.size(40.dp).clip(CircleShape).clickable { onDone(result()) }.semantics { contentDescription = "ثبت نتیجه" }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(25.dp).border(1.5.dp, Color(0xFFB4B4BA), CircleShape))
