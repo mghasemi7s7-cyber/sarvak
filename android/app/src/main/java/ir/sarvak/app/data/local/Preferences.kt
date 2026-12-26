@@ -125,6 +125,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("bank_sms", false)
         set(value) = prefs.edit().putBoolean("bank_sms", value).apply()
 
+    /** صدای کوتاه هنگام فرستادن و ثبت. */
+    var sendSound: Boolean
+        get() = prefs.getBoolean("send_sound", true)
+        set(value) = prefs.edit().putBoolean("send_sound", value).apply()
+
     /** چند ثانیه بعد از پیامک بانک پرسیده شود. */
     var bankWait: Int
         get() = prefs.getInt("bank_wait", 10)

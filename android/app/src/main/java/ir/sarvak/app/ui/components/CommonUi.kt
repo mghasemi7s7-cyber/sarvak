@@ -273,7 +273,9 @@ fun VoiceNoteBubble(
     isPlaying: Boolean,
     progress: Float,
     durationMs: Int?,
-    onTogglePlay: () -> Unit
+    onTogglePlay: () -> Unit,
+    color: Color = Color.Unspecified,
+    ink: Color = Color.Unspecified
 ) {
     val extra = LocalSarvakColors.current
     val waveHeights = listOf(0.35f, 0.7f, 0.5f, 0.9f, 0.45f, 0.8f, 0.6f, 0.95f, 0.4f, 0.75f, 0.55f, 0.85f, 0.5f, 0.65f, 0.35f, 0.7f, 0.45f, 0.8f)
@@ -288,10 +290,10 @@ fun VoiceNoteBubble(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = extra.noteSoft,
+        color = if (color == Color.Unspecified) extra.noteSoft else color,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp)
+            .padding(top = if (color == Color.Unspecified) 6.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -338,7 +340,7 @@ fun VoiceNoteBubble(
             Text(
                 text = MediaUtils.formatDuration(durationMs),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (ink == Color.Unspecified) MaterialTheme.colorScheme.onSurface else ink
             )
         }
     }

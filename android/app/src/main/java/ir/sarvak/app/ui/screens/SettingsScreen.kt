@@ -1,5 +1,6 @@
 package ir.sarvak.app.ui.screens
 
+import androidx.compose.material.icons.automirrored.rounded.Send
 import ir.sarvak.app.ui.components.PickCard
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
@@ -562,6 +563,7 @@ private fun ReminderCard() {
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     fun allowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
     var ring by remember { mutableStateOf(prefs.ringOnTime) }
+    var swoosh by remember { mutableStateOf(prefs.sendSound) }
     var enabled by remember { mutableStateOf(allowed()) }
     androidx.compose.runtime.DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = allowed() }
@@ -569,6 +571,8 @@ private fun ReminderCard() {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     IosSettingsCard {
+        IosSettingsSwitchRow(icon = Icons.AutoMirrored.Rounded.Send, badgeColor = Color(0xFF007AFF), label = "صدای فرستادن", checked = swoosh, onCheckedChange = { swoosh = it; prefs.sendSound = it; if (it) ir.sarvak.app.util.SendSound.play(context) })
+        IosSettingsDivider()
         IosSettingsSwitchRow(icon = Icons.Rounded.NotificationsActive, badgeColor = Color(0xFFFF3B30), label = "زنگ سر وقت", checked = ring, onCheckedChange = { ring = it; prefs.ringOnTime = it })
         IosSettingsDivider()
         if (enabled) IosSettingsRow(icon = Icons.Rounded.PlayArrow, badgeColor = Color(0xFF34C759), label = "امتحان یادآوری") {

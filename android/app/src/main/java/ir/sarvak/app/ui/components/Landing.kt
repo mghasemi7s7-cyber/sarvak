@@ -45,11 +45,16 @@ object Landing {
         private set
     var fromCard = false
         private set
+    /** حبابی در راه است و جای اصلی تا رسیدنش خالی می‌ماند. */
+    var ghost by mutableStateOf(false)
+        internal set
     /** جای نشستن، در مختصات کل صفحه. */
     var rect by mutableStateOf<Rect?>(null)
         internal set
     /** پیشرفت پرواز کارت؛ منفی یعنی کارتی در راه نیست. */
     internal var flight by mutableFloatStateOf(-1f)
+    /** نشانه‌ی پیامی که با پرواز نشسته و دیگر حرکت خودش را لازم ندارد. */
+    internal var flown = -1L
 
     /** تیکی که همین حالا خورده و هنوز از فهرست نرفته است. */
     var ticked by mutableStateOf<String?>(null)
@@ -83,6 +88,8 @@ fun Modifier.landing(id: String): Modifier = composed {
         .graphicsLayer {
             val p = move.value
             when {
+                isNew && !card && Landing.ghost -> alpha = 0f
+                isNew && !card && Landing.flown == stamp -> Unit
                 !isNew -> { val s = 1f + 0.035f * kotlin.math.sin(p.coerceIn(0f, 1f) * Math.PI.toFloat()); scaleX = s; scaleY = s }
                 card -> alpha = maxOf((Landing.flight - 0.62f) / 0.3f, (p - 0.75f) / 0.25f).coerceIn(0f, 1f)
                 else -> {

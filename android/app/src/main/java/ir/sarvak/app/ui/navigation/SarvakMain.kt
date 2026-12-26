@@ -151,6 +151,7 @@ import ir.sarvak.app.util.ActionLanes
 import ir.sarvak.app.util.FollowUps
 import ir.sarvak.app.util.Meeting
 import ir.sarvak.app.util.PersonLock
+import ir.sarvak.app.util.SendSound
 import ir.sarvak.app.util.Outcome
 import ir.sarvak.app.util.OutcomeKind
 import ir.sarvak.app.ui.components.GlassCards
@@ -510,10 +511,12 @@ fun SarvakMain(
                 repository.saveFullEntry(updated)
             } else {
                 val cid = activeContactUuid ?: return@launch
-                repository.addOrUpdateEntry(
+                val saved = repository.addOrUpdateEntry(
                     contactUuid = cid, type = EntryType.NOTE, content = "تصویر پیوست‌شده",
                     mediaType = "image", mediaUuid = mUuid, mediaLocalPath = file.absolutePath, mediaName = file.name
                 )
+                Landing.send(saved.uuid, card = false)
+                SendSound.play(context)
             }
             cameraTargetIsEditor = false
             reloadAll()
@@ -684,11 +687,13 @@ fun SarvakMain(
                 repository.saveFullEntry(updated)
             } else {
                 val cid = activeContactUuid ?: return@launch
-                repository.addOrUpdateEntry(
+                val saved = repository.addOrUpdateEntry(
                     contactUuid = cid, type = EntryType.NOTE, content = "یادداشت صوتی",
                     mediaType = "audio", mediaUuid = mUuid, mediaLocalPath = file.absolutePath,
                     mediaName = file.name, mediaDurationMs = durationMs
                 )
+                Landing.send(saved.uuid, card = false)
+                SendSound.play(context)
             }
             reloadAll()
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
@@ -773,6 +778,7 @@ fun SarvakMain(
             )
             syncReminder(saved)
             Landing.send(saved.uuid)
+            if (existing == null) SendSound.play(context)
             reloadAll()
             if (draft.sendSms && who != null) openSms(who, saved.uuid, Meeting.smsText(draft.at, draft.topic))
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
@@ -790,7 +796,10 @@ fun SarvakMain(
                 delay(130)
                 Landing.ticked = entry.uuid
                 delay(600)
-            } else if (out.kind != OutcomeKind.NO_RESULT) Landing.send(next?.uuid ?: updated.uuid)
+            } else if (out.kind != OutcomeKind.NO_RESULT) {
+                Landing.send(next?.uuid ?: updated.uuid)
+                SendSound.play(context)
+            }
             reloadAll()
             Landing.ticked = null
             val said = when (out.kind) {
@@ -834,6 +843,7 @@ fun SarvakMain(
             )
             syncReminder(saved)
             Landing.send(saved.uuid)
+            if (existing == null) SendSound.play(context)
             reloadAll()
             if (who != null) openSms(who, saved.uuid, saved.content)
             if (repository.prefs.autoSync && repository.prefs.isLoggedIn) triggerSync(true)
@@ -1613,6 +1623,7 @@ fun SarvakMain(
                             }
                             // نوشته‌ی کوتاه از جعبه‌ی پایین می‌پرد؛ بقیه از کارت خودشان می‌آیند
                             Landing.send(saved.uuid, card = GlassCards.leftWithSend())
+                            SendSound.play(context)
                             reloadAll()
                             if (sendSms) {
                                 openSms(currentContact, saved.uuid, content)
